@@ -18,6 +18,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useApp, Message } from '@/lib/chat-context';
+import { MediaMenu } from '@/components/media-menu';
 
 const { width } = Dimensions.get('window');
 
@@ -28,6 +29,8 @@ export default function ChatScreen() {
   const colors = useColors();
   const { state, sendMessage, deleteConversation } = useApp();
   const [inputText, setInputText] = useState('');
+  const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
+  const [attachedMedia, setAttachedMedia] = useState<any[]>([]);
   const flatListRef = useRef<FlatList>(null);
   const inputRef = useRef<TextInput>(null);
   const hasInitialized = useRef(false);
@@ -79,6 +82,20 @@ export default function ChatScreen() {
       ]
     );
   }, [id, deleteConversation, router]);
+
+  const handleMediaSelected = useCallback((type: string, data: any) => {
+    const media = {
+      id: `media_${Date.now()}`,
+      type,
+      data,
+      name: data.name || data.filename || `${type}_${Date.now()}`,
+    };
+    setAttachedMedia([...attachedMedia, media]);
+  }, [attachedMedia]);
+
+  const handleRemoveMedia = useCallback((mediaId: string) => {
+    setAttachedMedia(attachedMedia.filter(m => m.id !== mediaId));
+  }, [attachedMedia]);
 
   const renderMessage = ({ item, index }: { item: Message; index: number }) => {
     const isUser = item.role === 'user';
@@ -149,15 +166,27 @@ export default function ChatScreen() {
           <Text style={[styles.headerTitle, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={1}>
             {conversation?.title || 'محادثة جديدة'}
           </Text>
-          <View style={[styles.modelBadge, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF' }]}>
-            <Text style={[styles.modelBadgeText, { color: '#7C4DFF' }]}>
-              {state.models.find(m => m.id === state.activeModelId)?.name?.split(' ')[0] || 'Gassar'}
-            </Text>
+          <View style={styles.modelBadgeContainer}>
+            <LinearGradient
+              colors={['#4285F4', '#7C4DFF']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.modelBadgeGradient}
+            >
+              <MaterialIcons name="memory" size={14} color="#FFFFFF" />
+              <Text style={styles.modelBadgeText}>
+                {state.models.find(m => m.id === state.activeModelId)?.name || 'Gassar.AI'}
+              </Text>
+            </LinearGradient>
           </View>
         </View>
 
-        <TouchableOpacity style={styles.moreButton} onPress={handleDeleteConversation} activeOpacity={0.7}>
-          <MaterialIcons name="delete-outline" size={22} color={isDark ? '#9AA0A6' : '#5F6368'} />
+        <TouchableOpacity
+          style={styles.moreButton}
+          onPress={() => router.push('/model-settings' as any)}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="tune" size={22} color={isDark ? '#9AA0A6' : '#5F6368'} />
         </TouchableOpacity>
       </View>
 
@@ -204,7 +233,11 @@ export default function ChatScreen() {
             backgroundColor: isDark ? '#1E1E30' : '#FFFFFF',
             borderColor: isDark ? '#2D2D44' : '#DADCE0',
           }]}>
-            <TouchableOpacity style={styles.inputAction}>
+            <TouchableOpacity
+              style={styles.inputAction}
+              onPress={() => setIsMediaMenuOpen(!isMediaMenuOpen)}
+              activeOpacity={0.7}
+            >
               <MaterialIcons name="add" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
             </TouchableOpacity>
 
@@ -246,6 +279,13 @@ export default function ChatScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Media Menu */}
+      <MediaMenu
+        isOpen={isMediaMenuOpen}
+        onClose={() => setIsMediaMenuOpen(false)}
+        onMediaSelected={handleMediaSelected}
+      />
     </View>
   );
 }
@@ -302,9 +342,22 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 12,
   },
+  modelBadgeContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modelBadgeGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
   modelBadgeText: {
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
   moreButton: {
     width: 40,

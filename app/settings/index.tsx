@@ -166,6 +166,14 @@ export default function SettingsScreen() {
             iconBg={isDark ? '#16213E' : '#EDE7F6'}
           />
           <SettingRow
+            icon="tune"
+            title="ضبط النموذج"
+            subtitle="معاملات متقدمة للنموذج المختار"
+            onPress={() => router.push('/model-settings' as any)}
+            iconColor="#34A853"
+            iconBg={isDark ? '#1A2E1A' : '#E8F5E9'}
+          />
+          <SettingRow
             icon={state.connectionMode === 'offline' ? 'wifi-off' : 'wifi'}
             title="وضع الاتصال"
             subtitle={state.connectionMode === 'offline' ? 'أوفلاين - يعمل محلياً' : state.connectionMode === 'online' ? 'أونلاين - يتصل بالإنترنت' : 'تلقائي'}
