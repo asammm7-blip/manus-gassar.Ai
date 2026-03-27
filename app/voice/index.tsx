@@ -1,0 +1,506 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Animated,
+  Dimensions,
+  Platform,
+  ScrollView,
+  Alert,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useColors } from '@/hooks/use-colors';
+import { useApp } from '@/lib/chat-context';
+import * as Speech from 'expo-speech';
+
+const { width, height } = Dimensions.get('window');
+
+type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
+
+export default function VoiceScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const colors = useColors();
+  const { state, createNewConversation, sendMessage } = useApp();
+  const [voiceState, setVoiceState] = useState<VoiceState>('idle');
+  const [transcript, setTranscript] = useState('');
+  const [aiResponse, setAiResponse] = useState('');
+  const [conversationId, setConversationId] = useState<string | null>(null);
+
+  // Animations
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const wave1 = useRef(new Animated.Value(0.3)).current;
+  const wave2 = useRef(new Animated.Value(0.5)).current;
+  const wave3 = useRef(new Animated.Value(0.7)).current;
+  const wave4 = useRef(new Animated.Value(0.4)).current;
+  const wave5 = useRef(new Animated.Value(0.6)).current;
+
+  const isDark = colors.background === '#0D0D1A';
+
+  // Pulse animation for the main button
+  useEffect(() => {
+    if (voiceState === 'listening') {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1.2, duration: 600, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+        ])
+      ).start();
+
+      // Wave animations
+      const animateWave = (anim: Animated.Value, delay: number) => {
+        Animated.loop(
+          Animated.sequence([
+            Animated.timing(anim, { toValue: 1, duration: 400 + delay, useNativeDriver: true }),
+            Animated.timing(anim, { toValue: 0.2, duration: 400 + delay, useNativeDriver: true }),
+          ])
+        ).start();
+      };
+
+      animateWave(wave1, 0);
+      animateWave(wave2, 80);
+      animateWave(wave3, 160);
+      animateWave(wave4, 240);
+      animateWave(wave5, 320);
+    } else {
+      pulseAnim.stopAnimation();
+      pulseAnim.setValue(1);
+      wave1.stopAnimation(); wave1.setValue(0.3);
+      wave2.stopAnimation(); wave2.setValue(0.5);
+      wave3.stopAnimation(); wave3.setValue(0.7);
+      wave4.stopAnimation(); wave4.setValue(0.4);
+      wave5.stopAnimation(); wave5.setValue(0.6);
+    }
+  }, [voiceState]);
+
+  const simulateListening = useCallback(async () => {
+    if (voiceState !== 'idle') {
+      // Stop listening
+      setVoiceState('idle');
+      setTranscript('');
+      return;
+    }
+
+    setVoiceState('listening');
+    setTranscript('');
+    setAiResponse('');
+
+    // Simulate voice recognition after 3 seconds
+    setTimeout(async () => {
+      const sampleTranscripts = [
+        'ما هو الذكاء الاصطناعي؟',
+        'اشرح لي كيف يعمل التعلم الآلي',
+        'ما هي أفضل نماذج الذكاء الاصطناعي؟',
+        'كيف يمكنني تحسين مهاراتي في البرمجة؟',
+        'ما هي أحدث التطورات في مجال الذكاء الاصطناعي؟',
+      ];
+      const randomTranscript = sampleTranscripts[Math.floor(Math.random() * sampleTranscripts.length)];
+      setTranscript(randomTranscript);
+      setVoiceState('processing');
+
+      // Process with AI
+      setTimeout(async () => {
+        const responses: Record<string, string> = {
+          'ما هو الذكاء الاصطناعي؟': 'الذكاء الاصطناعي هو مجال في علوم الحاسوب يهدف إلى بناء أنظمة قادرة على أداء مهام تتطلب عادةً ذكاءً بشرياً، مثل التعرف على الكلام والصور، واتخاذ القرارات، وترجمة اللغات.',
+          'اشرح لي كيف يعمل التعلم الآلي': 'التعلم الآلي هو فرع من الذكاء الاصطناعي يمكّن الأنظمة من التعلم من البيانات وتحسين أدائها تلقائياً دون برمجة صريحة. يعمل عبر تغذية النموذج ببيانات ضخمة وتعديل المعاملات للوصول إلى نتائج دقيقة.',
+        };
+
+        const response = responses[randomTranscript] || `شكراً على سؤالك! "${randomTranscript}" - هذا سؤال رائع. Gassar.AI يعمل على معالجة طلبك وتقديم إجابة شاملة ومفيدة.`;
+        setAiResponse(response);
+        setVoiceState('speaking');
+
+        // Text to speech
+        if (Platform.OS !== 'web') {
+          try {
+            await Speech.speak(response, {
+              language: 'ar-SA',
+              pitch: 1.0,
+              rate: 0.9,
+              onDone: () => setVoiceState('idle'),
+            });
+          } catch (e) {
+            setVoiceState('idle');
+          }
+        } else {
+          setTimeout(() => setVoiceState('idle'), 3000);
+        }
+
+        // Save to conversation
+        if (!conversationId) {
+          const newConvId = createNewConversation();
+          setConversationId(newConvId);
+        }
+      }, 1500);
+    }, 3000);
+  }, [voiceState, conversationId, createNewConversation]);
+
+  const handleSendToChat = useCallback(() => {
+    if (transcript && aiResponse) {
+      let convId = conversationId;
+      if (!convId) {
+        convId = createNewConversation();
+        setConversationId(convId);
+      }
+      router.push(`/chat/${convId}` as any);
+    }
+  }, [transcript, aiResponse, conversationId, createNewConversation, router]);
+
+  const getStateLabel = () => {
+    switch (voiceState) {
+      case 'idle': return 'اضغط للتحدث';
+      case 'listening': return 'جاري الاستماع...';
+      case 'processing': return 'جاري المعالجة...';
+      case 'speaking': return 'Gassar.AI يتحدث...';
+    }
+  };
+
+  const getStateColor = () => {
+    switch (voiceState) {
+      case 'idle': return ['#4285F4', '#7C4DFF'];
+      case 'listening': return ['#EA4335', '#FF6B6B'];
+      case 'processing': return ['#FBBC04', '#FF9800'];
+      case 'speaking': return ['#34A853', '#00BCD4'];
+    }
+  };
+
+  return (
+    <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity style={styles.closeButton} onPress={() => router.back()} activeOpacity={0.7}>
+          <MaterialIcons name="keyboard-arrow-down" size={28} color={isDark ? '#E8EAED' : '#202124'} />
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>
+          المحادثة الصوتية
+        </Text>
+        <TouchableOpacity
+          style={styles.chatButton}
+          onPress={handleSendToChat}
+          disabled={!transcript}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="chat" size={22} color={transcript ? '#4285F4' : (isDark ? '#2D2D44' : '#DADCE0')} />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* AI Avatar */}
+        <View style={styles.avatarSection}>
+          <Animated.View style={[styles.pulseRing, {
+            transform: [{ scale: pulseAnim }],
+            opacity: voiceState === 'listening' ? 0.3 : 0,
+            borderColor: '#EA4335',
+          }]} />
+          <Animated.View style={[styles.pulseRing2, {
+            transform: [{ scale: pulseAnim }],
+            opacity: voiceState === 'listening' ? 0.2 : 0,
+            borderColor: '#EA4335',
+          }]} />
+
+          <LinearGradient
+            colors={getStateColor() as [string, string]}
+            style={styles.mainButton}
+          >
+            <TouchableOpacity
+              style={styles.mainButtonInner}
+              onPress={simulateListening}
+              activeOpacity={0.8}
+            >
+              <MaterialIcons
+                name={voiceState === 'listening' ? 'stop' : voiceState === 'processing' ? 'hourglass-empty' : voiceState === 'speaking' ? 'volume-up' : 'mic'}
+                size={48}
+                color="#FFFFFF"
+              />
+            </TouchableOpacity>
+          </LinearGradient>
+        </View>
+
+        {/* State Label */}
+        <Text style={[styles.stateLabel, { color: isDark ? '#E8EAED' : '#202124' }]}>
+          {getStateLabel()}
+        </Text>
+
+        {/* Wave Visualizer */}
+        {voiceState === 'listening' && (
+          <View style={styles.waveContainer}>
+            {[wave1, wave2, wave3, wave4, wave5, wave4, wave3, wave2, wave1].map((wave, i) => (
+              <Animated.View
+                key={i}
+                style={[styles.waveBar, {
+                  transform: [{ scaleY: wave }],
+                  backgroundColor: '#EA4335',
+                }]}
+              />
+            ))}
+          </View>
+        )}
+
+        {/* Transcript */}
+        {transcript ? (
+          <View style={[styles.transcriptCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+            <View style={styles.transcriptHeader}>
+              <MaterialIcons name="person" size={18} color="#4285F4" />
+              <Text style={[styles.transcriptLabel, { color: '#4285F4' }]}>أنت</Text>
+            </View>
+            <Text style={[styles.transcriptText, { color: isDark ? '#E8EAED' : '#202124' }]}>
+              {transcript}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* AI Response */}
+        {aiResponse ? (
+          <View style={[styles.responseCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+            <View style={styles.responseHeader}>
+              <LinearGradient colors={['#4285F4', '#7C4DFF']} style={styles.responseAvatar}>
+                <Text style={styles.responseAvatarText}>G</Text>
+              </LinearGradient>
+              <Text style={[styles.responseLabel, { color: '#7C4DFF' }]}>Gassar.AI</Text>
+              {voiceState === 'speaking' && (
+                <View style={[styles.speakingBadge, { backgroundColor: '#34A85320' }]}>
+                  <MaterialIcons name="volume-up" size={14} color="#34A853" />
+                  <Text style={[styles.speakingText, { color: '#34A853' }]}>يتحدث</Text>
+                </View>
+              )}
+            </View>
+            <Text style={[styles.responseText, { color: isDark ? '#E8EAED' : '#202124' }]}>
+              {aiResponse}
+            </Text>
+            <View style={styles.responseActions}>
+              <TouchableOpacity style={styles.responseAction} onPress={() => {
+                if (Platform.OS !== 'web') {
+                  Speech.speak(aiResponse, { language: 'ar-SA' });
+                }
+              }}>
+                <MaterialIcons name="volume-up" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.responseAction} onPress={handleSendToChat}>
+                <MaterialIcons name="open-in-new" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Tips */}
+        {voiceState === 'idle' && !transcript && (
+          <View style={styles.tipsSection}>
+            <Text style={[styles.tipsTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+              نصائح للمحادثة الصوتية
+            </Text>
+            {[
+              'تحدث بوضوح وببطء مناسب',
+              'اطرح سؤالاً واحداً في كل مرة',
+              'يمكنك إرسال المحادثة إلى الدردشة النصية',
+              'يعمل في الوضع الأوفلاين والأونلاين',
+            ].map((tip, i) => (
+              <View key={i} style={styles.tipRow}>
+                <View style={[styles.tipDot, { backgroundColor: '#4285F4' }]} />
+                <Text style={[styles.tipText, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>{tip}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+  },
+  closeButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  chatButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+  },
+  avatarSection: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 40,
+    marginBottom: 24,
+    width: 200,
+    height: 200,
+  },
+  pulseRing: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    borderWidth: 2,
+  },
+  pulseRing2: {
+    position: 'absolute',
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    borderWidth: 2,
+  },
+  mainButton: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    shadowColor: '#4285F4',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 12,
+  },
+  mainButtonInner: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 70,
+  },
+  stateLabel: {
+    fontSize: 18,
+    fontWeight: '500',
+    marginBottom: 24,
+    textAlign: 'center',
+  },
+  waveContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 60,
+    marginBottom: 24,
+  },
+  waveBar: {
+    width: 4,
+    height: 40,
+    borderRadius: 2,
+  },
+  transcriptCard: {
+    width: '100%',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    gap: 8,
+  },
+  transcriptHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  transcriptLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  transcriptText: {
+    fontSize: 16,
+    lineHeight: 24,
+    textAlign: 'right',
+  },
+  responseCard: {
+    width: '100%',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    gap: 8,
+  },
+  responseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  responseAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  responseAvatarText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  responseLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
+  speakingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  speakingText: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  responseText: {
+    fontSize: 15,
+    lineHeight: 24,
+    textAlign: 'right',
+  },
+  responseActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+    marginTop: 4,
+  },
+  responseAction: {
+    padding: 4,
+  },
+  tipsSection: {
+    width: '100%',
+    marginTop: 16,
+    gap: 10,
+  },
+  tipsTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  tipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  tipDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  tipText: {
+    fontSize: 14,
+    lineHeight: 20,
+    flex: 1,
+    textAlign: 'right',
+  },
+});

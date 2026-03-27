@@ -1,48 +1,531 @@
-import { ScrollView, Text, View, TouchableOpacity } from "react-native";
+import React, { useState, useRef, useCallback } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  FlatList,
+  StyleSheet,
+  Dimensions,
+  Animated,
+  Platform,
+  KeyboardAvoidingView,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useColors } from '@/hooks/use-colors';
+import { useApp } from '@/lib/chat-context';
+import { SidebarDrawer } from '@/components/sidebar-drawer';
 
-import { ScreenContainer } from "@/components/screen-container";
+const { width } = Dimensions.get('window');
 
-/**
- * Home Screen - NativeWind Example
- *
- * This template uses NativeWind (Tailwind CSS for React Native).
- * You can use familiar Tailwind classes directly in className props.
- *
- * Key patterns:
- * - Use `className` instead of `style` for most styling
- * - Theme colors: use tokens directly (bg-background, text-foreground, bg-primary, etc.); no dark: prefix needed
- * - Responsive: standard Tailwind breakpoints work on web
- * - Custom colors defined in tailwind.config.js
- */
+const SUGGESTIONS = [
+  { id: '1', icon: 'lightbulb-outline', text: 'اشرح لي مفهوم الذكاء الاصطناعي', color: '#4285F4' },
+  { id: '2', icon: 'code', text: 'اكتب كود Python بسيط', color: '#7C4DFF' },
+  { id: '3', icon: 'translate', text: 'ترجم هذا النص للإنجليزية', color: '#00BCD4' },
+  { id: '4', icon: 'edit', text: 'ساعدني في كتابة رسالة', color: '#E91E63' },
+  { id: '5', icon: 'calculate', text: 'احسب لي هذه المعادلة', color: '#FF9800' },
+  { id: '6', icon: 'search', text: 'ابحث عن معلومات حول', color: '#4CAF50' },
+];
+
 export default function HomeScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const colors = useColors();
+  const { state, dispatch, createNewConversation, sendMessage } = useApp();
+  const [inputText, setInputText] = useState('');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const inputRef = useRef<TextInput>(null);
+
+  const handleSendMessage = useCallback(async (text: string) => {
+    if (!text.trim()) return;
+    const convId = createNewConversation();
+    setInputText('');
+    router.push(`/chat/${convId}?initialMessage=${encodeURIComponent(text)}`);
+  }, [createNewConversation, router]);
+
+  const handleSuggestionPress = useCallback((suggestion: string) => {
+    handleSendMessage(suggestion);
+  }, [handleSendMessage]);
+
+  const handleNewChat = useCallback(() => {
+    const convId = createNewConversation();
+    router.push(`/chat/${convId}`);
+  }, [createNewConversation, router]);
+
+  const isDark = colors.background === '#0D0D1A';
+
+  const renderSuggestion = ({ item }: { item: typeof SUGGESTIONS[0] }) => (
+    <TouchableOpacity
+      style={[styles.suggestionCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}
+      onPress={() => handleSuggestionPress(item.text)}
+      activeOpacity={0.7}
+    >
+      <View style={[styles.suggestionIcon, { backgroundColor: item.color + '20' }]}>
+        <MaterialIcons name={item.icon as any} size={20} color={item.color} />
+      </View>
+      <Text style={[styles.suggestionText, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={2}>
+        {item.text}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const renderConversationItem = ({ item }: { item: typeof state.conversations[0] }) => (
+    <TouchableOpacity
+      style={[styles.convItem, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
+      onPress={() => router.push(`/chat/${item.id}`)}
+      activeOpacity={0.7}
+    >
+      <View style={[styles.convIcon, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF' }]}>
+        <MaterialIcons name="chat-bubble-outline" size={18} color="#4285F4" />
+      </View>
+      <View style={styles.convContent}>
+        <Text style={[styles.convTitle, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={1}>
+          {item.title || 'محادثة جديدة'}
+        </Text>
+        <Text style={[styles.convTime, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+          {new Date(item.updatedAt).toLocaleDateString('ar-SA')}
+        </Text>
+      </View>
+      <MaterialIcons name="chevron-right" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
+    </TouchableOpacity>
+  );
+
   return (
-    <ScreenContainer className="p-6">
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="flex-1 gap-8">
-          {/* Hero Section */}
-          <View className="items-center gap-2">
-            <Text className="text-4xl font-bold text-foreground">Welcome</Text>
-            <Text className="text-base text-muted text-center">
-              Edit app/(tabs)/index.tsx to get started
-            </Text>
-          </View>
+    <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
+        <TouchableOpacity
+          style={styles.menuButton}
+          onPress={() => setIsSidebarOpen(true)}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="menu" size={24} color={isDark ? '#E8EAED' : '#202124'} />
+        </TouchableOpacity>
 
-          {/* Example Card */}
-          <View className="w-full max-w-sm self-center bg-surface rounded-2xl p-6 shadow-sm border border-border">
-            <Text className="text-lg font-semibold text-foreground mb-2">NativeWind Ready</Text>
-            <Text className="text-sm text-muted leading-relaxed">
-              Use Tailwind CSS classes directly in your React Native components.
-            </Text>
-          </View>
+        <View style={styles.headerCenter}>
+          <LinearGradient
+            colors={['#4285F4', '#7C4DFF']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.logoGradient}
+          >
+            <Text style={styles.logoText}>G</Text>
+          </LinearGradient>
+          <Text style={[styles.headerTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>Gassar.AI</Text>
+        </View>
 
-          {/* Example Button */}
-          <View className="items-center">
-            <TouchableOpacity className="bg-primary px-6 py-3 rounded-full active:opacity-80">
-              <Text className="text-background font-semibold">Get Started</Text>
+        <TouchableOpacity
+          style={styles.newChatButton}
+          onPress={handleNewChat}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="edit" size={22} color={isDark ? '#E8EAED' : '#202124'} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Main Content */}
+      <KeyboardAvoidingView
+        style={styles.flex1}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
+      >
+        <FlatList
+          data={[]}
+          renderItem={null}
+          ListHeaderComponent={
+            <View style={styles.mainContent}>
+              {/* Welcome Section */}
+              <View style={styles.welcomeSection}>
+                <LinearGradient
+                  colors={['#4285F4', '#7C4DFF', '#E91E63']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.welcomeGradientText}
+                >
+                  <Text style={styles.welcomeTitle}>
+                    مرحباً، {state.userName}
+                  </Text>
+                </LinearGradient>
+                <Text style={[styles.welcomeSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+                  كيف يمكنني مساعدتك اليوم؟
+                </Text>
+              </View>
+
+              {/* Suggestions Grid */}
+              <View style={styles.suggestionsSection}>
+                <FlatList
+                  data={SUGGESTIONS}
+                  renderItem={renderSuggestion}
+                  keyExtractor={(item) => item.id}
+                  numColumns={2}
+                  scrollEnabled={false}
+                  columnWrapperStyle={styles.suggestionRow}
+                  contentContainerStyle={styles.suggestionsGrid}
+                />
+              </View>
+
+              {/* Recent Conversations */}
+              {state.conversations.length > 0 && (
+                <View style={styles.recentSection}>
+                  <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+                    المحادثات الأخيرة
+                  </Text>
+                  <View style={[styles.convList, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+                    {state.conversations.slice(0, 5).map((conv) => (
+                      <TouchableOpacity
+                        key={conv.id}
+                        style={[styles.convItem, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
+                        onPress={() => router.push(`/chat/${conv.id}`)}
+                        activeOpacity={0.7}
+                      >
+                        <View style={[styles.convIcon, { backgroundColor: isDark ? '#16213E' : '#EEF2FF' }]}>
+                          <MaterialIcons name="chat-bubble-outline" size={18} color="#4285F4" />
+                        </View>
+                        <View style={styles.convContent}>
+                          <Text style={[styles.convTitle, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={1}>
+                            {conv.title || 'محادثة جديدة'}
+                          </Text>
+                          <Text style={[styles.convTime, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+                            {new Date(conv.updatedAt).toLocaleDateString('ar-SA')}
+                          </Text>
+                        </View>
+                        <MaterialIcons name="chevron-right" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              <View style={{ height: 120 }} />
+            </View>
+          }
+          showsVerticalScrollIndicator={false}
+        />
+
+        {/* Input Bar - Bottom */}
+        <View style={[styles.inputContainer, {
+          backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA',
+          paddingBottom: insets.bottom + 8,
+        }]}>
+          {/* Connection Mode Indicator */}
+          <View style={styles.modeRow}>
+            <TouchableOpacity
+              style={[styles.modeChip, {
+                backgroundColor: state.connectionMode === 'offline'
+                  ? '#FF980020'
+                  : '#4285F420',
+                borderColor: state.connectionMode === 'offline' ? '#FF9800' : '#4285F4',
+              }]}
+              onPress={() => dispatch({
+                type: 'SET_CONNECTION_MODE',
+                payload: state.connectionMode === 'offline' ? 'online' : 'offline'
+              })}
+            >
+              <MaterialIcons
+                name={state.connectionMode === 'offline' ? 'wifi-off' : 'wifi'}
+                size={14}
+                color={state.connectionMode === 'offline' ? '#FF9800' : '#4285F4'}
+              />
+              <Text style={[styles.modeText, {
+                color: state.connectionMode === 'offline' ? '#FF9800' : '#4285F4'
+              }]}>
+                {state.connectionMode === 'offline' ? 'أوفلاين' : 'أونلاين'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.modelChip, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF', borderColor: isDark ? '#2D2D44' : '#C5CAE9' }]}
+              onPress={() => router.push('/models' as any)}
+            >
+              <MaterialIcons name="memory" size={14} color="#7C4DFF" />
+              <Text style={[styles.modelText, { color: '#7C4DFF' }]} numberOfLines={1}>
+                {state.models.find(m => m.id === state.activeModelId)?.name || 'اختر نموذج'}
+              </Text>
+              <MaterialIcons name="keyboard-arrow-down" size={14} color="#7C4DFF" />
             </TouchableOpacity>
           </View>
+
+          {/* Input Row */}
+          <View style={[styles.inputRow, {
+            backgroundColor: isDark ? '#1E1E30' : '#FFFFFF',
+            borderColor: isDark ? '#2D2D44' : '#DADCE0',
+          }]}>
+            <TouchableOpacity style={styles.inputAction} onPress={() => {}}>
+              <MaterialIcons name="add" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
+            </TouchableOpacity>
+
+            <TextInput
+              ref={inputRef}
+              style={[styles.textInput, { color: isDark ? '#E8EAED' : '#202124' }]}
+              placeholder="اسأل Gassar.AI..."
+              placeholderTextColor={isDark ? '#9AA0A6' : '#5F6368'}
+              value={inputText}
+              onChangeText={setInputText}
+              multiline
+              maxLength={4000}
+              textAlign="right"
+              returnKeyType="send"
+              onSubmitEditing={() => handleSendMessage(inputText)}
+            />
+
+            {inputText.trim() ? (
+              <TouchableOpacity
+                style={[styles.sendButton, { backgroundColor: '#4285F4' }]}
+                onPress={() => handleSendMessage(inputText)}
+                activeOpacity={0.8}
+              >
+                <MaterialIcons name="send" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.inputAction}
+                onPress={() => router.push('/voice' as any)}
+                activeOpacity={0.7}
+              >
+                <MaterialIcons name="mic" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
-      </ScrollView>
-    </ScreenContainer>
+      </KeyboardAvoidingView>
+
+      {/* Sidebar Drawer */}
+      <SidebarDrawer
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        onNewChat={handleNewChat}
+      />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  flex1: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    zIndex: 10,
+  },
+  menuButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  logoGradient: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoText: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+  },
+  newChatButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mainContent: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+  welcomeSection: {
+    alignItems: 'center',
+    paddingTop: 40,
+    paddingBottom: 32,
+  },
+  welcomeGradientText: {
+    borderRadius: 4,
+    paddingHorizontal: 2,
+  },
+  welcomeTitle: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    textAlign: 'center',
+  },
+  welcomeSubtitle: {
+    fontSize: 16,
+    marginTop: 8,
+    textAlign: 'center',
+  },
+  suggestionsSection: {
+    marginBottom: 24,
+  },
+  suggestionsGrid: {
+    gap: 12,
+  },
+  suggestionRow: {
+    gap: 12,
+    justifyContent: 'space-between',
+  },
+  suggestionCard: {
+    flex: 1,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    gap: 10,
+    minHeight: 90,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  suggestionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  suggestionText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  recentSection: {
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  convList: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  convItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  convIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  convContent: {
+    flex: 1,
+  },
+  convTitle: {
+    fontSize: 14,
+    fontWeight: '500',
+    lineHeight: 20,
+  },
+  convTime: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  inputContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    borderTopWidth: 0,
+  },
+  modeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+    justifyContent: 'flex-end',
+  },
+  modeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  modeText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  modelChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    borderWidth: 1,
+    maxWidth: 160,
+  },
+  modelText: {
+    fontSize: 12,
+    fontWeight: '500',
+    flex: 1,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderRadius: 28,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minHeight: 52,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  inputAction: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+  },
+  textInput: {
+    flex: 1,
+    fontSize: 16,
+    lineHeight: 22,
+    maxHeight: 120,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    textAlignVertical: 'center',
+  },
+  sendButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

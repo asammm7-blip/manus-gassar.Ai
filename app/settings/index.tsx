@@ -1,0 +1,455 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Alert,
+  TextInput,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useColors } from '@/hooks/use-colors';
+import { useApp } from '@/lib/chat-context';
+
+export default function SettingsScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const colors = useColors();
+  const { state, dispatch } = useApp();
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [tempName, setTempName] = useState(state.userName);
+
+  const isDark = colors.background === '#0D0D1A';
+
+  const handleSaveName = () => {
+    if (tempName.trim()) {
+      dispatch({ type: 'SET_USER_NAME', payload: tempName.trim() });
+    }
+    setIsEditingName(false);
+  };
+
+  const handleClearHistory = () => {
+    Alert.alert(
+      'مسح السجل',
+      'هل تريد مسح جميع المحادثات؟ لا يمكن التراجع عن هذا الإجراء.',
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'مسح',
+          style: 'destructive',
+          onPress: () => {
+            dispatch({ type: 'SET_CONVERSATIONS', payload: [] });
+            dispatch({ type: 'SET_ACTIVE_CONVERSATION', payload: null });
+            Alert.alert('تم', 'تم مسح جميع المحادثات بنجاح');
+          },
+        },
+      ]
+    );
+  };
+
+  const SettingRow = ({
+    icon,
+    title,
+    subtitle,
+    onPress,
+    rightElement,
+    iconColor = '#4285F4',
+    iconBg,
+    danger = false,
+  }: {
+    icon: string;
+    title: string;
+    subtitle?: string;
+    onPress?: () => void;
+    rightElement?: React.ReactNode;
+    iconColor?: string;
+    iconBg?: string;
+    danger?: boolean;
+  }) => (
+    <TouchableOpacity
+      style={[styles.settingRow, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
+      onPress={onPress}
+      activeOpacity={onPress ? 0.7 : 1}
+      disabled={!onPress && !rightElement}
+    >
+      <View style={[styles.settingIcon, { backgroundColor: iconBg || (isDark ? '#1A1A2E' : '#EEF2FF') }]}>
+        <MaterialIcons name={icon as any} size={22} color={danger ? '#EA4335' : iconColor} />
+      </View>
+      <View style={styles.settingContent}>
+        <Text style={[styles.settingTitle, { color: danger ? '#EA4335' : (isDark ? '#E8EAED' : '#202124') }]}>
+          {title}
+        </Text>
+        {subtitle && (
+          <Text style={[styles.settingSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+            {subtitle}
+          </Text>
+        )}
+      </View>
+      {rightElement || (onPress && (
+        <MaterialIcons name="chevron-right" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
+      ))}
+    </TouchableOpacity>
+  );
+
+  const SectionHeader = ({ title }: { title: string }) => (
+    <Text style={[styles.sectionHeader, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+      {title}
+    </Text>
+  );
+
+  return (
+    <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
+      {/* Header */}
+      <LinearGradient
+        colors={['#4285F4', '#7C4DFF']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={[styles.header, { paddingTop: insets.top + 8 }]}
+      >
+        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.7}>
+          <MaterialIcons name="arrow-back" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>الإعدادات</Text>
+        <View style={{ width: 40 }} />
+      </LinearGradient>
+
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Profile Section */}
+        <View style={[styles.profileCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+          <LinearGradient
+            colors={['#4285F4', '#7C4DFF']}
+            style={styles.profileAvatar}
+          >
+            <Text style={styles.profileAvatarText}>
+              {state.userName.charAt(0).toUpperCase()}
+            </Text>
+          </LinearGradient>
+          {isEditingName ? (
+            <View style={styles.nameEditRow}>
+              <TextInput
+                style={[styles.nameInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: '#4285F4' }]}
+                value={tempName}
+                onChangeText={setTempName}
+                autoFocus
+                textAlign="right"
+              />
+              <TouchableOpacity style={[styles.saveNameBtn, { backgroundColor: '#4285F4' }]} onPress={handleSaveName}>
+                <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>حفظ</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity onPress={() => { setTempName(state.userName); setIsEditingName(true); }}>
+              <Text style={[styles.profileName, { color: isDark ? '#E8EAED' : '#202124' }]}>
+                {state.userName}
+              </Text>
+            </TouchableOpacity>
+          )}
+          <Text style={[styles.profileSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+            اضغط على الاسم لتعديله
+          </Text>
+        </View>
+
+        {/* AI Model Section */}
+        <SectionHeader title="النموذج والاتصال" />
+        <View style={[styles.section, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+          <SettingRow
+            icon="memory"
+            title="إدارة النماذج"
+            subtitle={state.models.find(m => m.id === state.activeModelId)?.name || 'لا يوجد نموذج نشط'}
+            onPress={() => router.push('/models' as any)}
+            iconColor="#7C4DFF"
+            iconBg={isDark ? '#16213E' : '#EDE7F6'}
+          />
+          <SettingRow
+            icon={state.connectionMode === 'offline' ? 'wifi-off' : 'wifi'}
+            title="وضع الاتصال"
+            subtitle={state.connectionMode === 'offline' ? 'أوفلاين - يعمل محلياً' : state.connectionMode === 'online' ? 'أونلاين - يتصل بالإنترنت' : 'تلقائي'}
+            iconColor={state.connectionMode === 'offline' ? '#FF9800' : '#4285F4'}
+            iconBg={state.connectionMode === 'offline' ? '#FF980020' : '#4285F420'}
+            rightElement={
+              <View style={styles.modeSelector}>
+                {(['offline', 'auto', 'online'] as const).map((mode) => (
+                  <TouchableOpacity
+                    key={mode}
+                    style={[styles.modeOption, {
+                      backgroundColor: state.connectionMode === mode ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4'),
+                    }]}
+                    onPress={() => dispatch({ type: 'SET_CONNECTION_MODE', payload: mode })}
+                  >
+                    <Text style={[styles.modeOptionText, { color: state.connectionMode === mode ? '#FFFFFF' : (isDark ? '#9AA0A6' : '#5F6368') }]}>
+                      {mode === 'offline' ? 'أوف' : mode === 'online' ? 'أون' : 'تلقائي'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            }
+          />
+        </View>
+
+        {/* Appearance Section */}
+        <SectionHeader title="المظهر" />
+        <View style={[styles.section, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+          <SettingRow
+            icon="brightness-6"
+            title="المظهر"
+            subtitle={state.theme === 'dark' ? 'داكن' : state.theme === 'light' ? 'فاتح' : 'تلقائي (النظام)'}
+            iconColor="#FBBC04"
+            iconBg={isDark ? '#2D2D1A' : '#FFF8E1'}
+            rightElement={
+              <View style={styles.themeSelector}>
+                {(['light', 'dark', 'system'] as const).map((theme) => (
+                  <TouchableOpacity
+                    key={theme}
+                    style={[styles.themeOption, {
+                      backgroundColor: state.theme === theme ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4'),
+                    }]}
+                    onPress={() => dispatch({ type: 'SET_THEME', payload: theme })}
+                  >
+                    <MaterialIcons
+                      name={theme === 'light' ? 'light-mode' : theme === 'dark' ? 'dark-mode' : 'brightness-auto'}
+                      size={16}
+                      color={state.theme === theme ? '#FFFFFF' : (isDark ? '#9AA0A6' : '#5F6368')}
+                    />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            }
+          />
+          <SettingRow
+            icon="language"
+            title="اللغة"
+            subtitle="العربية"
+            iconColor="#34A853"
+            iconBg={isDark ? '#1A2E1A' : '#E8F5E9'}
+          />
+        </View>
+
+        {/* Privacy Section */}
+        <SectionHeader title="الخصوصية والبيانات" />
+        <View style={[styles.section, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+          <SettingRow
+            icon="history"
+            title="سجل المحادثات"
+            subtitle={`${state.conversations.length} محادثة محفوظة`}
+            iconColor="#5C6BC0"
+            iconBg={isDark ? '#1A1A2E' : '#EDE7F6'}
+          />
+          <SettingRow
+            icon="delete-sweep"
+            title="مسح سجل المحادثات"
+            subtitle="حذف جميع المحادثات المحفوظة"
+            onPress={handleClearHistory}
+            danger
+            iconBg={isDark ? '#2E1A1A' : '#FFEBEE'}
+          />
+        </View>
+
+        {/* Voice Section */}
+        <SectionHeader title="الصوت والمحادثة" />
+        <View style={[styles.section, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+          <SettingRow
+            icon="mic"
+            title="المحادثة الصوتية"
+            subtitle="تحدث مع Gassar.AI"
+            onPress={() => router.push('/voice' as any)}
+            iconColor="#E91E63"
+            iconBg={isDark ? '#2E1A1E' : '#FCE4EC'}
+          />
+          <SettingRow
+            icon="record-voice-over"
+            title="تحويل النص إلى صوت"
+            subtitle="تفعيل الردود الصوتية"
+            iconColor="#00BCD4"
+            iconBg={isDark ? '#1A2A2E' : '#E0F7FA'}
+            rightElement={
+              <Switch
+                value={false}
+                onValueChange={() => {}}
+                trackColor={{ false: isDark ? '#2D2D44' : '#E8EAED', true: '#4285F4' }}
+                thumbColor="#FFFFFF"
+              />
+            }
+          />
+        </View>
+
+        {/* About Section */}
+        <SectionHeader title="حول التطبيق" />
+        <View style={[styles.section, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+          <SettingRow
+            icon="info-outline"
+            title="Gassar.AI"
+            subtitle="الإصدار 1.0.0"
+            iconColor="#4285F4"
+            iconBg={isDark ? '#16213E' : '#EEF2FF'}
+          />
+          <SettingRow
+            icon="code"
+            title="مطور بواسطة"
+            subtitle="فريق Gassar.AI"
+            iconColor="#7C4DFF"
+            iconBg={isDark ? '#16213E' : '#EDE7F6'}
+          />
+          <SettingRow
+            icon="star-outline"
+            title="تقييم التطبيق"
+            subtitle="ساعدنا بتقييمك"
+            onPress={() => {}}
+            iconColor="#FBBC04"
+            iconBg={isDark ? '#2D2D1A' : '#FFF8E1'}
+          />
+        </View>
+
+        <View style={{ height: 40 }} />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    gap: 12,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  headerTitle: {
+    flex: 1,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
+  },
+  profileCard: {
+    margin: 16,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    gap: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  profileAvatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileAvatarText: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
+  profileName: {
+    fontSize: 20,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  profileSubtitle: {
+    fontSize: 13,
+  },
+  nameEditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  nameInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 16,
+    minWidth: 160,
+  },
+  saveNameBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  sectionHeader: {
+    fontSize: 12,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 6,
+  },
+  section: {
+    marginHorizontal: 16,
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  settingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  settingIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingContent: {
+    flex: 1,
+  },
+  settingTitle: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  settingSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modeSelector: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  modeOption: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  modeOptionText: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  themeSelector: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  themeOption: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
