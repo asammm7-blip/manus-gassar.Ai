@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,13 +7,15 @@ import {
   StyleSheet,
   TextInput,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
-import { useApp } from '@/lib/chat-context';
+import { useApp, ModelSettings } from '@/lib/chat-context';
+import { saveModelSettings, getModelSettings } from '@/lib/model-settings-storage';
 
 export default function ModelSettingsScreen() {
   const router = useRouter();
@@ -23,6 +25,7 @@ export default function ModelSettingsScreen() {
   const isDark = colors.background === '#0D0D1A';
 
   const activeModel = state.models.find(m => m.id === state.activeModelId);
+  const [isLoading, setIsLoading] = useState(true);
 
   // Model parameters state
   const [systemInstructions, setSystemInstructions] = useState(
@@ -38,11 +41,52 @@ export default function ModelSettingsScreen() {
   const [penaltyLastN, setPenaltyLastN] = useState(64);
   const [nPredict, setNPredict] = useState(256);
 
-  const handleSave = useCallback(() => {
-    Alert.alert('تم الحفظ', 'تم حفظ إعدادات النموذج بنجاح!');
-  }, []);
+  // تحميل إعدادات النموذج عند فتح الشاشة
+  useEffect(() => {
+    const loadSettings = async () => {
+      if (state.activeModelId) {
+        const settings = await getModelSettings(state.activeModelId);
+        setSystemInstructions(settings.systemInstructions);
+        setTemperature(settings.temperature);
+        setTopK(settings.topK);
+        setTopP(settings.topP);
+        setMinP(settings.minP);
+        setXtcThreshold(settings.xtcThreshold);
+        setTypicalP(settings.typicalP);
+        setPenaltyRepeat(settings.penaltyRepeat);
+        setPenaltyLastN(settings.penaltyLastN);
+        setNPredict(settings.nPredict);
+      }
+      setIsLoading(false);
+    };
+    loadSettings();
+  }, [state.activeModelId]);
 
-  const handleReset = useCallback(() => {
+  const handleSave = useCallback(async () => {
+    if (!state.activeModelId) return;
+    
+    const settings: ModelSettings = {
+      systemInstructions,
+      temperature,
+      topK,
+      topP,
+      minP,
+      xtcThreshold,
+      typicalP,
+      penaltyRepeat,
+      penaltyLastN,
+      nPredict,
+    };
+
+    try {
+      await saveModelSettings(state.activeModelId, settings);
+      Alert.alert('تم الحفظ', 'تم حفظ إعدادات النموذج بنجاح!');
+    } catch (error) {
+      Alert.alert('خطأ', 'فشل في حفظ الإعدادات');
+    }
+  }, [state.activeModelId, systemInstructions, temperature, topK, topP, minP, xtcThreshold, typicalP, penaltyRepeat, penaltyLastN, nPredict]);
+
+  const handleReset = useCallback(async () => {
     Alert.alert(
       'إعادة تعيين',
       'هل تريد إعادة تعيين الإعدادات إلى القيم الافتراضية؟',
@@ -51,7 +95,7 @@ export default function ModelSettingsScreen() {
         {
           text: 'إعادة تعيين',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
             setSystemInstructions('أنت مساعد ذكاء اصطناعي متقدم يساعد المستخدمين بإجابات دقيقة وشاملة.');
             setTemperature(0.7);
             setTopK(40);
@@ -62,12 +106,28 @@ export default function ModelSettingsScreen() {
             setPenaltyRepeat(1.0);
             setPenaltyLastN(64);
             setNPredict(256);
+            
+            if (state.activeModelId) {
+              const defaultSettings: ModelSettings = {
+                systemInstructions: 'أنت مساعد ذكاء اصطناعي متقدم يساعد المستخدمين بإجابات دقيقة وشاملة.',
+                temperature: 0.7,
+                topK: 40,
+                topP: 0.9,
+                minP: 0.0,
+                xtcThreshold: 0.1,
+                typicalP: 1.0,
+                penaltyRepeat: 1.0,
+                penaltyLastN: 64,
+                nPredict: 256,
+              };
+              await saveModelSettings(state.activeModelId, defaultSettings);
+            }
             Alert.alert('تم', 'تمت إعادة تعيين الإعدادات');
           },
         },
       ]
     );
-  }, []);
+  }, [state.activeModelId]);
 
   const SliderInput = ({
     label,
@@ -161,6 +221,19 @@ export default function ModelSettingsScreen() {
       />
     </View>
   );
+
+  if (isLoading) {
+    return (
+      <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#4285F4" />
+          <Text style={[styles.loadingText, { color: isDark ? '#E8EAED' : '#202124' }]}>
+            جاري تحميل الإعدادات...
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
@@ -484,5 +557,15 @@ const styles = StyleSheet.create({
   resetButtonText: {
     fontSize: 15,
     fontWeight: '600',
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+  },
+  loadingText: {
+    fontSize: 16,
+    fontWeight: '500',
   },
 });

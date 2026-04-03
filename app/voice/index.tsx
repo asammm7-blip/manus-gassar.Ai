@@ -150,6 +150,23 @@ export default function VoiceScreen() {
     }
   }, [transcript, aiResponse, conversationId, createNewConversation, router]);
 
+  const handleSendVoiceMessage = useCallback(() => {
+    if (transcript) {
+      let convId = conversationId;
+      if (!convId) {
+        convId = createNewConversation();
+        setConversationId(convId);
+      }
+      sendMessage(convId, transcript);
+      setTranscript('');
+      setAiResponse('');
+      setVoiceState('idle');
+      Alert.alert('تم الإرسال', 'تم إرسال الرسالة الصوتية بنجاح');
+    } else {
+      Alert.alert('تنبيه', 'يرجى التحدث أولاً');
+    }
+  }, [transcript, conversationId, createNewConversation, sendMessage]);
+
   const getStateLabel = () => {
     switch (voiceState) {
       case 'idle': return 'اضغط للتحدث';
@@ -281,6 +298,9 @@ export default function VoiceScreen() {
               </TouchableOpacity>
               <TouchableOpacity style={styles.responseAction} onPress={handleSendToChat}>
                 <MaterialIcons name="open-in-new" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.responseAction} onPress={handleSendVoiceMessage}>
+                <MaterialIcons name="send" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
               </TouchableOpacity>
             </View>
           </View>

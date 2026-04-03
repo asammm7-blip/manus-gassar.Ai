@@ -172,15 +172,6 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
             <Text style={[styles.menuItemText, { color: isDark ? '#E8EAED' : '#202124' }]}>الإعدادات</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={() => { onClose(); router.push('/voice' as any); }}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="mic" size={22} color={isDark ? '#9AA0A6' : '#5F6368'} />
-            <Text style={[styles.menuItemText, { color: isDark ? '#E8EAED' : '#202124' }]}>المحادثة الصوتية</Text>
-          </TouchableOpacity>
-
           {/* Connection Mode */}
           <View style={[styles.connectionRow, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF', borderColor: isDark ? '#2D2D44' : '#C5CAE9' }]}>
             <MaterialIcons

@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useApp, Message } from '@/lib/chat-context';
 import { MediaMenu } from '@/components/media-menu';
+import { AttachmentPreview } from '@/components/attachment-preview';
 
 const { width } = Dimensions.get('window');
 
@@ -229,6 +230,20 @@ export default function ChatScreen() {
           paddingBottom: insets.bottom + 8,
           borderTopColor: isDark ? '#2D2D44' : '#E8EAED',
         }]}>
+           {attachedMedia.length > 0 && (
+            <View style={styles.attachmentsContainer}>
+              {attachedMedia.map((media) => (
+                <AttachmentPreview
+                  key={media.id}
+                  type={media.type}
+                  data={media.data}
+                  name={media.name}
+                  onRemove={() => handleRemoveMedia(media.id)}
+                />
+              ))}
+            </View>
+          )}
+
           <View style={[styles.inputRow, {
             backgroundColor: isDark ? '#1E1E30' : '#FFFFFF',
             borderColor: isDark ? '#2D2D44' : '#DADCE0',
@@ -498,6 +513,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 8,
     textAlignVertical: 'center',
+  },
+  attachmentsContainer: {
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    gap: 8,
   },
   sendButton: {
     width: 40,

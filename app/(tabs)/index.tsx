@@ -281,11 +281,18 @@ export default function HomeScreen() {
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                style={styles.inputAction}
+                style={[styles.voiceButton, { backgroundColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
                 onPress={() => router.push('/voice' as any)}
                 activeOpacity={0.7}
               >
-                <MaterialIcons name="mic" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
+                <LinearGradient
+                  colors={['#4285F4', '#7C4DFF']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.voiceGradient}
+                >
+                  <Text style={styles.voiceIcon}>✨</Text>
+                </LinearGradient>
               </TouchableOpacity>
             )}
           </View>
@@ -527,5 +534,22 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  voiceButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  voiceGradient: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voiceIcon: {
+    fontSize: 20,
   },
 });

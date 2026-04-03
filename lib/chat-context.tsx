@@ -18,6 +18,19 @@ export interface Conversation {
   modelId?: string;
 }
 
+export interface ModelSettings {
+  systemInstructions: string;
+  temperature: number;
+  topK: number;
+  topP: number;
+  minP: number;
+  xtcThreshold: number;
+  typicalP: number;
+  penaltyRepeat: number;
+  penaltyLastN: number;
+  nPredict: number;
+}
+
 export interface AIModel {
   id: string;
   name: string;
@@ -28,6 +41,7 @@ export interface AIModel {
   filePath?: string;
   downloadUrl?: string;
   isActive?: boolean;
+  settings?: ModelSettings;
 }
 
 export type ConnectionMode = 'offline' | 'online' | 'auto';

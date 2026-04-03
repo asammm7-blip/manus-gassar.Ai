@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useApp } from '@/lib/chat-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -23,8 +24,26 @@ export default function SettingsScreen() {
   const { state, dispatch } = useApp();
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(state.userName);
+  const [appLanguage, setAppLanguage] = useState<'ar' | 'en'>('ar');
+  const [showLanguageMenu, setShowLanguageMenu] = useState(false);
 
   const isDark = colors.background === '#0D0D1A';
+
+  useEffect(() => {
+    const loadLanguage = async () => {
+      const saved = await AsyncStorage.getItem('gassar_language');
+      if (saved) {
+        setAppLanguage(saved as 'ar' | 'en');
+      }
+    };
+    loadLanguage();
+  }, []);
+
+  const handleChangeLanguage = async (lang: 'ar' | 'en') => {
+    setAppLanguage(lang);
+    await AsyncStorage.setItem('gassar_language', lang);
+    setShowLanguageMenu(false);
+  };
 
   const handleSaveName = () => {
     if (tempName.trim()) {
@@ -231,9 +250,30 @@ export default function SettingsScreen() {
           <SettingRow
             icon="language"
             title="اللغة"
-            subtitle="العربية"
+            subtitle={appLanguage === 'ar' ? 'العربية' : 'English'}
             iconColor="#34A853"
             iconBg={isDark ? '#1A2E1A' : '#E8F5E9'}
+            onPress={() => setShowLanguageMenu(!showLanguageMenu)}
+            rightElement={
+              showLanguageMenu ? (
+                <View style={[styles.languageMenu, { backgroundColor: isDark ? '#2D2D44' : '#F1F3F4', borderColor: isDark ? '#3D3D54' : '#E8EAED' }]}>
+                  <TouchableOpacity
+                    style={[styles.languageOption, { backgroundColor: appLanguage === 'ar' ? '#4285F4' : 'transparent' }]}
+                    onPress={() => handleChangeLanguage('ar')}
+                  >
+                    <Text style={[styles.languageOptionText, { color: appLanguage === 'ar' ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124') }]}>العربية</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.languageOption, { backgroundColor: appLanguage === 'en' ? '#4285F4' : 'transparent' }]}
+                    onPress={() => handleChangeLanguage('en')}
+                  >
+                    <Text style={[styles.languageOptionText, { color: appLanguage === 'en' ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124') }]}>English</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <MaterialIcons name="chevron-right" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
+              )
+            }
           />
         </View>
 
@@ -459,5 +499,23 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  languageMenu: {
+    position: 'absolute',
+    top: 50,
+    right: 0,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+    zIndex: 1000,
+  },
+  languageOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  languageOptionText: {
+    fontSize: 14,
+    fontWeight: '500',
   },
 });
