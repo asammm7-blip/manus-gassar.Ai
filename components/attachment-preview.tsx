@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Image,
   Linking,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useColors } from '@/hooks/use-colors';
@@ -15,46 +16,87 @@ interface AttachmentPreviewProps {
   data: any;
   name: string;
   onRemove?: () => void;
+  isLoading?: boolean;
 }
 
-export function AttachmentPreview({ type, data, name, onRemove }: AttachmentPreviewProps) {
+export function AttachmentPreview({ type, data, name, onRemove, isLoading }: AttachmentPreviewProps) {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
 
   if (type === 'camera' || type === 'image') {
     return (
       <View style={styles.imageContainer}>
-        <Image
-          source={{ uri: data.uri }}
-          style={styles.image}
-        />
+        {!imageLoaded && !previewError && (
+          <View style={styles.loadingOverlay}>
+            <ActivityIndicator size="small" color={colors.primary} />
+          </View>
+        )}
+        {!previewError ? (
+          <Image
+            source={{ uri: data.uri }}
+            style={styles.image}
+            onLoad={() => setImageLoaded(true)}
+            onError={() => setPreviewError(true)}
+          />
+        ) : (
+          <View style={[styles.image, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', alignItems: 'center', justifyContent: 'center' }]}>
+            <MaterialIcons name="image-not-supported" size={32} color={isDark ? '#5F6368' : '#BDBDBD'} />
+          </View>
+        )}
         <TouchableOpacity
           style={[styles.removeButton, { backgroundColor: 'rgba(0,0,0,0.6)' }]}
           onPress={onRemove}
+          disabled={isLoading}
         >
-          <MaterialIcons name="close" size={18} color="#FFFFFF" />
+          {isLoading ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <MaterialIcons name="close" size={18} color="#FFFFFF" />
+          )}
         </TouchableOpacity>
       </View>
     );
   }
 
   if (type === 'file') {
+    const fileSize = useMemo(() => {
+      if (!data?.size) return 'ملف';
+      if (data.size < 1024) return `${data.size} B`;
+      if (data.size < 1024 * 1024) return `${(data.size / 1024).toFixed(1)} KB`;
+      return `${(data.size / (1024 * 1024)).toFixed(1)} MB`;
+    }, [data?.size]);
+
+    const fileIcon = useMemo(() => {
+      const mimeType = data?.mimeType || '';
+      if (mimeType.includes('pdf')) return 'picture-as-pdf';
+      if (mimeType.includes('word') || mimeType.includes('document')) return 'description';
+      if (mimeType.includes('sheet') || mimeType.includes('excel')) return 'table-chart';
+      if (mimeType.includes('audio')) return 'audio-file';
+      return 'attachment';
+    }, [data?.mimeType]);
+
     return (
       <View style={[styles.fileContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
-        <View style={[styles.fileIcon, { backgroundColor: '#4285F4' }]}>
-          <MaterialIcons name="description" size={20} color="#FFFFFF" />
+        <View style={[styles.fileIcon, { backgroundColor: colors.primary }]}>
+          <MaterialIcons name={fileIcon as any} size={20} color="#FFFFFF" />
         </View>
         <View style={styles.fileInfo}>
           <Text style={[styles.fileName, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={1}>
             {name}
           </Text>
           <Text style={[styles.fileSize, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
-            {data.size ? `${(data.size / 1024).toFixed(1)} KB` : 'ملف'}
+            {fileSize}
           </Text>
         </View>
         {onRemove && (
-          <TouchableOpacity style={styles.removeIcon} onPress={onRemove}>
-            <MaterialIcons name="close" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
+          <TouchableOpacity style={styles.removeIcon} onPress={onRemove} disabled={isLoading}>
+            {isLoading ? (
+              <ActivityIndicator size="small" color={isDark ? '#9AA0A6' : '#5F6368'} />
+            ) : (
+              <MaterialIcons name="close" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
+            )}
           </TouchableOpacity>
         )}
       </View>
@@ -64,14 +106,14 @@ export function AttachmentPreview({ type, data, name, onRemove }: AttachmentPrev
   if (type === 'link') {
     return (
       <View style={[styles.linkContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
-        <View style={[styles.linkIcon, { backgroundColor: '#34A853' }]}>
+        <View style={[styles.linkIcon, { backgroundColor: colors.primary }]}>
           <MaterialIcons name="link" size={20} color="#FFFFFF" />
         </View>
         <TouchableOpacity
           style={styles.linkInfo}
           onPress={() => Linking.openURL(data.url)}
         >
-          <Text style={[styles.linkText, { color: '#4285F4' }]} numberOfLines={1}>
+          <Text style={[styles.linkText, { color: colors.primary }]} numberOfLines={1}>
             {data.url}
           </Text>
           <Text style={[styles.linkLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
@@ -79,8 +121,12 @@ export function AttachmentPreview({ type, data, name, onRemove }: AttachmentPrev
           </Text>
         </TouchableOpacity>
         {onRemove && (
-          <TouchableOpacity style={styles.removeIcon} onPress={onRemove}>
-            <MaterialIcons name="close" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
+          <TouchableOpacity style={styles.removeIcon} onPress={onRemove} disabled={isLoading}>
+            {isLoading ? (
+              <ActivityIndicator size="small" color={isDark ? '#9AA0A6' : '#5F6368'} />
+            ) : (
+              <MaterialIcons name="close" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
+            )}
           </TouchableOpacity>
         )}
       </View>
@@ -98,6 +144,18 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     marginVertical: 8,
+    backgroundColor: '#F1F3F4',
+  },
+  loadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    zIndex: 1,
   },
   image: {
     width: '100%',
