@@ -9,6 +9,8 @@ import {
   TouchableWithoutFeedback,
   Platform,
   Alert,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -28,6 +30,8 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   const isDark = colors.background === '#0D0D1A';
   const scaleAnim = React.useRef(new Animated.Value(0)).current;
   const opacityAnim = React.useRef(new Animated.Value(0)).current;
+  const [showLinkModal, setShowLinkModal] = useState(false);
+  const [linkInput, setLinkInput] = useState('');
 
   React.useEffect(() => {
     if (isOpen) {
@@ -118,28 +122,57 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   };
 
   const handleLink = () => {
-    // This would typically open a dialog to enter a URL
-    // For now, we'll show an alert
-    Alert.prompt(
-      'إدراج رابط',
-      'أدخل رابط الويب:',
-      [
-        { text: 'إلغاء', style: 'cancel' },
-        {
-          text: 'إضافة',
-          onPress: (url?: string) => {
-            if (url && url.trim()) {
-              onMediaSelected('link', { url: url.trim() });
-              onClose();
-            }
-          },
-        },
-      ],
-      'plain-text',
-      '',
-      'url'
-    );
+    setShowLinkModal(true);
   };
+
+  const handleLinkSubmit = () => {
+    if (linkInput.trim()) {
+      onMediaSelected('link', { url: linkInput.trim() });
+      setLinkInput('');
+      setShowLinkModal(false);
+      onClose();
+    }
+  };
+
+  const LinkModal = () => (
+    <Modal
+      visible={showLinkModal}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setShowLinkModal(false)}
+    >
+      <View style={[styles.modalOverlay, { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
+        <View style={[styles.modalContent, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+          <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إدراج رابط</Text>
+          <TextInput
+            style={[styles.linkInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}
+            placeholder="أدخل رابط الويب"
+            placeholderTextColor={isDark ? '#9AA0A6' : '#5F6368'}
+            value={linkInput}
+            onChangeText={setLinkInput}
+            autoFocus
+          />
+          <View style={styles.modalButtons}>
+            <TouchableOpacity
+              style={[styles.modalButton, { backgroundColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
+              onPress={() => {
+                setLinkInput('');
+                setShowLinkModal(false);
+              }}
+            >
+              <Text style={[styles.modalButtonText, { color: isDark ? '#E8EAED' : '#202124' }]}>إلغاء</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.modalButton, { backgroundColor: '#4285F4' }]}
+              onPress={handleLinkSubmit}
+            >
+              <Text style={[styles.modalButtonText, { color: '#FFFFFF' }]}>إضافة</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 
   const menuItems = [
     {
@@ -171,57 +204,99 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   if (!isOpen) return null;
 
   return (
-    <View style={StyleSheet.absoluteFillObject} pointerEvents={isOpen ? 'auto' : 'none'}>
-      {/* Overlay */}
-      <TouchableWithoutFeedback onPress={onClose}>
+    <>
+      <LinkModal />
+      <View style={StyleSheet.absoluteFillObject} pointerEvents={isOpen ? 'auto' : 'none'}>
+        {/* Overlay */}
+        <TouchableWithoutFeedback onPress={onClose}>
+          <Animated.View
+            style={[
+              styles.overlay,
+              { opacity: opacityAnim },
+            ]}
+          />
+        </TouchableWithoutFeedback>
+
+        {/* Menu */}
         <Animated.View
           style={[
-            styles.overlay,
-            { opacity: opacityAnim },
+            styles.menu,
+            {
+              backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF',
+              borderColor: isDark ? '#2D2D44' : '#E8EAED',
+              transform: [{ scale: scaleAnim }],
+              opacity: opacityAnim,
+            },
           ]}
-        />
-      </TouchableWithoutFeedback>
-
-      {/* Menu */}
-      <Animated.View
-        style={[
-          styles.menu,
-          {
-            backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF',
-            borderColor: isDark ? '#2D2D44' : '#E8EAED',
-            transform: [{ scale: scaleAnim }],
-            opacity: opacityAnim,
-          },
-        ]}
-      >
-        {menuItems.map((item, index) => (
-          <TouchableOpacity
-            key={index}
-            style={[
-              styles.menuItem,
-              index !== menuItems.length - 1 && {
-                borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4',
-                borderBottomWidth: 1,
-              },
-            ]}
-            onPress={item.onPress}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.itemIcon, { backgroundColor: `${item.color}20` }]}>
-              <MaterialIcons name={item.icon as any} size={22} color={item.color} />
-            </View>
-            <Text style={[styles.itemLabel, { color: isDark ? '#E8EAED' : '#202124' }]}>
-              {item.label}
-            </Text>
-            <MaterialIcons name="chevron-right" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
-          </TouchableOpacity>
-        ))}
-      </Animated.View>
-    </View>
+        >
+          {menuItems.map((item, index) => (
+            <TouchableOpacity
+              key={index}
+              style={[
+                styles.menuItem,
+                index !== menuItems.length - 1 && {
+                  borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4',
+                  borderBottomWidth: 1,
+                },
+              ]}
+              onPress={item.onPress}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.itemIcon, { backgroundColor: `${item.color}20` }]}>
+                <MaterialIcons name={item.icon as any} size={22} color={item.color} />
+              </View>
+              <Text style={[styles.itemLabel, { color: isDark ? '#E8EAED' : '#202124' }]}>
+                {item.label}
+              </Text>
+              <MaterialIcons name="chevron-right" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
+            </TouchableOpacity>
+          ))}
+        </Animated.View>
+      </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    borderRadius: 16,
+    padding: 20,
+    width: '80%',
+    maxWidth: 400,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 16,
+  },
+  linkInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 16,
+    fontSize: 14,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'flex-end',
+  },
+  modalButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  modalButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
   overlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.4)',
