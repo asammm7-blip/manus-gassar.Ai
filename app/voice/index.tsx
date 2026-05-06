@@ -15,7 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
-import { useApp } from '@/lib/chat-context';
+import { useChatContext } from '@/lib/chat-context';
 import * as Speech from 'expo-speech';
 
 const { width, height } = Dimensions.get('window');
@@ -26,7 +26,7 @@ export default function VoiceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, createNewConversation, sendMessage } = useApp();
+  const { state, createNewConversation, sendMessage } = useChatContext();
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
   const [transcript, setTranscript] = useState('');
   const [aiResponse, setAiResponse] = useState('');

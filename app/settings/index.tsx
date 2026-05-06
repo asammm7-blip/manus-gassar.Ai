@@ -14,14 +14,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
-import { useApp } from '@/lib/chat-context';
+import { useChatContext } from '@/lib/chat-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, dispatch } = useApp();
+  const { state, dispatch } = useChatContext();
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(state.userName);
   const [appLanguage, setAppLanguage] = useState<'ar' | 'en'>('ar');

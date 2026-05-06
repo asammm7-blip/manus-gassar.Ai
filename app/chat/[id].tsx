@@ -1,523 +1,442 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
+  ScrollView,
   TextInput,
   TouchableOpacity,
-  FlatList,
   StyleSheet,
-  Dimensions,
-  Platform,
-  KeyboardAvoidingView,
   ActivityIndicator,
+  FlatList,
   Alert,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
+import { ScreenContainer } from '@/components/screen-container';
 import { useColors } from '@/hooks/use-colors';
-import { useApp, Message } from '@/lib/chat-context';
-import { MediaMenu } from '@/components/media-menu';
-import { AttachmentPreview } from '@/components/attachment-preview';
-
-const { width } = Dimensions.get('window');
+import { useChatContext } from '@/lib/chat-context';
+import { ModelSelectorModal } from '@/components/model-selector-modal';
+import { localModelManager, LocalModel } from '@/lib/local-model-manager';
 
 export default function ChatScreen() {
-  const { id, initialMessage } = useLocalSearchParams<{ id: string; initialMessage?: string }>();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, sendMessage, deleteConversation } = useApp();
-  const [inputText, setInputText] = useState('');
-  const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
-  const [attachedMedia, setAttachedMedia] = useState<any[]>([]);
-  const flatListRef = useRef<FlatList>(null);
-  const inputRef = useRef<TextInput>(null);
-  const hasInitialized = useRef(false);
-
-  const conversation = state.conversations.find(c => c.id === id);
   const isDark = colors.background === '#0D0D1A';
+  const { id } = useLocalSearchParams();
+  const { state, sendMessage, selectModel, showUserMessage } = useChatContext();
+  const [inputText, setInputText] = useState('');
+  const [showModelSelector, setShowModelSelector] = useState(false);
+  const [userMessages, setUserMessages] = useState<string[]>([]);
+  const scrollViewRef = useRef<ScrollView>(null);
 
-  // Send initial message if provided
+  // تحديث رسائل المستخدم
   useEffect(() => {
-    if (initialMessage && id && !hasInitialized.current) {
-      hasInitialized.current = true;
-      const decoded = decodeURIComponent(initialMessage);
-      setTimeout(() => {
-        sendMessage(id, decoded);
-      }, 300);
+    setUserMessages(state.userMessages);
+  }, [state.userMessages]);
+
+  const handleSelectModel = async (model: LocalModel) => {
+    try {
+      await selectModel(model);
+      setShowModelSelector(false);
+    } catch (error) {
+      Alert.alert('خطأ', `فشل في تحديد النموذج: ${String(error)}`);
     }
-  }, [id, initialMessage]);
+  };
 
-  // Auto scroll to bottom
-  useEffect(() => {
-    if (conversation?.messages && conversation.messages.length > 0) {
+  const handleSendMessage = async () => {
+    if (!inputText.trim()) return;
+
+    if (!state.activeModel) {
+      Alert.alert('تنبيه', 'يرجى اختيار نموذج أولاً');
+      setShowModelSelector(true);
+      return;
+    }
+
+    try {
+      await sendMessage(inputText);
+      setInputText('');
+      // التمرير إلى أسفل بعد إرسال الرسالة
       setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
+        scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 100);
+    } catch (error) {
+      Alert.alert('خطأ', `فشل في إرسال الرسالة: ${String(error)}`);
     }
-  }, [conversation?.messages]);
+  };
 
-  const handleSend = useCallback(async () => {
-    if (!inputText.trim() || !id) return;
-    const text = inputText.trim();
-    setInputText('');
-    await sendMessage(id, text);
-  }, [inputText, id, sendMessage]);
-
-  const handleDeleteConversation = useCallback(() => {
-    Alert.alert(
-      'حذف المحادثة',
-      'هل تريد حذف هذه المحادثة؟',
-      [
-        { text: 'إلغاء', style: 'cancel' },
-        {
-          text: 'حذف',
-          style: 'destructive',
-          onPress: () => {
-            deleteConversation(id);
-            router.back();
-          },
-        },
-      ]
-    );
-  }, [id, deleteConversation, router]);
-
-  const handleMediaSelected = useCallback((type: string, data: any) => {
-    const media = {
-      id: `media_${Date.now()}`,
-      type,
-      data,
-      name: data.name || data.filename || `${type}_${Date.now()}`,
-    };
-    setAttachedMedia([...attachedMedia, media]);
-  }, [attachedMedia]);
-
-  const handleRemoveMedia = useCallback((mediaId: string) => {
-    setAttachedMedia(attachedMedia.filter(m => m.id !== mediaId));
-  }, [attachedMedia]);
-
-  const renderMessage = ({ item, index }: { item: Message; index: number }) => {
-    const isUser = item.role === 'user';
-    const isLoading = item.isLoading;
-
-    if (isUser) {
-      return (
-        <View style={styles.userMessageContainer}>
-          <LinearGradient
-            colors={['#4285F4', '#7C4DFF']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.userBubble}
-          >
-            <Text style={styles.userMessageText}>{item.content}</Text>
-          </LinearGradient>
-        </View>
-      );
-    }
+  const renderUserMessages = () => {
+    if (userMessages.length === 0) return null;
 
     return (
-      <View style={styles.aiMessageContainer}>
-        <View style={[styles.aiAvatar, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF' }]}>
-          <LinearGradient
-            colors={['#4285F4', '#7C4DFF']}
-            style={styles.aiAvatarGradient}
-          >
-            <Text style={styles.aiAvatarText}>G</Text>
-          </LinearGradient>
-        </View>
-        <View style={[styles.aiBubble, { backgroundColor: isDark ? '#1E2130' : '#F1F3F4' }]}>
-          {isLoading ? (
-            <View style={styles.typingIndicator}>
-              <TypingDots isDark={isDark} />
-            </View>
-          ) : (
-            <Text style={[styles.aiMessageText, { color: isDark ? '#E8EAED' : '#202124' }]}>
-              {item.content}
+      <View style={[styles.messagesContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F8F9FA' }]}>
+        <Text style={[styles.messagesTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>
+          حالة النموذج:
+        </Text>
+        {userMessages.map((msg, index) => (
+          <View key={index} style={styles.messageItem}>
+            <MaterialIcons
+              name={
+                msg.includes('خطأ')
+                  ? 'error'
+                  : msg.includes('بنجاح')
+                  ? 'check-circle'
+                  : 'info'
+              }
+              size={16}
+              color={msg.includes('خطأ') ? '#EA4335' : msg.includes('بنجاح') ? '#34A853' : '#4285F4'}
+            />
+            <Text style={[styles.messageText, { color: isDark ? '#E8EAED' : '#202124' }]}>
+              {msg}
             </Text>
-          )}
-          {!isLoading && (
-            <View style={styles.messageActions}>
-              <TouchableOpacity style={styles.messageAction} onPress={() => {}}>
-                <MaterialIcons name="content-copy" size={16} color={isDark ? '#9AA0A6' : '#5F6368'} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.messageAction} onPress={() => {}}>
-                <MaterialIcons name="thumb-up-off-alt" size={16} color={isDark ? '#9AA0A6' : '#5F6368'} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.messageAction} onPress={() => {}}>
-                <MaterialIcons name="thumb-down-off-alt" size={16} color={isDark ? '#9AA0A6' : '#5F6368'} />
-              </TouchableOpacity>
-            </View>
-          )}
+          </View>
+        ))}
+      </View>
+    );
+  };
+
+  const renderModelInfo = () => {
+    if (!state.activeModel) return null;
+
+    return (
+      <View style={[styles.modelInfoContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F8F9FA' }]}>
+        <View style={styles.modelHeader}>
+          <MaterialIcons name="psychology" size={20} color="#4285F4" />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.modelName, { color: isDark ? '#E8EAED' : '#202124' }]}>
+              {state.activeModel.name}
+            </Text>
+            <Text style={[styles.modelType, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+              النوع: {state.activeModel.type}
+            </Text>
+          </View>
+          <View style={styles.activeBadge}>
+            <MaterialIcons name="check" size={12} color="#FFFFFF" />
+            <Text style={styles.activeBadgeText}>نشط</Text>
+          </View>
         </View>
       </View>
     );
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA', borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.7}>
-          <MaterialIcons name="arrow-back" size={24} color={isDark ? '#E8EAED' : '#202124'} />
-        </TouchableOpacity>
-
-        <View style={styles.headerCenter}>
-          <Text style={[styles.headerTitle, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={1}>
-            {conversation?.title || 'محادثة جديدة'}
-          </Text>
-          <View style={styles.modelBadgeContainer}>
-            <LinearGradient
-              colors={['#4285F4', '#7C4DFF']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.modelBadgeGradient}
-            >
-              <MaterialIcons name="memory" size={14} color="#FFFFFF" />
-              <Text style={styles.modelBadgeText}>
-                {state.models.find(m => m.id === state.activeModelId)?.name || 'Gassar.AI'}
+    <ScreenContainer className="flex-1">
+      <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF' }]}>
+        {/* Header */}
+        <View style={[styles.header, { borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+          <View style={styles.headerContent}>
+            <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124' }]}>
+              محادثة مع النموذج المحلي
+            </Text>
+            {state.activeModel && (
+              <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+                {state.activeModel.name}
               </Text>
-            </LinearGradient>
+            )}
           </View>
+          <TouchableOpacity
+            style={styles.modelButton}
+            onPress={() => setShowModelSelector(true)}
+          >
+            <MaterialIcons
+              name="settings"
+              size={20}
+              color={state.activeModel ? '#34A853' : '#4285F4'}
+            />
+          </TouchableOpacity>
         </View>
 
-        <TouchableOpacity
-          style={styles.moreButton}
-          onPress={() => router.push('/model-settings' as any)}
-          activeOpacity={0.7}
+        {/* Messages Area */}
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.messagesArea}
+          contentContainerStyle={styles.messagesContent}
+          onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
         >
-          <MaterialIcons name="tune" size={22} color={isDark ? '#9AA0A6' : '#5F6368'} />
-        </TouchableOpacity>
-      </View>
+          {/* رسائل حالة النموذج */}
+          {renderUserMessages()}
 
-      <KeyboardAvoidingView
-        style={styles.flex1}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={0}
-      >
-        {/* Messages List */}
-        {conversation?.messages && conversation.messages.length > 0 ? (
-          <FlatList
-            ref={flatListRef}
-            data={conversation.messages}
-            renderItem={renderMessage}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.messagesList}
-            showsVerticalScrollIndicator={false}
-            onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
-          />
-        ) : (
-          <View style={styles.emptyState}>
-            <LinearGradient
-              colors={['#4285F4', '#7C4DFF']}
-              style={styles.emptyIcon}
-            >
-              <Text style={styles.emptyIconText}>G</Text>
-            </LinearGradient>
-            <Text style={[styles.emptyTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>
-              كيف يمكنني مساعدتك؟
-            </Text>
-            <Text style={[styles.emptySubtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
-              ابدأ محادثة مع Gassar.AI
-            </Text>
-          </View>
-        )}
+          {/* معلومات النموذج النشط */}
+          {renderModelInfo()}
 
-        {/* Input Bar */}
-        <View style={[styles.inputContainer, {
-          backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA',
-          paddingBottom: insets.bottom + 8,
-          borderTopColor: isDark ? '#2D2D44' : '#E8EAED',
-        }]}>
-           {attachedMedia.length > 0 && (
-            <View style={styles.attachmentsContainer}>
-              {attachedMedia.map((media) => (
-                <AttachmentPreview
-                  key={media.id}
-                  type={media.type}
-                  data={media.data}
-                  name={media.name}
-                  onRemove={() => handleRemoveMedia(media.id)}
-                />
-              ))}
+          {/* المحادثات */}
+          {state.currentConversation && state.currentConversation.messages.length > 0 ? (
+            state.currentConversation.messages.map((message) => (
+              <View
+                key={message.id}
+                style={[
+                  styles.messageBubble,
+                  message.role === 'user' ? styles.userBubble : styles.assistantBubble,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.messageContent,
+                    {
+                      color:
+                        message.role === 'user'
+                          ? '#FFFFFF'
+                          : isDark
+                          ? '#E8EAED'
+                          : '#202124',
+                    },
+                  ]}
+                >
+                  {message.content}
+                </Text>
+              </View>
+            ))
+          ) : (
+            <View style={styles.emptyState}>
+              <MaterialIcons
+                name="chat-bubble-outline"
+                size={48}
+                color={isDark ? '#9AA0A6' : '#5F6368'}
+              />
+              <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+                لا توجد رسائل بعد
+              </Text>
+              <Text style={[styles.emptySubtext, { color: isDark ? '#687076' : '#9AA0A6' }]}>
+                ابدأ محادثة جديدة مع النموذج المحلي
+              </Text>
             </View>
           )}
 
-          <View style={[styles.inputRow, {
-            backgroundColor: isDark ? '#1E1E30' : '#FFFFFF',
-            borderColor: isDark ? '#2D2D44' : '#DADCE0',
-          }]}>
-            <TouchableOpacity
-              style={styles.inputAction}
-              onPress={() => setIsMediaMenuOpen(!isMediaMenuOpen)}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="add" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
-            </TouchableOpacity>
+          {state.isLoading && (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator color="#4285F4" size="large" />
+              <Text style={[styles.loadingText, { color: isDark ? '#E8EAED' : '#202124' }]}>
+                جاري معالجة الرسالة...
+              </Text>
+            </View>
+          )}
+        </ScrollView>
 
+        {/* Input Area */}
+        <View style={[styles.inputArea, { borderTopColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+          {state.error && (
+            <View style={styles.errorBanner}>
+              <MaterialIcons name="error" size={16} color="#EA4335" />
+              <Text style={styles.errorText}>{state.error}</Text>
+            </View>
+          )}
+
+          <View style={styles.inputContainer}>
             <TextInput
-              ref={inputRef}
-              style={[styles.textInput, { color: isDark ? '#E8EAED' : '#202124' }]}
-              placeholder="اسأل Gassar.AI..."
-              placeholderTextColor={isDark ? '#9AA0A6' : '#5F6368'}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4',
+                  color: isDark ? '#E8EAED' : '#202124',
+                  borderColor: isDark ? '#2D2D44' : '#E8EAED',
+                },
+              ]}
+              placeholder="اكتب رسالتك هنا..."
+              placeholderTextColor={isDark ? '#9AA0A6' : '#9AA0A6'}
               value={inputText}
               onChangeText={setInputText}
               multiline
-              maxLength={4000}
-              textAlign="right"
-              returnKeyType="send"
-              onSubmitEditing={handleSend}
+              editable={!state.isLoading && !!state.activeModel}
             />
 
-            {state.isTyping ? (
-              <View style={[styles.sendButton, { backgroundColor: '#4285F4' }]}>
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              </View>
-            ) : inputText.trim() ? (
-              <TouchableOpacity
-                style={[styles.sendButton, { backgroundColor: '#4285F4' }]}
-                onPress={handleSend}
-                activeOpacity={0.8}
-              >
+            <TouchableOpacity
+              style={[
+                styles.sendButton,
+                {
+                  backgroundColor: state.activeModel ? '#4285F4' : '#CCCCCC',
+                  opacity: state.isLoading ? 0.6 : 1,
+                },
+              ]}
+              onPress={handleSendMessage}
+              disabled={state.isLoading || !state.activeModel}
+            >
+              {state.isLoading ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
                 <MaterialIcons name="send" size={20} color="#FFFFFF" />
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                style={styles.inputAction}
-                onPress={() => router.push('/voice' as any)}
-                activeOpacity={0.7}
-              >
-                <MaterialIcons name="mic" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
-              </TouchableOpacity>
-            )}
+              )}
+            </TouchableOpacity>
           </View>
+
+          {!state.activeModel && (
+            <TouchableOpacity
+              style={styles.selectModelPrompt}
+              onPress={() => setShowModelSelector(true)}
+            >
+              <MaterialIcons name="add-circle" size={16} color="#4285F4" />
+              <Text style={styles.selectModelText}>اختر نموذجاً للبدء</Text>
+            </TouchableOpacity>
+          )}
         </View>
-      </KeyboardAvoidingView>
+      </View>
 
-      {/* Media Menu */}
-      <MediaMenu
-        isOpen={isMediaMenuOpen}
-        onClose={() => setIsMediaMenuOpen(false)}
-        onMediaSelected={handleMediaSelected}
+      {/* Model Selector Modal */}
+      <ModelSelectorModal
+        visible={showModelSelector}
+        onClose={() => setShowModelSelector(false)}
+        onModelSelected={handleSelectModel}
       />
-    </View>
-  );
-}
-
-function TypingDots({ isDark }: { isDark: boolean }) {
-  return (
-    <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', padding: 4 }}>
-      {[0, 1, 2].map((i) => (
-        <View
-          key={i}
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: 4,
-            backgroundColor: isDark ? '#9AA0A6' : '#5F6368',
-            opacity: 0.6,
-          }}
-        />
-      ))}
-    </View>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  flex1: { flex: 1 },
+  container: {
+    flex: 1,
+  },
   header: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingBottom: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    gap: 8,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerCenter: {
+  headerContent: {
     flex: 1,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  subtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modelButton: {
+    padding: 8,
+  },
+  messagesArea: {
+    flex: 1,
+  },
+  messagesContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  messagesContainer: {
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+  },
+  messagesTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  messageItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  messageText: {
+    fontSize: 12,
+    flex: 1,
+  },
+  modelInfoContainer: {
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+  },
+  modelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  modelName: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  modelType: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  activeBadge: {
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  modelBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  modelBadgeContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modelBadgeGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
+    backgroundColor: '#34A853',
+    paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 12,
+    borderRadius: 4,
   },
-  modelBadgeText: {
-    fontSize: 12,
-    fontWeight: '600',
+  activeBadgeText: {
     color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '600',
   },
-  moreButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  messagesList: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 8,
-    gap: 16,
-  },
-  userMessageContainer: {
-    alignItems: 'flex-end',
-    marginBottom: 8,
+  messageBubble: {
+    marginVertical: 6,
+    maxWidth: '85%',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
   },
   userBubble: {
-    maxWidth: width * 0.75,
-    borderRadius: 20,
-    borderBottomRightRadius: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    alignSelf: 'flex-end',
+    backgroundColor: '#4285F4',
   },
-  userMessageText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'right',
+  assistantBubble: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#F1F3F4',
   },
-  aiMessageContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    marginBottom: 8,
-  },
-  aiAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  aiAvatarGradient: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  aiAvatarText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  aiBubble: {
-    flex: 1,
-    borderRadius: 20,
-    borderBottomLeftRadius: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    maxWidth: width * 0.8,
-  },
-  typingIndicator: {
-    paddingVertical: 4,
-  },
-  aiMessageText: {
-    fontSize: 15,
-    lineHeight: 24,
-    textAlign: 'right',
-  },
-  messageActions: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 8,
-    justifyContent: 'flex-end',
-  },
-  messageAction: {
-    padding: 4,
+  messageContent: {
+    fontSize: 14,
+    lineHeight: 20,
   },
   emptyState: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
-    paddingHorizontal: 32,
+    paddingVertical: 48,
   },
-  emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyIconText: {
-    color: '#FFFFFF',
-    fontSize: 32,
-    fontWeight: 'bold',
-  },
-  emptyTitle: {
-    fontSize: 22,
+  emptyText: {
+    fontSize: 16,
     fontWeight: '600',
-    textAlign: 'center',
+    marginTop: 12,
   },
-  emptySubtitle: {
-    fontSize: 15,
-    textAlign: 'center',
+  emptySubtext: {
+    fontSize: 14,
+    marginTop: 4,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    paddingVertical: 24,
+  },
+  loadingText: {
+    fontSize: 14,
+    marginTop: 8,
+  },
+  inputArea: {
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFEBEE',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+    marginBottom: 12,
+  },
+  errorText: {
+    color: '#EA4335',
+    fontSize: 12,
+    flex: 1,
   },
   inputContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    borderTopWidth: 1,
-  },
-  inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    borderRadius: 28,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    minHeight: 52,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  inputAction: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 20,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 16,
-    lineHeight: 22,
-    maxHeight: 120,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    textAlignVertical: 'center',
-  },
-  attachmentsContainer: {
-    paddingHorizontal: 8,
-    paddingVertical: 8,
     gap: 8,
+  },
+  input: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    fontSize: 14,
+    maxHeight: 100,
   },
   sendButton: {
     width: 40,
@@ -525,5 +444,20 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  selectModelPrompt: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: '#F1F3F4',
+  },
+  selectModelText: {
+    color: '#4285F4',
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

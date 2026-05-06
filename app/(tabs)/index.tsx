@@ -16,7 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
-import { useApp } from '@/lib/chat-context';
+import { useChatContext } from '@/lib/chat-context';
 import { SidebarDrawer } from '@/components/sidebar-drawer';
 
 const { width } = Dimensions.get('window');
@@ -34,7 +34,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, dispatch, createNewConversation, sendMessage } = useApp();
+  const { state, createNewConversation, sendMessage } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const inputRef = useRef<TextInput>(null);

@@ -15,7 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
-import { useApp, Conversation } from '@/lib/chat-context';
+import { useChatContext, Conversation } from '@/lib/chat-context';
 
 const { width } = Dimensions.get('window');
 const DRAWER_WIDTH = width * 0.82;
@@ -30,7 +30,7 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, deleteConversation } = useApp();
+  const { state, deleteConversation } = useChatContext();
   const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 

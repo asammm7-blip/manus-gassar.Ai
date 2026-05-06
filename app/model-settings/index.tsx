@@ -21,7 +21,7 @@ export default function ModelSettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state } = useApp();
+  const { state } = useChatContext();
   const isDark = colors.background === '#0D0D1A';
 
   const activeModel = state.models.find(m => m.id === state.activeModelId);

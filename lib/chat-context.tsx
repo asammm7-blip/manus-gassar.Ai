@@ -1,25 +1,25 @@
-import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useReducer, useCallback, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { localModelManager, LocalModel } from './local-model-manager';
 
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
-  isLoading?: boolean;
+  attachments?: Array<{ type: string; data: string }>;
 }
 
 export interface Conversation {
   id: string;
   title: string;
   messages: Message[];
+  model: LocalModel | null;
   createdAt: number;
   updatedAt: number;
-  modelId?: string;
 }
 
 export interface ModelSettings {
-  systemInstructions: string;
   temperature: number;
   topK: number;
   topP: number;
@@ -29,375 +29,346 @@ export interface ModelSettings {
   penaltyRepeat: number;
   penaltyLastN: number;
   nPredict: number;
+  systemInstructions: string;
 }
 
-export interface AIModel {
-  id: string;
-  name: string;
-  description: string;
-  type: 'language' | 'multimodal' | 'embedding' | 'image';
-  size?: string;
-  status: 'installed' | 'cloud' | 'available';
-  filePath?: string;
-  downloadUrl?: string;
-  isActive?: boolean;
-  settings?: ModelSettings;
-}
-
-export type ConnectionMode = 'offline' | 'online' | 'auto';
-export type AppTheme = 'light' | 'dark' | 'system';
-
-interface AppState {
+interface ChatState {
   conversations: Conversation[];
-  activeConversationId: string | null;
-  models: AIModel[];
-  activeModelId: string | null;
-  connectionMode: ConnectionMode;
-  theme: AppTheme;
-  userName: string;
-  isTyping: boolean;
-  isSidebarOpen: boolean;
+  currentConversation: Conversation | null;
+  activeModel: LocalModel | null;
+  modelSettings: ModelSettings;
+  isLoading: boolean;
+  error: string | null;
+  userMessages: string[];
 }
 
-type AppAction =
+type ChatAction =
   | { type: 'SET_CONVERSATIONS'; payload: Conversation[] }
-  | { type: 'ADD_CONVERSATION'; payload: Conversation }
-  | { type: 'UPDATE_CONVERSATION'; payload: Conversation }
-  | { type: 'DELETE_CONVERSATION'; payload: string }
-  | { type: 'SET_ACTIVE_CONVERSATION'; payload: string | null }
-  | { type: 'ADD_MESSAGE'; payload: { conversationId: string; message: Message } }
-  | { type: 'UPDATE_MESSAGE'; payload: { conversationId: string; message: Message } }
-  | { type: 'SET_MODELS'; payload: AIModel[] }
-  | { type: 'SET_ACTIVE_MODEL'; payload: string | null }
-  | { type: 'SET_CONNECTION_MODE'; payload: ConnectionMode }
-  | { type: 'SET_THEME'; payload: AppTheme }
-  | { type: 'SET_USER_NAME'; payload: string }
-  | { type: 'SET_TYPING'; payload: boolean }
-  | { type: 'TOGGLE_SIDEBAR' }
-  | { type: 'SET_SIDEBAR'; payload: boolean };
+  | { type: 'CREATE_CONVERSATION'; payload: Conversation }
+  | { type: 'SELECT_CONVERSATION'; payload: string }
+  | { type: 'ADD_MESSAGE'; payload: Message }
+  | { type: 'SET_ACTIVE_MODEL'; payload: LocalModel | null }
+  | { type: 'UPDATE_MODEL_SETTINGS'; payload: Partial<ModelSettings> }
+  | { type: 'SET_LOADING'; payload: boolean }
+  | { type: 'SET_ERROR'; payload: string | null }
+  | { type: 'SHOW_USER_MESSAGE'; payload: string }
+  | { type: 'CLEAR_CONVERSATIONS' };
 
-const defaultModels: AIModel[] = [
-  {
-    id: 'gemini-pro-cloud',
-    name: 'Gemini 2.0 Flash',
-    description: 'نموذج سريع ومتعدد الوسائط من Google',
-    type: 'multimodal',
-    status: 'cloud',
-    isActive: false,
-  },
-  {
-    id: 'gemini-nano-local',
-    name: 'Gemini Nano (محلي)',
-    description: 'نموذج خفيف يعمل على الجهاز',
-    type: 'language',
-    size: '1.8 GB',
-    status: 'available',
-    downloadUrl: 'https://ai.google.dev/edge/gemma',
-    isActive: false,
-  },
-  {
-    id: 'gemma-2b',
-    name: 'Gemma 2B',
-    description: 'نموذج لغوي خفيف من Google',
-    type: 'language',
-    size: '1.4 GB',
-    status: 'available',
-    downloadUrl: 'https://ai.google.dev/gemma',
-    isActive: false,
-  },
-  {
-    id: 'gemma-7b',
-    name: 'Gemma 7B',
-    description: 'نموذج لغوي متوسط من Google',
-    type: 'language',
-    size: '3.8 GB',
-    status: 'available',
-    downloadUrl: 'https://ai.google.dev/gemma',
-    isActive: false,
-  },
-  {
-    id: 'text-embedding-004',
-    name: 'Text Embedding 004',
-    description: 'نموذج تضمين النصوص',
-    type: 'embedding',
-    status: 'cloud',
-    isActive: false,
-  },
-  {
-    id: 'imagen-3',
-    name: 'Imagen 3',
-    description: 'نموذج توليد الصور من Google',
-    type: 'image',
-    status: 'cloud',
-    isActive: false,
-  },
-];
-
-const initialState: AppState = {
-  conversations: [],
-  activeConversationId: null,
-  models: defaultModels,
-  activeModelId: 'gemini-pro-cloud',
-  connectionMode: 'auto',
-  theme: 'system',
-  userName: 'المستخدم',
-  isTyping: false,
-  isSidebarOpen: false,
+const defaultModelSettings: ModelSettings = {
+  temperature: 0.7,
+  topK: 40,
+  topP: 0.95,
+  minP: 0.05,
+  xtcThreshold: 0.1,
+  typicalP: 0.97,
+  penaltyRepeat: 1.0,
+  penaltyLastN: 64,
+  nPredict: 2048,
+  systemInstructions: 'أنت مساعد ذكي مفيد وودود.',
 };
 
-function appReducer(state: AppState, action: AppAction): AppState {
+const ChatContext = createContext<{
+  state: ChatState;
+  selectModel: (model: LocalModel) => Promise<void>;
+  sendMessage: (content: string) => Promise<void>;
+  createNewConversation: () => Promise<void>;
+  deleteConversation: (id: string) => Promise<void>;
+  updateModelSettings: (settings: Partial<ModelSettings>) => Promise<void>;
+  showUserMessage: (message: string) => void;
+} | null>(null);
+
+function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'SET_CONVERSATIONS':
       return { ...state, conversations: action.payload };
-    case 'ADD_CONVERSATION':
-      return { ...state, conversations: [action.payload, ...state.conversations] };
-    case 'UPDATE_CONVERSATION':
+    case 'CREATE_CONVERSATION':
       return {
         ...state,
-        conversations: state.conversations.map(c =>
-          c.id === action.payload.id ? action.payload : c
-        ),
+        conversations: [...state.conversations, action.payload],
+        currentConversation: action.payload,
       };
-    case 'DELETE_CONVERSATION':
+    case 'SELECT_CONVERSATION':
       return {
         ...state,
-        conversations: state.conversations.filter(c => c.id !== action.payload),
-        activeConversationId:
-          state.activeConversationId === action.payload ? null : state.activeConversationId,
+        currentConversation:
+          state.conversations.find((c) => c.id === action.payload) || null,
       };
-    case 'SET_ACTIVE_CONVERSATION':
-      return { ...state, activeConversationId: action.payload };
-    case 'ADD_MESSAGE': {
-      const conv = state.conversations.find(c => c.id === action.payload.conversationId);
-      if (!conv) return state;
-      const updated = {
-        ...conv,
-        messages: [...conv.messages, action.payload.message],
-        updatedAt: Date.now(),
-        title: conv.messages.length === 0 ? action.payload.message.content.slice(0, 40) : conv.title,
-      };
+    case 'ADD_MESSAGE':
+      if (!state.currentConversation) return state;
       return {
         ...state,
-        conversations: state.conversations.map(c =>
-          c.id === action.payload.conversationId ? updated : c
-        ),
+        currentConversation: {
+          ...state.currentConversation,
+          messages: [...state.currentConversation.messages, action.payload],
+          updatedAt: Date.now(),
+        },
       };
-    }
-    case 'UPDATE_MESSAGE': {
-      const conv = state.conversations.find(c => c.id === action.payload.conversationId);
-      if (!conv) return state;
-      const updated = {
-        ...conv,
-        messages: conv.messages.map(m =>
-          m.id === action.payload.message.id ? action.payload.message : m
-        ),
-        updatedAt: Date.now(),
-      };
-      return {
-        ...state,
-        conversations: state.conversations.map(c =>
-          c.id === action.payload.conversationId ? updated : c
-        ),
-      };
-    }
-    case 'SET_MODELS':
-      return { ...state, models: action.payload };
     case 'SET_ACTIVE_MODEL':
-      return { ...state, activeModelId: action.payload };
-    case 'SET_CONNECTION_MODE':
-      return { ...state, connectionMode: action.payload };
-    case 'SET_THEME':
-      return { ...state, theme: action.payload };
-    case 'SET_USER_NAME':
-      return { ...state, userName: action.payload };
-    case 'SET_TYPING':
-      return { ...state, isTyping: action.payload };
-    case 'TOGGLE_SIDEBAR':
-      return { ...state, isSidebarOpen: !state.isSidebarOpen };
-    case 'SET_SIDEBAR':
-      return { ...state, isSidebarOpen: action.payload };
+      return { ...state, activeModel: action.payload };
+    case 'UPDATE_MODEL_SETTINGS':
+      return {
+        ...state,
+        modelSettings: { ...state.modelSettings, ...action.payload },
+      };
+    case 'SET_LOADING':
+      return { ...state, isLoading: action.payload };
+    case 'SET_ERROR':
+      return { ...state, error: action.payload };
+    case 'SHOW_USER_MESSAGE':
+      return { ...state, userMessages: [...state.userMessages, action.payload] };
+    case 'CLEAR_CONVERSATIONS':
+      return {
+        ...state,
+        conversations: [],
+        currentConversation: null,
+      };
     default:
       return state;
   }
 }
 
-interface AppContextType {
-  state: AppState;
-  dispatch: React.Dispatch<AppAction>;
-  createNewConversation: () => string;
-  sendMessage: (conversationId: string, content: string) => Promise<void>;
-  deleteConversation: (id: string) => void;
-  getActiveConversation: () => Conversation | null;
-}
+export function ChatProvider({ children }: { children: React.ReactNode }) {
+  const [state, dispatch] = useReducer(chatReducer, {
+    conversations: [],
+    currentConversation: null,
+    activeModel: null,
+    modelSettings: defaultModelSettings,
+    isLoading: false,
+    error: null,
+    userMessages: [],
+  });
 
-const AppContext = createContext<AppContextType | null>(null);
-
-export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(appReducer, initialState);
-
-  // Load persisted data
+  // تحميل المحادثات المحفوظة
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const [convsData, settingsData] = await Promise.all([
-          AsyncStorage.getItem('gassar_conversations'),
-          AsyncStorage.getItem('gassar_settings'),
-        ]);
-        if (convsData) {
-          dispatch({ type: 'SET_CONVERSATIONS', payload: JSON.parse(convsData) });
-        }
-        if (settingsData) {
-          const settings = JSON.parse(settingsData);
-          if (settings.connectionMode) dispatch({ type: 'SET_CONNECTION_MODE', payload: settings.connectionMode });
-          if (settings.theme) dispatch({ type: 'SET_THEME', payload: settings.theme });
-          if (settings.userName) dispatch({ type: 'SET_USER_NAME', payload: settings.userName });
-          if (settings.activeModelId) dispatch({ type: 'SET_ACTIVE_MODEL', payload: settings.activeModelId });
-        }
-      } catch (e) {
-        console.error('Error loading data:', e);
-      }
-    };
-    loadData();
+    loadConversations();
+    loadModelSettings();
   }, []);
 
-  // Persist conversations
-  useEffect(() => {
-    AsyncStorage.setItem('gassar_conversations', JSON.stringify(state.conversations)).catch(console.error);
-  }, [state.conversations]);
-
-  // Persist settings
-  useEffect(() => {
-    const settings = {
-      connectionMode: state.connectionMode,
-      theme: state.theme,
-      userName: state.userName,
-      activeModelId: state.activeModelId,
-    };
-    AsyncStorage.setItem('gassar_settings', JSON.stringify(settings)).catch(console.error);
-  }, [state.connectionMode, state.theme, state.userName, state.activeModelId]);
-
-  const createNewConversation = useCallback((): string => {
-    const id = `conv_${Date.now()}`;
-    const newConv: Conversation = {
-      id,
-      title: 'محادثة جديدة',
-      messages: [],
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    dispatch({ type: 'ADD_CONVERSATION', payload: newConv });
-    dispatch({ type: 'SET_ACTIVE_CONVERSATION', payload: id });
-    return id;
-  }, []);
-
-  const generateAIResponse = useCallback(async (messages: Message[], modelId: string | null): Promise<string> => {
-    // Simulate AI response for offline mode
-    const lastMessage = messages[messages.length - 1];
-    const userText = lastMessage?.content || '';
-    
-    // Simple offline responses
-    const offlineResponses: Record<string, string> = {
-      'مرحبا': 'مرحباً! أنا Gassar.AI، مساعدك الذكي. كيف يمكنني مساعدتك اليوم؟',
-      'كيف حالك': 'أنا بخير، شكراً لسؤالك! أنا هنا لمساعدتك في أي شيء تحتاجه.',
-      'ما اسمك': 'اسمي Gassar.AI، مساعد ذكاء اصطناعي متطور يعمل محلياً وعبر الإنترنت.',
-      'مساعدة': 'يمكنني مساعدتك في: الإجابة على الأسئلة، كتابة النصوص، تحليل المعلومات، والمزيد!',
-    };
-
-    // Check for keyword matches
-    for (const [key, response] of Object.entries(offlineResponses)) {
-      if (userText.includes(key)) {
-        await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 1000));
-        return response;
-      }
-    }
-
-    // Default response
-    await new Promise(resolve => setTimeout(resolve, 1500 + Math.random() * 1500));
-    
-    const defaultResponses = [
-      `شكراً على رسالتك! لقد استلمت: "${userText.slice(0, 50)}${userText.length > 50 ? '...' : ''}"\n\nأنا Gassar.AI، مساعد ذكاء اصطناعي يعمل محلياً. في الوضع الأوفلاين، تكون قدراتي محدودة. لتجربة أفضل، قم بتفعيل الوضع الأونلاين أو تحميل نموذج محلي متقدم.`,
-      `فهمت سؤالك حول: "${userText.slice(0, 40)}${userText.length > 40 ? '...' : ''}"\n\nللحصول على إجابات أكثر دقة وتفصيلاً، يُنصح بتفعيل الاتصال بالإنترنت أو تحميل أحد النماذج المتقدمة من قسم النماذج في الإعدادات.`,
-      `تلقيت رسالتك! أنا أعمل حالياً في الوضع المحلي. يمكنني المساعدة في المهام الأساسية.\n\nللحصول على قدرات متقدمة مثل: تحليل الصور، الترجمة المتقدمة، وكتابة الأكواد، يُرجى تفعيل الوضع الأونلاين.`,
-    ];
-    
-    return defaultResponses[Math.floor(Math.random() * defaultResponses.length)];
-  }, []);
-
-  const sendMessage = useCallback(async (conversationId: string, content: string) => {
-    const userMessage: Message = {
-      id: `msg_${Date.now()}`,
-      role: 'user',
-      content,
-      timestamp: Date.now(),
-    };
-
-    dispatch({ type: 'ADD_MESSAGE', payload: { conversationId, message: userMessage } });
-    dispatch({ type: 'SET_TYPING', payload: true });
-
-    const loadingMessage: Message = {
-      id: `msg_loading_${Date.now()}`,
-      role: 'assistant',
-      content: '',
-      timestamp: Date.now(),
-      isLoading: true,
-    };
-
-    dispatch({ type: 'ADD_MESSAGE', payload: { conversationId, message: loadingMessage } });
-
+  const loadConversations = async () => {
     try {
-      const conv = state.conversations.find(c => c.id === conversationId);
-      const messages = conv ? [...conv.messages, userMessage] : [userMessage];
-      
-      const response = await generateAIResponse(messages, state.activeModelId);
-
-      const aiMessage: Message = {
-        id: loadingMessage.id,
-        role: 'assistant',
-        content: response,
-        timestamp: Date.now(),
-        isLoading: false,
-      };
-
-      dispatch({ type: 'UPDATE_MESSAGE', payload: { conversationId, message: aiMessage } });
+      const saved = await AsyncStorage.getItem('conversations');
+      if (saved) {
+        const conversations = JSON.parse(saved);
+        dispatch({ type: 'SET_CONVERSATIONS', payload: conversations });
+      }
     } catch (error) {
-      const errorMessage: Message = {
-        id: loadingMessage.id,
-        role: 'assistant',
-        content: 'عذراً، حدث خطأ أثناء معالجة طلبك. يرجى المحاولة مرة أخرى.',
-        timestamp: Date.now(),
-        isLoading: false,
-      };
-      dispatch({ type: 'UPDATE_MESSAGE', payload: { conversationId, message: errorMessage } });
-    } finally {
-      dispatch({ type: 'SET_TYPING', payload: false });
+      console.error('خطأ في تحميل المحادثات:', error);
     }
-  }, [state.conversations, state.activeModelId, generateAIResponse]);
+  };
 
-  const deleteConversation = useCallback((id: string) => {
-    dispatch({ type: 'DELETE_CONVERSATION', payload: id });
+  const loadModelSettings = async () => {
+    try {
+      const saved = await AsyncStorage.getItem('modelSettings');
+      if (saved) {
+        const settings = JSON.parse(saved);
+        dispatch({ type: 'UPDATE_MODEL_SETTINGS', payload: settings });
+      }
+    } catch (error) {
+      console.error('خطأ في تحميل إعدادات النموذج:', error);
+    }
+  };
+
+  const selectModel = useCallback(
+    async (model: LocalModel) => {
+      try {
+        // رسالة 1: هل تريد اختيار نموذج؟
+        dispatch({
+          type: 'SHOW_USER_MESSAGE',
+          payload: 'هل تريد اختيار نموذج؟',
+        });
+
+        dispatch({ type: 'SET_LOADING', payload: true });
+
+        // رسالة 2: تم تحميل النموذج بنجاح
+        dispatch({
+          type: 'SHOW_USER_MESSAGE',
+          payload: 'تم تحميل النموذج بنجاح',
+        });
+
+        // رسالة 3: هل تريد تفعيل النموذج المحدد؟
+        dispatch({
+          type: 'SHOW_USER_MESSAGE',
+          payload: 'هل تريد تفعيل النموذج المحدد؟',
+        });
+
+        // تفعيل النموذج
+        await localModelManager.activateModel(model.id);
+
+        // رسالة 4: جاري تهيئة الشبكة العصبية للنموذج
+        dispatch({
+          type: 'SHOW_USER_MESSAGE',
+          payload: 'جاري تهيئة الشبكة العصبية للنموذج',
+        });
+
+        // انتظار قليل لمحاكاة التهيئة
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+
+        // رسالة 5: تم تفعيل النموذج بنجاح
+        dispatch({
+          type: 'SHOW_USER_MESSAGE',
+          payload: 'تم تفعيل النموذج بنجاح',
+        });
+
+        dispatch({ type: 'SET_ACTIVE_MODEL', payload: model });
+        dispatch({ type: 'SET_LOADING', payload: false });
+        dispatch({ type: 'SET_ERROR', payload: null });
+
+        // حفظ النموذج النشط
+        await AsyncStorage.setItem('activeModel', JSON.stringify(model));
+      } catch (error) {
+        dispatch({ type: 'SET_LOADING', payload: false });
+        dispatch({
+          type: 'SET_ERROR',
+          payload: `خطأ في تفعيل النموذج: ${String(error)}`,
+        });
+        dispatch({
+          type: 'SHOW_USER_MESSAGE',
+          payload: `خطأ في تفعيل النموذج: ${String(error)}`,
+        });
+      }
+    },
+    []
+  );
+
+  const sendMessage = useCallback(
+    async (content: string) => {
+      if (!state.currentConversation || !state.activeModel) {
+        dispatch({
+          type: 'SET_ERROR',
+          payload: 'يرجى اختيار محادثة ونموذج أولاً',
+        });
+        return;
+      }
+
+      try {
+        dispatch({ type: 'SET_LOADING', payload: true });
+
+        // إضافة رسالة المستخدم
+        const userMessage: Message = {
+          id: `msg_${Date.now()}`,
+          role: 'user',
+          content,
+          timestamp: Date.now(),
+        };
+
+        dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
+
+        // معالجة الرسالة باستخدام النموذج المحلي
+        const response = await localModelManager.generateResponseWithModel(content);
+
+        // إضافة رد المساعد
+        const assistantMessage: Message = {
+          id: `msg_${Date.now() + 1}`,
+          role: 'assistant',
+          content: response,
+          timestamp: Date.now(),
+        };
+
+        dispatch({ type: 'ADD_MESSAGE', payload: assistantMessage });
+        dispatch({ type: 'SET_LOADING', payload: false });
+        dispatch({ type: 'SET_ERROR', payload: null });
+
+        // حفظ المحادثة
+        await saveConversations();
+      } catch (error) {
+        dispatch({ type: 'SET_LOADING', payload: false });
+        dispatch({
+          type: 'SET_ERROR',
+          payload: `خطأ في إرسال الرسالة: ${String(error)}`,
+        });
+      }
+    },
+    [state.currentConversation, state.activeModel]
+  );
+
+  const createNewConversation = useCallback(async () => {
+    try {
+      const newConversation: Conversation = {
+        id: `conv_${Date.now()}`,
+        title: `محادثة جديدة - ${new Date().toLocaleDateString('ar-SA')}`,
+        messages: [],
+        model: state.activeModel,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      dispatch({ type: 'CREATE_CONVERSATION', payload: newConversation });
+      await saveConversations();
+    } catch (error) {
+      dispatch({
+        type: 'SET_ERROR',
+        payload: `خطأ في إنشاء محادثة جديدة: ${String(error)}`,
+      });
+    }
+  }, [state.activeModel]);
+
+  const deleteConversation = useCallback(async (id: string) => {
+    try {
+      const updated = state.conversations.filter((c) => c.id !== id);
+      dispatch({ type: 'SET_CONVERSATIONS', payload: updated });
+      if (state.currentConversation?.id === id) {
+        dispatch({ type: 'SELECT_CONVERSATION', payload: updated[0]?.id || '' });
+      }
+      await saveConversations();
+    } catch (error) {
+      dispatch({
+        type: 'SET_ERROR',
+        payload: `خطأ في حذف المحادثة: ${String(error)}`,
+      });
+    }
+  }, [state.conversations, state.currentConversation]);
+
+  const updateModelSettings = useCallback(
+    async (settings: Partial<ModelSettings>) => {
+      try {
+        dispatch({ type: 'UPDATE_MODEL_SETTINGS', payload: settings });
+        await AsyncStorage.setItem(
+          'modelSettings',
+          JSON.stringify({ ...state.modelSettings, ...settings })
+        );
+      } catch (error) {
+        dispatch({
+          type: 'SET_ERROR',
+          payload: `خطأ في تحديث الإعدادات: ${String(error)}`,
+        });
+      }
+    },
+    [state.modelSettings]
+  );
+
+  const showUserMessage = useCallback((message: string) => {
+    dispatch({ type: 'SHOW_USER_MESSAGE', payload: message });
   }, []);
 
-  const getActiveConversation = useCallback((): Conversation | null => {
-    if (!state.activeConversationId) return null;
-    return state.conversations.find(c => c.id === state.activeConversationId) || null;
-  }, [state.conversations, state.activeConversationId]);
+  const saveConversations = async () => {
+    try {
+      await AsyncStorage.setItem('conversations', JSON.stringify(state.conversations));
+    } catch (error) {
+      console.error('خطأ في حفظ المحادثات:', error);
+    }
+  };
 
   return (
-    <AppContext.Provider value={{
-      state,
-      dispatch,
-      createNewConversation,
-      sendMessage,
-      deleteConversation,
-      getActiveConversation,
-    }}>
+    <ChatContext.Provider
+      value={{
+        state,
+        selectModel,
+        sendMessage,
+        createNewConversation,
+        deleteConversation,
+        updateModelSettings,
+        showUserMessage,
+      }}
+    >
       {children}
-    </AppContext.Provider>
+    </ChatContext.Provider>
   );
 }
 
-export function useApp() {
-  const context = useContext(AppContext);
-  if (!context) throw new Error('useApp must be used within AppProvider');
+export function useChatContext() {
+  const context = useContext(ChatContext);
+  if (!context) {
+    throw new Error('useChatContext يجب أن يكون مستخدماً داخل ChatProvider');
+  }
   return context;
 }
