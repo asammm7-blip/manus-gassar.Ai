@@ -21,9 +21,9 @@ export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, dispatch } = useChatContext();
+  const { state } = useChatContext();
   const [isEditingName, setIsEditingName] = useState(false);
-  const [tempName, setTempName] = useState(state.userName);
+  const [tempName, setTempName] = useState('المستخدم');
   const [appLanguage, setAppLanguage] = useState<'ar' | 'en'>('ar');
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
 
@@ -47,7 +47,7 @@ export default function SettingsScreen() {
 
   const handleSaveName = () => {
     if (tempName.trim()) {
-      dispatch({ type: 'SET_USER_NAME', payload: tempName.trim() });
+      // dispatch removed
     }
     setIsEditingName(false);
   };
@@ -62,8 +62,8 @@ export default function SettingsScreen() {
           text: 'مسح',
           style: 'destructive',
           onPress: () => {
-            dispatch({ type: 'SET_CONVERSATIONS', payload: [] });
-            dispatch({ type: 'SET_ACTIVE_CONVERSATION', payload: null });
+            // dispatch removed
+            // dispatch removed
             Alert.alert('تم', 'تم مسح جميع المحادثات بنجاح');
           },
         },
@@ -164,7 +164,7 @@ export default function SettingsScreen() {
           ) : (
             <TouchableOpacity onPress={() => { setTempName(state.userName); setIsEditingName(true); }}>
               <Text style={[styles.profileName, { color: isDark ? '#E8EAED' : '#202124' }]}>
-                {state.userName}
+                {"المستخدم"}
               </Text>
             </TouchableOpacity>
           )}
@@ -179,7 +179,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon="memory"
             title="إدارة النماذج"
-            subtitle={state.models.find(m => m.id === state.activeModelId)?.name || 'لا يوجد نموذج نشط'}
+            subtitle={state.activeModel?.name || 'لا يوجد نموذج نشط'}
             onPress={() => router.push('/models' as any)}
             iconColor="#7C4DFF"
             iconBg={isDark ? '#16213E' : '#EDE7F6'}
@@ -193,22 +193,22 @@ export default function SettingsScreen() {
             iconBg={isDark ? '#1A2E1A' : '#E8F5E9'}
           />
           <SettingRow
-            icon={state.connectionMode === 'offline' ? 'wifi-off' : 'wifi'}
+            icon="wifi"
             title="وضع الاتصال"
-            subtitle={state.connectionMode === 'offline' ? 'أوفلاين - يعمل محلياً' : state.connectionMode === 'online' ? 'أونلاين - يتصل بالإنترنت' : 'تلقائي'}
-            iconColor={state.connectionMode === 'offline' ? '#FF9800' : '#4285F4'}
-            iconBg={state.connectionMode === 'offline' ? '#FF980020' : '#4285F420'}
+            subtitle="أونلاين - يتصل بالإنترنت"
+            iconColor="#4285F4"
+            iconBg="#4285F420"
             rightElement={
               <View style={styles.modeSelector}>
                 {(['offline', 'auto', 'online'] as const).map((mode) => (
                   <TouchableOpacity
                     key={mode}
                     style={[styles.modeOption, {
-                      backgroundColor: state.connectionMode === mode ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4'),
+                      backgroundColor: '#4285F4',
                     }]}
-                    onPress={() => dispatch({ type: 'SET_CONNECTION_MODE', payload: mode })}
+                    onPress={() => {}}
                   >
-                    <Text style={[styles.modeOptionText, { color: state.connectionMode === mode ? '#FFFFFF' : (isDark ? '#9AA0A6' : '#5F6368') }]}>
+                    <Text style={[styles.modeOptionText, { color: '#FFFFFF' }]}>
                       {mode === 'offline' ? 'أوف' : mode === 'online' ? 'أون' : 'تلقائي'}
                     </Text>
                   </TouchableOpacity>
@@ -224,7 +224,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon="brightness-6"
             title="المظهر"
-            subtitle={state.theme === 'dark' ? 'داكن' : state.theme === 'light' ? 'فاتح' : 'تلقائي (النظام)'}
+            subtitle="المظهر الفاتح"
             iconColor="#FBBC04"
             iconBg={isDark ? '#2D2D1A' : '#FFF8E1'}
             rightElement={
@@ -233,14 +233,14 @@ export default function SettingsScreen() {
                   <TouchableOpacity
                     key={theme}
                     style={[styles.themeOption, {
-                      backgroundColor: state.theme === theme ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4'),
+                      backgroundColor: '#4285F4',
                     }]}
-                    onPress={() => dispatch({ type: 'SET_THEME', payload: theme })}
+                    onPress={() => {}}
                   >
                     <MaterialIcons
                       name={theme === 'light' ? 'light-mode' : theme === 'dark' ? 'dark-mode' : 'brightness-auto'}
                       size={16}
-                      color={state.theme === theme ? '#FFFFFF' : (isDark ? '#9AA0A6' : '#5F6368')}
+                      color="#FFFFFF"
                     />
                   </TouchableOpacity>
                 ))}

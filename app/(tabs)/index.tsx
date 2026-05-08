@@ -242,7 +242,7 @@ export default function HomeScreen() {
             >
               <MaterialIcons name="memory" size={14} color="#7C4DFF" />
               <Text style={[styles.modelText, { color: '#7C4DFF' }]} numberOfLines={1}>
-                {state.models.find(m => m.id === state.activeModelId)?.name || 'اختر نموذج'}
+                {state.activeModel?.name || 'اختر نموذج'}
               </Text>
               <MaterialIcons name="keyboard-arrow-down" size={14} color="#7C4DFF" />
             </TouchableOpacity>

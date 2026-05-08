@@ -372,3 +372,6 @@ export function useChatContext() {
   }
   return context;
 }
+
+// Alias for compatibility
+export const AppProvider = ChatProvider;

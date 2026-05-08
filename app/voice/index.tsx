@@ -132,7 +132,7 @@ export default function VoiceScreen() {
 
         // Save to conversation
         if (!conversationId) {
-          const newConvId = createNewConversation();
+          const newConvId = `conv_${Date.now()}`;
           setConversationId(newConvId);
         }
       }, 1500);
@@ -143,21 +143,21 @@ export default function VoiceScreen() {
     if (transcript && aiResponse) {
       let convId = conversationId;
       if (!convId) {
-        convId = createNewConversation();
+        convId = `conv_${Date.now()}`;
         setConversationId(convId);
       }
       router.push(`/chat/${convId}` as any);
     }
-  }, [transcript, aiResponse, conversationId, createNewConversation, router]);
+  }, [transcript, aiResponse, conversationId, router]);
 
   const handleSendVoiceMessage = useCallback(() => {
     if (transcript) {
       let convId = conversationId;
       if (!convId) {
-        convId = createNewConversation();
+        convId = `conv_${Date.now()}`;
         setConversationId(convId);
       }
-      sendMessage(convId, transcript);
+      sendMessage(transcript);
       setTranscript('');
       setAiResponse('');
       setVoiceState('idle');

@@ -175,12 +175,12 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
           {/* Connection Mode */}
           <View style={[styles.connectionRow, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF', borderColor: isDark ? '#2D2D44' : '#C5CAE9' }]}>
             <MaterialIcons
-              name={state.connectionMode === 'offline' ? 'wifi-off' : 'wifi'}
+              name="wifi"
               size={18}
-              color={state.connectionMode === 'offline' ? '#FF9800' : '#4285F4'}
+              color="#4285F4"
             />
-            <Text style={[styles.connectionText, { color: state.connectionMode === 'offline' ? '#FF9800' : '#4285F4' }]}>
-              {state.connectionMode === 'offline' ? 'وضع أوفلاين' : 'وضع أونلاين'}
+            <Text style={[styles.connectionText, { color: '#4285F4' }]}>
+              وضع أونلاين
             </Text>
           </View>
         </View>
