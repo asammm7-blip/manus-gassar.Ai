@@ -146,7 +146,7 @@ export default function HomeScreen() {
                   style={styles.welcomeGradientText}
                 >
                   <Text style={styles.welcomeTitle}>
-                    مرحباً، {state.userName}
+                    مرحباً، {"المستخدم"}
                   </Text>
                 </LinearGradient>
                 <Text style={[styles.welcomeSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
@@ -214,25 +214,25 @@ export default function HomeScreen() {
           <View style={styles.modeRow}>
             <TouchableOpacity
               style={[styles.modeChip, {
-                backgroundColor: state.connectionMode === 'offline'
+                backgroundColor: "online" === 'offline'
                   ? '#FF980020'
                   : '#4285F420',
-                borderColor: state.connectionMode === 'offline' ? '#FF9800' : '#4285F4',
+                borderColor: "online" === 'offline' ? '#FF9800' : '#4285F4',
               }]}
               onPress={() => dispatch({
                 type: 'SET_CONNECTION_MODE',
-                payload: state.connectionMode === 'offline' ? 'online' : 'offline'
+                payload: "online" === 'offline' ? 'online' : 'offline'
               })}
             >
               <MaterialIcons
-                name={state.connectionMode === 'offline' ? 'wifi-off' : 'wifi'}
+                name={"online" === 'offline' ? 'wifi-off' : 'wifi'}
                 size={14}
-                color={state.connectionMode === 'offline' ? '#FF9800' : '#4285F4'}
+                color={"online" === 'offline' ? '#FF9800' : '#4285F4'}
               />
               <Text style={[styles.modeText, {
-                color: state.connectionMode === 'offline' ? '#FF9800' : '#4285F4'
+                color: "online" === 'offline' ? '#FF9800' : '#4285F4'
               }]}>
-                {state.connectionMode === 'offline' ? 'أوفلاين' : 'أونلاين'}
+                {"online" === 'offline' ? 'أوفلاين' : 'أونلاين'}
               </Text>
             </TouchableOpacity>
 

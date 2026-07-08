@@ -14,7 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
-import { useApp, ModelSettings } from '@/lib/chat-context';
+import { useChatContext, ModelSettings } from '@/lib/chat-context';
 import { saveModelSettings, getModelSettings } from '@/lib/model-settings-storage';
 
 export default function ModelSettingsScreen() {
@@ -24,7 +24,7 @@ export default function ModelSettingsScreen() {
   const { state } = useChatContext();
   const isDark = colors.background === '#0D0D1A';
 
-  const activeModel = state.models.find(m => m.id === state.activeModelId);
+  const activeModel = state.models.find(m => m.id === state.activeModel?.id);
   const [isLoading, setIsLoading] = useState(true);
 
   // Model parameters state
@@ -44,8 +44,8 @@ export default function ModelSettingsScreen() {
   // تحميل إعدادات النموذج عند فتح الشاشة
   useEffect(() => {
     const loadSettings = async () => {
-      if (state.activeModelId) {
-        const settings = await getModelSettings(state.activeModelId);
+      if (state.activeModel?.id) {
+        const settings = await getModelSettings(state.activeModel?.id);
         setSystemInstructions(settings.systemInstructions);
         setTemperature(settings.temperature);
         setTopK(settings.topK);
@@ -60,10 +60,10 @@ export default function ModelSettingsScreen() {
       setIsLoading(false);
     };
     loadSettings();
-  }, [state.activeModelId]);
+  }, [state.activeModel?.id]);
 
   const handleSave = useCallback(async () => {
-    if (!state.activeModelId) return;
+    if (!state.activeModel?.id) return;
     
     const settings: ModelSettings = {
       systemInstructions,
@@ -79,12 +79,12 @@ export default function ModelSettingsScreen() {
     };
 
     try {
-      await saveModelSettings(state.activeModelId, settings);
+      await saveModelSettings(state.activeModel?.id, settings);
       Alert.alert('تم الحفظ', 'تم حفظ إعدادات النموذج بنجاح!');
     } catch (error) {
       Alert.alert('خطأ', 'فشل في حفظ الإعدادات');
     }
-  }, [state.activeModelId, systemInstructions, temperature, topK, topP, minP, xtcThreshold, typicalP, penaltyRepeat, penaltyLastN, nPredict]);
+  }, [state.activeModel?.id, systemInstructions, temperature, topK, topP, minP, xtcThreshold, typicalP, penaltyRepeat, penaltyLastN, nPredict]);
 
   const handleReset = useCallback(async () => {
     Alert.alert(
@@ -107,7 +107,7 @@ export default function ModelSettingsScreen() {
             setPenaltyLastN(64);
             setNPredict(256);
             
-            if (state.activeModelId) {
+            if (state.activeModel?.id) {
               const defaultSettings: ModelSettings = {
                 systemInstructions: 'أنت مساعد ذكاء اصطناعي متقدم يساعد المستخدمين بإجابات دقيقة وشاملة.',
                 temperature: 0.7,
@@ -120,14 +120,14 @@ export default function ModelSettingsScreen() {
                 penaltyLastN: 64,
                 nPredict: 256,
               };
-              await saveModelSettings(state.activeModelId, defaultSettings);
+              await saveModelSettings(state.activeModel?.id, defaultSettings);
             }
             Alert.alert('تم', 'تمت إعادة تعيين الإعدادات');
           },
         },
       ]
     );
-  }, [state.activeModelId]);
+  }, [state.activeModel?.id]);
 
   const SliderInput = ({
     label,

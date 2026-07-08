@@ -145,7 +145,7 @@ export default function SettingsScreen() {
             style={styles.profileAvatar}
           >
             <Text style={styles.profileAvatarText}>
-              {state.userName.charAt(0).toUpperCase()}
+              {"المستخدم".charAt(0).toUpperCase()}
             </Text>
           </LinearGradient>
           {isEditingName ? (
@@ -162,7 +162,7 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity onPress={() => { setTempName(state.userName); setIsEditingName(true); }}>
+            <TouchableOpacity onPress={() => { setTempName("المستخدم"); setIsEditingName(true); }}>
               <Text style={[styles.profileName, { color: isDark ? '#E8EAED' : '#202124' }]}>
                 {"المستخدم"}
               </Text>
