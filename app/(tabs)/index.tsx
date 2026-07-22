@@ -225,14 +225,14 @@ export default function HomeScreen() {
               })}
             >
               <MaterialIcons
-                name={"online" === 'offline' ? 'wifi-off' : 'wifi'}
+                name={'wifi'}
                 size={14}
-                color={"online" === 'offline' ? '#FF9800' : '#4285F4'}
+                color={'#4285F4'}
               />
               <Text style={[styles.modeText, {
-                color: "online" === 'offline' ? '#FF9800' : '#4285F4'
+                color: '#4285F4'
               }]}>
-                {"online" === 'offline' ? 'أوفلاين' : 'أونلاين'}
+                {'أونلاين'}
               </Text>
             </TouchableOpacity>
 

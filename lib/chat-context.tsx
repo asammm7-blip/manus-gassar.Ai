@@ -71,9 +71,9 @@ const ChatContext = createContext<{
   state: ChatState;
   selectModel: (model: LocalModel) => Promise<void>;
   sendMessage: (content: string) => Promise<void>;
-  createNewConversation: () => Promise<void>;
-  deleteConversation: (id: string) => Promise<void>;
-  updateModelSettings: (settings: Partial<ModelSettings>) => Promise<void>;
+  createNewConversation: () => string;
+  deleteConversation: (id: string) => void;
+  updateModelSettings: (settings: Partial<ModelSettings>) => void;
   showUserMessage: (message: string) => void;
 } | null>(null);
 
@@ -269,7 +269,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'SET_ERROR', payload: null });
 
         // حفظ المحادثة
-        await saveConversations();
+        void saveConversations();
       } catch (error) {
         dispatch({ type: 'SET_LOADING', payload: false });
         dispatch({
@@ -281,7 +281,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [state.currentConversation, state.activeModel]
   );
 
-  const createNewConversation = useCallback(async () => {
+  const createNewConversation = useCallback(() => {
     try {
       const newConversation: Conversation = {
         id: `conv_${Date.now()}`,
@@ -293,23 +293,25 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       };
 
       dispatch({ type: 'CREATE_CONVERSATION', payload: newConversation });
-      await saveConversations();
+      void saveConversations();
+      return newConversation.id;
     } catch (error) {
       dispatch({
         type: 'SET_ERROR',
         payload: `خطأ في إنشاء محادثة جديدة: ${String(error)}`,
       });
+      return '';
     }
   }, [state.activeModel]);
 
-  const deleteConversation = useCallback(async (id: string) => {
+  const deleteConversation = useCallback((id: string) => {
     try {
       const updated = state.conversations.filter((c) => c.id !== id);
       dispatch({ type: 'SET_CONVERSATIONS', payload: updated });
       if (state.currentConversation?.id === id) {
         dispatch({ type: 'SELECT_CONVERSATION', payload: updated[0]?.id || '' });
       }
-      await saveConversations();
+      void saveConversations();
     } catch (error) {
       dispatch({
         type: 'SET_ERROR',
@@ -319,10 +321,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }, [state.conversations, state.currentConversation]);
 
   const updateModelSettings = useCallback(
-    async (settings: Partial<ModelSettings>) => {
+    (settings: Partial<ModelSettings>) => {
       try {
         dispatch({ type: 'UPDATE_MODEL_SETTINGS', payload: settings });
-        await AsyncStorage.setItem(
+        AsyncStorage.setItem(
           'modelSettings',
           JSON.stringify({ ...state.modelSettings, ...settings })
         );

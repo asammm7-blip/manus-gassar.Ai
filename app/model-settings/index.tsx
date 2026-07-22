@@ -24,7 +24,7 @@ export default function ModelSettingsScreen() {
   const { state } = useChatContext();
   const isDark = colors.background === '#0D0D1A';
 
-  const activeModel = state.models.find(m => m.id === state.activeModel?.id);
+  const activeModel = state.activeModel;
   const [isLoading, setIsLoading] = useState(true);
 
   // Model parameters state
