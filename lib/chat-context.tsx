@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useReducer, useCallback, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { localModelManager, LocalModel } from './local-model-manager';
+import { geminiService } from './gemini-service';
+import { canSendMessage, type ConnectionMode } from '@/src/chat/connection-mode';
 
 export interface Message {
   id: string;
@@ -40,6 +42,7 @@ interface ChatState {
   isLoading: boolean;
   error: string | null;
   userMessages: string[];
+  connectionMode: ConnectionMode;
 }
 
 type ChatAction =
@@ -52,6 +55,7 @@ type ChatAction =
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'SET_ERROR'; payload: string | null }
   | { type: 'SHOW_USER_MESSAGE'; payload: string }
+  | { type: 'SET_CONNECTION_MODE'; payload: ConnectionMode }
   | { type: 'CLEAR_CONVERSATIONS' };
 
 const defaultModelSettings: ModelSettings = {
@@ -75,6 +79,7 @@ const ChatContext = createContext<{
   deleteConversation: (id: string) => void;
   updateModelSettings: (settings: Partial<ModelSettings>) => void;
   showUserMessage: (message: string) => void;
+  setConnectionMode: (mode: ConnectionMode) => Promise<void>;
 } | null>(null);
 
 function chatReducer(state: ChatState, action: ChatAction): ChatState {
@@ -91,7 +96,7 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return {
         ...state,
         currentConversation:
-          state.conversations.find((c) => c.id === action.payload) || null,
+          state.conversations.find((conversation) => conversation.id === action.payload) || null,
       };
     case 'ADD_MESSAGE':
       if (!state.currentConversation) return state;
@@ -116,12 +121,10 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return { ...state, error: action.payload };
     case 'SHOW_USER_MESSAGE':
       return { ...state, userMessages: [...state.userMessages, action.payload] };
+    case 'SET_CONNECTION_MODE':
+      return { ...state, connectionMode: action.payload };
     case 'CLEAR_CONVERSATIONS':
-      return {
-        ...state,
-        conversations: [],
-        currentConversation: null,
-      };
+      return { ...state, conversations: [], currentConversation: null };
     default:
       return state;
   }
@@ -136,21 +139,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     isLoading: false,
     error: null,
     userMessages: [],
+    connectionMode: 'online',
   });
 
-  // تحميل المحادثات المحفوظة
   useEffect(() => {
-    loadConversations();
-    loadModelSettings();
+    void loadConversations();
+    void loadModelSettings();
+    void loadConnectionMode();
   }, []);
 
   const loadConversations = async () => {
     try {
       const saved = await AsyncStorage.getItem('conversations');
-      if (saved) {
-        const conversations = JSON.parse(saved);
-        dispatch({ type: 'SET_CONVERSATIONS', payload: conversations });
-      }
+      if (saved) dispatch({ type: 'SET_CONVERSATIONS', payload: JSON.parse(saved) as Conversation[] });
     } catch (error) {
       console.error('خطأ في تحميل المحادثات:', error);
     }
@@ -159,126 +160,92 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const loadModelSettings = async () => {
     try {
       const saved = await AsyncStorage.getItem('modelSettings');
-      if (saved) {
-        const settings = JSON.parse(saved);
-        dispatch({ type: 'UPDATE_MODEL_SETTINGS', payload: settings });
-      }
+      if (saved) dispatch({ type: 'UPDATE_MODEL_SETTINGS', payload: JSON.parse(saved) as Partial<ModelSettings> });
     } catch (error) {
-      console.error('خطأ في تحميل إعدادات النموذج:', error);
+      console.error('خطأ في تحميل الإعدادات:', error);
     }
   };
 
-  const selectModel = useCallback(
-    async (model: LocalModel) => {
-      try {
-        // رسالة 1: هل تريد اختيار نموذج؟
-        dispatch({
-          type: 'SHOW_USER_MESSAGE',
-          payload: 'هل تريد اختيار نموذج؟',
-        });
+  const loadConnectionMode = async () => {
+    try {
+      const saved = await AsyncStorage.getItem('connectionMode');
+      const mode: ConnectionMode = saved === 'offline' ? 'offline' : 'online';
+      dispatch({ type: 'SET_CONNECTION_MODE', payload: mode });
+      await geminiService.setOnlineStatus(mode === 'online');
+    } catch (error) {
+      console.error('خطأ في تحميل وضع الاتصال:', error);
+    }
+  };
 
-        dispatch({ type: 'SET_LOADING', payload: true });
+  const setConnectionMode = useCallback(async (mode: ConnectionMode) => {
+    dispatch({ type: 'SET_CONNECTION_MODE', payload: mode });
+    await geminiService.setOnlineStatus(mode === 'online');
+    await AsyncStorage.setItem('connectionMode', mode);
+  }, []);
 
-        // رسالة 2: تم تحميل النموذج بنجاح
-        dispatch({
-          type: 'SHOW_USER_MESSAGE',
-          payload: 'تم تحميل النموذج بنجاح',
-        });
+  const selectModel = useCallback(async (model: LocalModel) => {
+    try {
+      dispatch({ type: 'SHOW_USER_MESSAGE', payload: 'هل تريد اختيار نموذج؟' });
+      dispatch({ type: 'SET_LOADING', payload: true });
+      dispatch({ type: 'SHOW_USER_MESSAGE', payload: 'تم تحميل النموذج بنجاح' });
+      dispatch({ type: 'SHOW_USER_MESSAGE', payload: 'هل تريد تفعيل النموذج المحدد؟' });
 
-        // رسالة 3: هل تريد تفعيل النموذج المحدد؟
-        dispatch({
-          type: 'SHOW_USER_MESSAGE',
-          payload: 'هل تريد تفعيل النموذج المحدد؟',
-        });
+      await localModelManager.activateModel(model.id);
 
-        // تفعيل النموذج
-        await localModelManager.activateModel(model.id);
-
-        // رسالة 4: جاري تهيئة الشبكة العصبية للنموذج
-        dispatch({
-          type: 'SHOW_USER_MESSAGE',
-          payload: 'جاري تهيئة الشبكة العصبية للنموذج',
-        });
-
-        // انتظار قليل لمحاكاة التهيئة
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-
-        // رسالة 5: تم تفعيل النموذج بنجاح
-        dispatch({
-          type: 'SHOW_USER_MESSAGE',
-          payload: 'تم تفعيل النموذج بنجاح',
-        });
-
-        dispatch({ type: 'SET_ACTIVE_MODEL', payload: model });
-        dispatch({ type: 'SET_LOADING', payload: false });
-        dispatch({ type: 'SET_ERROR', payload: null });
-
-        // حفظ النموذج النشط
-        await AsyncStorage.setItem('activeModel', JSON.stringify(model));
-      } catch (error) {
-        dispatch({ type: 'SET_LOADING', payload: false });
-        dispatch({
-          type: 'SET_ERROR',
-          payload: `خطأ في تفعيل النموذج: ${String(error)}`,
-        });
-        dispatch({
-          type: 'SHOW_USER_MESSAGE',
-          payload: `خطأ في تفعيل النموذج: ${String(error)}`,
-        });
-      }
-    },
-    []
-  );
+      dispatch({ type: 'SHOW_USER_MESSAGE', payload: 'جاري تهيئة الشبكة العصبية للنموذج' });
+      dispatch({ type: 'SHOW_USER_MESSAGE', payload: 'تم تفعيل النموذج بنجاح' });
+      dispatch({ type: 'SET_ACTIVE_MODEL', payload: model });
+      dispatch({ type: 'SET_LOADING', payload: false });
+      dispatch({ type: 'SET_ERROR', payload: null });
+      await AsyncStorage.setItem('activeModel', JSON.stringify(model));
+    } catch (error) {
+      dispatch({ type: 'SET_LOADING', payload: false });
+      dispatch({ type: 'SET_ERROR', payload: `خطأ في تفعيل النموذج: ${String(error)}` });
+      dispatch({ type: 'SHOW_USER_MESSAGE', payload: `خطأ في تفعيل النموذج: ${String(error)}` });
+    }
+  }, []);
 
   const sendMessage = useCallback(
     async (content: string) => {
-      if (!state.currentConversation || !state.activeModel) {
-        dispatch({
-          type: 'SET_ERROR',
-          payload: 'يرجى اختيار محادثة ونموذج أولاً',
-        });
+      if (!state.currentConversation || !canSendMessage(state.connectionMode, !!state.activeModel)) {
+        dispatch({ type: 'SET_ERROR', payload: 'يرجى اختيار محادثة ونموذج أولاً' });
         return;
       }
 
       try {
         dispatch({ type: 'SET_LOADING', payload: true });
-
-        // إضافة رسالة المستخدم
         const userMessage: Message = {
           id: `msg_${Date.now()}`,
           role: 'user',
           content,
           timestamp: Date.now(),
         };
-
         dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
 
-        // معالجة الرسالة باستخدام النموذج المحلي
-        const response = await localModelManager.generateResponseWithModel(content);
+        const response = state.connectionMode === 'offline'
+          ? await localModelManager.generateResponseWithModel(content)
+          : (await geminiService.generateResponse(
+              content,
+              state.activeModel?.name || 'gemini-pro',
+              state.modelSettings.systemInstructions,
+            )).text;
 
-        // إضافة رد المساعد
         const assistantMessage: Message = {
           id: `msg_${Date.now() + 1}`,
           role: 'assistant',
           content: response,
           timestamp: Date.now(),
         };
-
         dispatch({ type: 'ADD_MESSAGE', payload: assistantMessage });
         dispatch({ type: 'SET_LOADING', payload: false });
         dispatch({ type: 'SET_ERROR', payload: null });
-
-        // حفظ المحادثة
         void saveConversations();
       } catch (error) {
         dispatch({ type: 'SET_LOADING', payload: false });
-        dispatch({
-          type: 'SET_ERROR',
-          payload: `خطأ في إرسال الرسالة: ${String(error)}`,
-        });
+        dispatch({ type: 'SET_ERROR', payload: `خطأ في إرسال الرسالة: ${String(error)}` });
       }
     },
-    [state.currentConversation, state.activeModel]
+    [state.currentConversation, state.activeModel, state.connectionMode, state.modelSettings.systemInstructions],
   );
 
   const createNewConversation = useCallback(() => {
@@ -291,32 +258,25 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
-
       dispatch({ type: 'CREATE_CONVERSATION', payload: newConversation });
       void saveConversations();
       return newConversation.id;
     } catch (error) {
-      dispatch({
-        type: 'SET_ERROR',
-        payload: `خطأ في إنشاء محادثة جديدة: ${String(error)}`,
-      });
+      dispatch({ type: 'SET_ERROR', payload: `خطأ في إنشاء محادثة جديدة: ${String(error)}` });
       return '';
     }
   }, [state.activeModel]);
 
   const deleteConversation = useCallback((id: string) => {
     try {
-      const updated = state.conversations.filter((c) => c.id !== id);
+      const updated = state.conversations.filter((conversation) => conversation.id !== id);
       dispatch({ type: 'SET_CONVERSATIONS', payload: updated });
       if (state.currentConversation?.id === id) {
         dispatch({ type: 'SELECT_CONVERSATION', payload: updated[0]?.id || '' });
       }
       void saveConversations();
     } catch (error) {
-      dispatch({
-        type: 'SET_ERROR',
-        payload: `خطأ في حذف المحادثة: ${String(error)}`,
-      });
+      dispatch({ type: 'SET_ERROR', payload: `خطأ في حذف المحادثة: ${String(error)}` });
     }
   }, [state.conversations, state.currentConversation]);
 
@@ -324,18 +284,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     (settings: Partial<ModelSettings>) => {
       try {
         dispatch({ type: 'UPDATE_MODEL_SETTINGS', payload: settings });
-        AsyncStorage.setItem(
-          'modelSettings',
-          JSON.stringify({ ...state.modelSettings, ...settings })
-        );
+        void AsyncStorage.setItem('modelSettings', JSON.stringify({ ...state.modelSettings, ...settings }));
+        void geminiService.updateModelSettings(settings);
       } catch (error) {
-        dispatch({
-          type: 'SET_ERROR',
-          payload: `خطأ في تحديث الإعدادات: ${String(error)}`,
-        });
+        dispatch({ type: 'SET_ERROR', payload: `خطأ في تحديث الإعدادات: ${String(error)}` });
       }
     },
-    [state.modelSettings]
+    [state.modelSettings],
   );
 
   const showUserMessage = useCallback((message: string) => {
@@ -360,6 +315,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         deleteConversation,
         updateModelSettings,
         showUserMessage,
+        setConnectionMode,
       }}
     >
       {children}
@@ -369,11 +325,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
 export function useChatContext() {
   const context = useContext(ChatContext);
-  if (!context) {
-    throw new Error('useChatContext يجب أن يكون مستخدماً داخل ChatProvider');
-  }
+  if (!context) throw new Error('useChatContext يجب أن يكون مستخدماً داخل ChatProvider');
   return context;
 }
 
-// Alias for compatibility
 export const AppProvider = ChatProvider;

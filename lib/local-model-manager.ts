@@ -1,5 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { OnnxSession, type OnnxSessionInfo, summarizeInference } from '@/src/ml/session';
 
 export interface LocalModel {
   id: string;
@@ -21,6 +22,15 @@ export interface ModelLoadingState {
   error?: string;
 }
 
+interface CachedModel {
+  session: OnnxSession;
+  info: OnnxSessionInfo;
+  loadedAt: number;
+  memoryUsage: number;
+}
+
+const MODEL_STORAGE_KEY = 'localModels';
+
 export class LocalModelManager {
   private models: Map<string, LocalModel> = new Map();
   private loadingState: ModelLoadingState = {
@@ -31,65 +41,53 @@ export class LocalModelManager {
   };
   private listeners: Set<(state: ModelLoadingState) => void> = new Set();
   private activeModel: LocalModel | null = null;
-  private modelCache: Map<string, any> = new Map();
+  private modelCache: Map<string, CachedModel> = new Map();
 
   constructor() {
-    this.loadModelsFromStorage();
+    void this.loadModelsFromStorage();
   }
 
-  private async loadModelsFromStorage() {
+  private async loadModelsFromStorage(): Promise<void> {
     try {
-      const saved = await AsyncStorage.getItem('localModels');
+      const saved = await AsyncStorage.getItem(MODEL_STORAGE_KEY);
       if (saved) {
-        const modelsArray = JSON.parse(saved);
-        modelsArray.forEach((model: LocalModel) => {
-          this.models.set(model.id, model);
-        });
+        const modelsArray = JSON.parse(saved) as LocalModel[];
+        modelsArray.forEach((model) => this.models.set(model.id, model));
       }
     } catch (error) {
       console.error('خطأ في تحميل النماذج المحفوظة:', error);
     }
   }
 
-  private updateState(state: Partial<ModelLoadingState>) {
+  private updateState(state: Partial<ModelLoadingState>): void {
     this.loadingState = { ...this.loadingState, ...state };
-    this.notifyListeners();
-  }
-
-  private notifyListeners() {
-    this.listeners.forEach(listener => listener(this.loadingState));
+    this.listeners.forEach((listener) => listener(this.loadingState));
   }
 
   subscribe(listener: (state: ModelLoadingState) => void): () => void {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    listener(this.loadingState);
+    return () => this.listeners.delete(listener);
   }
 
   getState(): ModelLoadingState {
     return this.loadingState;
   }
 
-  // الخطوة 1: اختيار النموذج
   async selectModel(modelPath: string): Promise<void> {
     try {
       this.updateState({
         status: 'selecting',
         message: 'هل تريد اختيار نموذج؟',
         progress: 10,
+        error: undefined,
       });
 
-      // التحقق من وجود الملف
       const fileInfo = await FileSystem.getInfoAsync(modelPath);
-      if (!fileInfo.exists) {
-        throw new Error('ملف النموذج غير موجود');
-      }
+      if (!fileInfo.exists) throw new Error('ملف النموذج غير موجود');
 
-      // استخراج معلومات النموذج
-      const modelName = modelPath.split('/').pop() || 'نموذج بدون اسم';
+      const modelName = modelPath.split('/').pop() || 'نموذج ONNX بدون اسم';
       const modelId = `model_${Date.now()}`;
-
       const newModel: LocalModel = {
         id: modelId,
         name: modelName,
@@ -99,7 +97,7 @@ export class LocalModelManager {
         isLoaded: false,
         isActive: false,
         version: '1.0.0',
-        description: `نموذج محلي: ${modelName}`,
+        description: `نموذج ONNX محلي: ${modelName}`,
       };
 
       this.models.set(modelId, newModel);
@@ -109,49 +107,38 @@ export class LocalModelManager {
         progress: 30,
         selectedModel: newModel,
       });
-
       await this.saveModelsToStorage();
     } catch (error) {
-      this.updateState({
-        status: 'error',
-        message: `خطأ في تحميل النموذج: ${String(error)}`,
-        progress: 0,
-        error: String(error),
-      });
+      const message = String(error);
+      this.updateState({ status: 'error', message: `خطأ في تحميل النموذج: ${message}`, progress: 0, error: message });
       throw error;
     }
   }
 
-  // الخطوة 2: تفعيل النموذج
   async activateModel(modelId: string): Promise<void> {
     try {
       const model = this.models.get(modelId);
-      if (!model) {
-        throw new Error('النموذج غير موجود');
-      }
+      if (!model) throw new Error('النموذج غير موجود');
 
       this.updateState({
         status: 'initializing',
         message: 'هل تريد تفعيل النموذج المحدد؟',
         progress: 40,
         selectedModel: model,
+        error: undefined,
       });
-
-      // تأخير صغير لمحاكاة التفكير
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 250));
 
       this.updateState({
         status: 'initializing',
         message: 'جاري تهيئة الشبكة العصبية للنموذج',
-        progress: 60,
+        progress: 55,
       });
-
-      // تهيئة الشبكة العصبية
       await this.initializeNeuralNetwork(model);
 
-      // تحميل النموذج في الذاكرة
-      await this.loadModelIntoMemory(model);
-
+      if (this.activeModel && this.activeModel.id !== model.id) {
+        this.activeModel.isActive = false;
+      }
       this.activeModel = model;
       model.isActive = true;
       model.isLoaded = true;
@@ -162,120 +149,61 @@ export class LocalModelManager {
         progress: 100,
         selectedModel: model,
       });
-
       await this.saveModelsToStorage();
     } catch (error) {
-      this.updateState({
-        status: 'error',
-        message: `خطأ في تفعيل النموذج: ${String(error)}`,
-        progress: 0,
-        error: String(error),
-      });
+      const message = String(error);
+      this.updateState({ status: 'error', message: `خطأ في تفعيل النموذج: ${message}`, progress: 0, error: message });
       throw error;
     }
   }
 
-  // الخطوة 3: تهيئة الشبكة العصبية
   private async initializeNeuralNetwork(model: LocalModel): Promise<void> {
-    try {
-      // محاكاة تهيئة الشبكة العصبية
-      const steps = ['تحميل الأوزان', 'تهيئة الطبقات', 'ضبط المعاملات', 'اختبار الاتصالات'];
-      
-      for (let i = 0; i < steps.length; i++) {
-        this.updateState({
-          status: 'initializing',
-          message: `جاري تهيئة الشبكة العصبية للنموذج: ${steps[i]}`,
-          progress: 60 + (i * 10),
-        });
-        await new Promise(resolve => setTimeout(resolve, 300));
-      }
-
-      // تخزين النموذج في الذاكرة المؤقتة
-      this.modelCache.set(model.id, {
-        weights: this.generateRandomWeights(1000),
-        layers: this.generateLayers(5),
-        config: {
-          inputSize: 768,
-          outputSize: 768,
-          hiddenLayers: 5,
-          activationFunction: 'relu',
-        },
-        initialized: true,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      console.error('خطأ في تهيئة الشبكة العصبية:', error);
-      throw error;
-    }
-  }
-
-  // الخطوة 4: تحميل النموذج في الذاكرة
-  private async loadModelIntoMemory(model: LocalModel): Promise<void> {
-    try {
-      // قراءة ملف النموذج
-      const fileContent = await FileSystem.readAsStringAsync(model.path, {
-        encoding: FileSystem.EncodingType.UTF8,
-      });
-
-      // تحليل محتوى النموذج
-      let modelData: any = {};
-      try {
-        modelData = JSON.parse(fileContent);
-      } catch {
-        // إذا لم يكن JSON، نتعامل معه كنموذج ثنائي
-        modelData = {
-          format: 'binary',
-          size: fileContent.length,
-          checksum: this.calculateChecksum(fileContent),
-        };
-      }
-
-      // تخزين النموذج
-      this.modelCache.set(model.id, {
-        ...modelData,
-        loaded: true,
-        loadedAt: Date.now(),
-        memoryUsage: this.estimateMemoryUsage(model.size),
-      });
-    } catch (error) {
-      console.error('خطأ في تحميل النموذج في الذاكرة:', error);
-      throw error;
-    }
-  }
-
-  // الخطوة 5: استخدام النموذج للمحادثة
-  async generateResponseWithModel(userMessage: string): Promise<string> {
-    if (!this.activeModel || !this.modelCache.has(this.activeModel.id)) {
-      throw new Error('لا يوجد نموذج نشط');
-    }
-
-    try {
-      const modelData = this.modelCache.get(this.activeModel.id);
-      
-      // محاكاة معالجة الرسالة باستخدام النموذج
-      const response = await this.processWithNeuralNetwork(userMessage, modelData);
-      return response;
-    } catch (error) {
-      console.error('خطأ في معالجة الرسالة:', error);
-      throw error;
-    }
-  }
-
-  private async processWithNeuralNetwork(input: string, modelData: any): Promise<string> {
-    // محاكاة معالجة الشبكة العصبية
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    const responses = [
-      `تم معالجة رسالتك "${input}" باستخدام النموذج المحلي بنجاح.`,
-      `النموذج المحلي يعالج: ${input}`,
-      `الرد من النموذج المحلي: هذه رسالة ذكية مولدة محلياً.`,
+    const steps = [
+      'تحميل الأوزان من ملف ONNX',
+      'تهيئة الطبقات عبر ONNX Runtime',
+      'ضبط جلسة التنفيذ',
+      'اختبار مدخلات النموذج',
     ];
 
-    return responses[Math.floor(Math.random() * responses.length)];
+    for (let index = 0; index < steps.length; index += 1) {
+      this.updateState({
+        status: 'initializing',
+        message: `جاري تهيئة الشبكة العصبية للنموذج: ${steps[index]}`,
+        progress: 60 + index * 7,
+      });
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+
+    const session = await OnnxSession.create(model.path);
+    const info = session.info;
+    if (info.inputNames.length === 0 || info.outputNames.length === 0) {
+      await session.release();
+      throw new Error('ملف ONNX لا يحتوي على مدخلات ومخرجات صالحة');
+    }
+
+    this.modelCache.set(model.id, {
+      session,
+      info,
+      loadedAt: Date.now(),
+      memoryUsage: model.size * 1.2,
+    });
   }
 
-  // دوال مساعدة
-  private detectModelType(modelName: string): 'language' | 'vision' | 'embedding' | 'image-generation' {
+  async generateResponseWithModel(userMessage: string): Promise<string> {
+    if (!this.activeModel) throw new Error('لا يوجد نموذج نشط');
+    const cached = this.modelCache.get(this.activeModel.id);
+    if (!cached) throw new Error('جلسة النموذج غير محمّلة في الذاكرة');
+
+    try {
+      const result = await cached.session.runText(userMessage);
+      return summarizeInference(result);
+    } catch (error) {
+      console.error('خطأ في تشغيل النموذج المحلي:', error);
+      throw new Error(`فشل استدلال ONNX: ${String(error)}`);
+    }
+  }
+
+  private detectModelType(modelName: string): LocalModel['type'] {
     const lowerName = modelName.toLowerCase();
     if (lowerName.includes('vision') || lowerName.includes('image')) return 'vision';
     if (lowerName.includes('embed')) return 'embedding';
@@ -283,38 +211,9 @@ export class LocalModelManager {
     return 'language';
   }
 
-  private generateRandomWeights(size: number): number[] {
-    return Array.from({ length: size }, () => Math.random() * 2 - 1);
-  }
-
-  private generateLayers(count: number): any[] {
-    return Array.from({ length: count }, (_, i) => ({
-      id: i,
-      type: i === 0 ? 'input' : i === count - 1 ? 'output' : 'hidden',
-      neurons: 256,
-      activation: 'relu',
-    }));
-  }
-
-  private calculateChecksum(data: string): string {
-    let hash = 0;
-    for (let i = 0; i < data.length; i++) {
-      const char = data.charCodeAt(i);
-      hash = (hash << 5) - hash + char;
-      hash = hash & hash;
-    }
-    return hash.toString(16);
-  }
-
-  private estimateMemoryUsage(fileSize: number): number {
-    // تقدير استخدام الذاكرة (عادة 2-3x حجم الملف)
-    return fileSize * 2.5;
-  }
-
-  private async saveModelsToStorage() {
+  private async saveModelsToStorage(): Promise<void> {
     try {
-      const modelsArray = Array.from(this.models.values());
-      await AsyncStorage.setItem('localModels', JSON.stringify(modelsArray));
+      await AsyncStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(Array.from(this.models.values())));
     } catch (error) {
       console.error('خطأ في حفظ النماذج:', error);
     }
@@ -328,31 +227,33 @@ export class LocalModelManager {
     return this.activeModel;
   }
 
+  getActiveSessionInfo(): OnnxSessionInfo | null {
+    if (!this.activeModel) return null;
+    return this.modelCache.get(this.activeModel.id)?.info ?? null;
+  }
+
   async deactivateModel(): Promise<void> {
-    if (this.activeModel) {
-      this.activeModel.isActive = false;
-      this.modelCache.delete(this.activeModel.id);
-      this.activeModel = null;
-      this.updateState({
-        status: 'idle',
-        message: 'تم إيقاف النموذج',
-        progress: 0,
-        selectedModel: null,
-      });
-      await this.saveModelsToStorage();
-    }
+    if (!this.activeModel) return;
+    const modelId = this.activeModel.id;
+    const cached = this.modelCache.get(modelId);
+    if (cached) await cached.session.release();
+    this.modelCache.delete(modelId);
+    this.activeModel.isActive = false;
+    this.activeModel.isLoaded = false;
+    this.activeModel = null;
+    this.updateState({ status: 'idle', message: 'تم إيقاف النموذج', progress: 0, selectedModel: null });
+    await this.saveModelsToStorage();
   }
 
   async deleteModel(modelId: string): Promise<void> {
     const model = this.models.get(modelId);
-    if (model) {
-      if (this.activeModel?.id === modelId) {
-        await this.deactivateModel();
-      }
-      this.models.delete(modelId);
-      this.modelCache.delete(modelId);
-      await this.saveModelsToStorage();
-    }
+    if (!model) return;
+    if (this.activeModel?.id === modelId) await this.deactivateModel();
+    const cached = this.modelCache.get(modelId);
+    if (cached) await cached.session.release();
+    this.modelCache.delete(modelId);
+    this.models.delete(modelId);
+    await this.saveModelsToStorage();
   }
 }
 

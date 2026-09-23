@@ -34,7 +34,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, createNewConversation, sendMessage } = useChatContext();
+  const { state, createNewConversation, setConnectionMode } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const inputRef = useRef<TextInput>(null);
@@ -56,6 +56,7 @@ export default function HomeScreen() {
   }, [createNewConversation, router]);
 
   const isDark = colors.background === '#0D0D1A';
+  const isOffline = state.connectionMode === 'offline';
 
   const renderSuggestion = ({ item }: { item: typeof SUGGESTIONS[0] }) => (
     <TouchableOpacity
@@ -214,25 +215,22 @@ export default function HomeScreen() {
           <View style={styles.modeRow}>
             <TouchableOpacity
               style={[styles.modeChip, {
-                backgroundColor: "online" === 'offline'
+                backgroundColor: isOffline
                   ? '#FF980020'
                   : '#4285F420',
-                borderColor: "online" === 'offline' ? '#FF9800' : '#4285F4',
+                borderColor: isOffline ? '#FF9800' : '#4285F4',
               }]}
-              onPress={() => dispatch({
-                type: 'SET_CONNECTION_MODE',
-                payload: "online" === 'offline' ? 'online' : 'offline'
-              })}
+              onPress={() => void setConnectionMode(isOffline ? 'online' : 'offline')}
             >
               <MaterialIcons
-                name={'wifi'}
+                name={isOffline ? 'cloud-off' : 'wifi'}
                 size={14}
-                color={'#4285F4'}
+                color={isOffline ? '#FF9800' : '#4285F4'}
               />
               <Text style={[styles.modeText, {
-                color: '#4285F4'
+                color: isOffline ? '#FF9800' : '#4285F4'
               }]}>
-                {'أونلاين'}
+                {isOffline ? 'أوفلاين' : 'أونلاين'}
               </Text>
             </TouchableOpacity>
 

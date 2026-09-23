@@ -17,6 +17,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { ModelSelectorModal } from '@/components/model-selector-modal';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
+import { canSendMessage } from '@/src/chat/connection-mode';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -45,7 +46,7 @@ export default function ChatScreen() {
   const handleSendMessage = async () => {
     if (!inputText.trim()) return;
 
-    if (!state.activeModel) {
+    if (state.connectionMode === 'offline' && !state.activeModel) {
       Alert.alert('تنبيه', 'يرجى اختيار نموذج أولاً');
       setShowModelSelector(true);
       return;
@@ -124,7 +125,7 @@ export default function ChatScreen() {
         <View style={[styles.header, { borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
           <View style={styles.headerContent}>
             <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124' }]}>
-              محادثة مع النموذج المحلي
+              {state.connectionMode === 'offline' ? 'محادثة مع النموذج المحلي' : 'محادثة أونلاين'}
             </Text>
             {state.activeModel && (
               <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
@@ -195,7 +196,9 @@ export default function ChatScreen() {
                 لا توجد رسائل بعد
               </Text>
               <Text style={[styles.emptySubtext, { color: isDark ? '#687076' : '#9AA0A6' }]}>
-                ابدأ محادثة جديدة مع النموذج المحلي
+                {state.connectionMode === 'offline'
+                  ? 'ابدأ محادثة جديدة مع النموذج المحلي'
+                  : 'ابدأ محادثة جديدة مع Gassar.AI'}
               </Text>
             </View>
           )}
@@ -234,19 +237,19 @@ export default function ChatScreen() {
               value={inputText}
               onChangeText={setInputText}
               multiline
-              editable={!state.isLoading && !!state.activeModel}
+              editable={!state.isLoading && canSendMessage(state.connectionMode, !!state.activeModel)}
             />
 
             <TouchableOpacity
               style={[
                 styles.sendButton,
                 {
-                  backgroundColor: state.activeModel ? '#4285F4' : '#CCCCCC',
+                  backgroundColor: canSendMessage(state.connectionMode, !!state.activeModel) ? '#4285F4' : '#CCCCCC',
                   opacity: state.isLoading ? 0.6 : 1,
                 },
               ]}
               onPress={handleSendMessage}
-              disabled={state.isLoading || !state.activeModel}
+              disabled={state.isLoading || !canSendMessage(state.connectionMode, !!state.activeModel)}
             >
               {state.isLoading ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
@@ -256,7 +259,7 @@ export default function ChatScreen() {
             </TouchableOpacity>
           </View>
 
-          {!state.activeModel && (
+          {state.connectionMode === 'offline' && !state.activeModel && (
             <TouchableOpacity
               style={styles.selectModelPrompt}
               onPress={() => setShowModelSelector(true)}

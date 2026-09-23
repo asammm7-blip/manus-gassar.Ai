@@ -86,6 +86,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
+    "onnxruntime-react-native",
     [
       "expo-audio",
       {
