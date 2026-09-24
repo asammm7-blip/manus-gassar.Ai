@@ -206,7 +206,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   return (
     <>
       <LinkModal />
-      <View style={StyleSheet.absoluteFillObject} pointerEvents={isOpen ? 'auto' : 'none'}>
+      <View style={StyleSheet.absoluteFill} pointerEvents={isOpen ? 'auto' : 'none'}>
         {/* Overlay */}
         <TouchableWithoutFeedback onPress={onClose}>
           <Animated.View
@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   menu: {

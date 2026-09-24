@@ -85,7 +85,7 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
   );
 
   return (
-    <View style={StyleSheet.absoluteFillObject} pointerEvents={isOpen ? 'auto' : 'none'}>
+    <View style={StyleSheet.absoluteFill} pointerEvents={isOpen ? 'auto' : 'none'}>
       {/* Overlay */}
       <TouchableWithoutFeedback onPress={onClose}>
         <Animated.View style={[styles.overlay, { opacity }]} />
@@ -191,7 +191,7 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
   },
   drawer: {

@@ -1,12 +1,9 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import { SymbolWeight, SymbolViewProps } from "expo-symbols";
+import { SymbolWeight } from "expo-symbols";
 import { ComponentProps } from "react";
 import { OpaqueColorValue, type StyleProp, type TextStyle } from "react-native";
 
-type IconMapping = Record<SymbolViewProps["name"], ComponentProps<typeof MaterialIcons>["name"]>;
-type IconSymbolName = keyof typeof MAPPING;
-
-const MAPPING = {
+const MAPPING: Record<string, ComponentProps<typeof MaterialIcons>["name"]> = {
   "house.fill": "home",
   "paperplane.fill": "send",
   "chevron.left.forwardslash.chevron.right": "code",
@@ -20,7 +17,8 @@ const MAPPING = {
   "xmark": "close",
   "trash": "delete",
   "arrow.left": "arrow-back",
-} as IconMapping;
+};
+type IconSymbolName = keyof typeof MAPPING;
 
 export function IconSymbol({
   name,
