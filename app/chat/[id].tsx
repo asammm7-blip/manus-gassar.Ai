@@ -16,6 +16,8 @@ import { ScreenContainer } from '@/components/screen-container';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { ModelSelectorModal } from '@/components/model-selector-modal';
+import { MediaMenu } from '@/components/media-menu';
+import { AttachmentPreview } from '@/components/attachment-preview';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
 import { canSendMessage } from '@/src/chat/connection-mode';
 
@@ -23,11 +25,36 @@ export default function ChatScreen() {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
   const { id } = useLocalSearchParams();
-  const { state, sendMessage, selectModel, showUserMessage } = useChatContext();
+  const { state, sendMessage, selectModel, selectConversation } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
   const [userMessages, setUserMessages] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
+  const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
+  const initialSentRef = useRef(false);
+  const params = useLocalSearchParams<{ id: string; initialMessage?: string; initialAttachments?: string }>();
+  const conversationId = Array.isArray(params.id) ? params.id[0] : params.id;
+
+  useEffect(() => {
+    if (conversationId) selectConversation(conversationId);
+  }, [conversationId, selectConversation]);
+
+  useEffect(() => {
+    if (!params.initialMessage || initialSentRef.current || !conversationId) return;
+    if (state.currentConversation?.id !== conversationId) return;
+    initialSentRef.current = true;
+    let initialAttachments: typeof attachments = [];
+    if (params.initialAttachments) {
+      try {
+        initialAttachments = JSON.parse(params.initialAttachments);
+        setAttachments(initialAttachments);
+      } catch {
+        initialAttachments = [];
+      }
+    }
+    void sendMessage(params.initialMessage, initialAttachments).then(() => setAttachments([]));
+  }, [conversationId, params.initialAttachments, params.initialMessage, sendMessage, state.currentConversation?.id]);
 
   // تحديث رسائل المستخدم
   useEffect(() => {
@@ -53,8 +80,9 @@ export default function ChatScreen() {
     }
 
     try {
-      await sendMessage(inputText);
+      await sendMessage(inputText, attachments);
       setInputText('');
+      setAttachments([]);
       // التمرير إلى أسفل بعد إرسال الرسالة
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
@@ -62,6 +90,11 @@ export default function ChatScreen() {
     } catch (error) {
       Alert.alert('خطأ', `فشل في إرسال الرسالة: ${String(error)}`);
     }
+  };
+
+  const handleMediaSelected = (type: 'camera' | 'image' | 'file' | 'link', data: any) => {
+    setAttachments((current) => [...current, { type, data, name: data?.name }]);
+    setIsMediaMenuOpen(false);
   };
 
   const renderUserMessages = () => {
@@ -215,6 +248,22 @@ export default function ChatScreen() {
 
         {/* Input Area */}
         <View style={[styles.inputArea, { borderTopColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+          {attachments.length > 0 && (
+            <FlatList
+              horizontal
+              data={attachments}
+              keyExtractor={(_, index) => `${index}`}
+              renderItem={({ item, index }) => (
+                <AttachmentPreview
+                  type={item.type}
+                  data={item.data}
+                  name={item.name || item.data?.name || item.data?.url || 'مرفق'}
+                  onRemove={() => setAttachments((current) => current.filter((_, i) => i !== index))}
+                />
+              )}
+              showsHorizontalScrollIndicator={false}
+            />
+          )}
           {state.error && (
             <View style={styles.errorBanner}>
               <MaterialIcons name="error" size={16} color="#EA4335" />
@@ -223,6 +272,9 @@ export default function ChatScreen() {
           )}
 
           <View style={styles.inputContainer}>
+            <TouchableOpacity style={styles.mediaButton} onPress={() => setIsMediaMenuOpen(true)} disabled={state.isLoading}>
+              <MaterialIcons name="add" size={22} color="#4285F4" />
+            </TouchableOpacity>
             <TextInput
               style={[
                 styles.input,
@@ -276,6 +328,11 @@ export default function ChatScreen() {
         visible={showModelSelector}
         onClose={() => setShowModelSelector(false)}
         onModelSelected={handleSelectModel}
+      />
+      <MediaMenu
+        isOpen={isMediaMenuOpen}
+        onClose={() => setIsMediaMenuOpen(false)}
+        onMediaSelected={handleMediaSelected}
       />
     </ScreenContainer>
   );
@@ -431,6 +488,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 8,
+  },
+  mediaButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F1F3F4',
   },
   input: {
     flex: 1,

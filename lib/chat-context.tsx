@@ -9,7 +9,7 @@ export interface Message {
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
-  attachments?: Array<{ type: string; data: string }>;
+  attachments?: Array<{ type: string; data: unknown; name?: string }>;
 }
 
 export interface Conversation {
@@ -74,9 +74,11 @@ const defaultModelSettings: ModelSettings = {
 const ChatContext = createContext<{
   state: ChatState;
   selectModel: (model: LocalModel) => Promise<void>;
-  sendMessage: (content: string) => Promise<void>;
+  sendMessage: (content: string, attachments?: Message['attachments']) => Promise<void>;
   createNewConversation: () => string;
+  selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
+  clearConversations: () => Promise<void>;
   updateModelSettings: (settings: Partial<ModelSettings>) => void;
   showUserMessage: (message: string) => void;
   setConnectionMode: (mode: ConnectionMode) => Promise<void>;
@@ -206,7 +208,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendMessage = useCallback(
-    async (content: string) => {
+    async (content: string, attachments: Message['attachments'] = []) => {
       if (!state.currentConversation || !canSendMessage(state.connectionMode, !!state.activeModel)) {
         dispatch({ type: 'SET_ERROR', payload: 'يرجى اختيار محادثة ونموذج أولاً' });
         return;
@@ -219,6 +221,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           role: 'user',
           content,
           timestamp: Date.now(),
+          attachments: attachments.length > 0 ? attachments : undefined,
         };
         dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
 
@@ -247,6 +250,16 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     },
     [state.currentConversation, state.activeModel, state.connectionMode, state.modelSettings.systemInstructions],
   );
+
+  const selectConversation = useCallback((id: string) => {
+    dispatch({ type: 'SELECT_CONVERSATION', payload: id });
+  }, []);
+
+  const clearConversations = useCallback(async () => {
+    dispatch({ type: 'CLEAR_CONVERSATIONS' });
+    await AsyncStorage.removeItem('conversations');
+    geminiService.clearConversationHistory();
+  }, []);
 
   const createNewConversation = useCallback(() => {
     try {
@@ -312,7 +325,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         selectModel,
         sendMessage,
         createNewConversation,
+        selectConversation,
         deleteConversation,
+        clearConversations,
         updateModelSettings,
         showUserMessage,
         setConnectionMode,

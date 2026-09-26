@@ -18,6 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { SidebarDrawer } from '@/components/sidebar-drawer';
+import { MediaMenu } from '@/components/media-menu';
+import { AttachmentPreview } from '@/components/attachment-preview';
 
 const { width } = Dimensions.get('window');
 
@@ -37,14 +39,26 @@ export default function HomeScreen() {
   const { state, createNewConversation, setConnectionMode } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
+  const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
   const inputRef = useRef<TextInput>(null);
 
-  const handleSendMessage = useCallback(async (text: string) => {
+  const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
     if (!text.trim()) return;
     const convId = createNewConversation();
+    if (!convId) return;
     setInputText('');
-    router.push(`/chat/${convId}?initialMessage=${encodeURIComponent(text)}`);
-  }, [createNewConversation, router]);
+    setAttachments([]);
+    const attachmentQuery = selectedAttachments.length > 0
+      ? `&initialAttachments=${encodeURIComponent(JSON.stringify(selectedAttachments))}`
+      : '';
+    router.push(`/chat/${convId}?initialMessage=${encodeURIComponent(text)}${attachmentQuery}`);
+  }, [attachments, createNewConversation, router]);
+
+  const handleMediaSelected = useCallback((type: 'camera' | 'image' | 'file' | 'link', data: any) => {
+    setAttachments((current) => [...current, { type, data, name: data?.name }]);
+    setIsMediaMenuOpen(false);
+  }, []);
 
   const handleSuggestionPress = useCallback((suggestion: string) => {
     handleSendMessage(suggestion);
@@ -246,12 +260,29 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
 
+          {attachments.length > 0 && (
+            <FlatList
+              horizontal
+              data={attachments}
+              keyExtractor={(_, index) => `${index}`}
+              renderItem={({ item, index }) => (
+                <AttachmentPreview
+                  type={item.type}
+                  data={item.data}
+                  name={item.name || item.data?.name || item.data?.url || 'مرفق'}
+                  onRemove={() => setAttachments((current) => current.filter((_, i) => i !== index))}
+                />
+              )}
+              showsHorizontalScrollIndicator={false}
+            />
+          )}
+
           {/* Input Row */}
           <View style={[styles.inputRow, {
             backgroundColor: isDark ? '#1E1E30' : '#FFFFFF',
             borderColor: isDark ? '#2D2D44' : '#DADCE0',
           }]}>
-            <TouchableOpacity style={styles.inputAction} onPress={() => {}}>
+            <TouchableOpacity style={styles.inputAction} onPress={() => setIsMediaMenuOpen(true)}>
               <MaterialIcons name="add" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
             </TouchableOpacity>
 
@@ -302,6 +333,11 @@ export default function HomeScreen() {
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         onNewChat={handleNewChat}
+      />
+      <MediaMenu
+        isOpen={isMediaMenuOpen}
+        onClose={() => setIsMediaMenuOpen(false)}
+        onMediaSelected={handleMediaSelected}
       />
     </View>
   );
