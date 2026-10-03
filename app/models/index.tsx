@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
+import { localModelManager, LocalModel } from '@/lib/local-model-manager';
+import { geminiService } from '@/lib/gemini-service';
 
 type TabType = 'installed' | 'cloud' | 'available';
 
@@ -23,16 +25,35 @@ export default function ModelsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, selectModel } = useChatContext();
+  const { state, selectModel, setConnectionMode } = useChatContext();
   const [activeTab, setActiveTab] = useState<TabType>('installed');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState(0);
+  const [installedModels, setInstalledModels] = useState<LocalModel[]>([]);
 
   const isDark = colors.background === '#0D0D1A';
 
-  const installedModels: any[] = [];
-  const cloudModels: any[] = [];
-  const availableModels: any[] = [];
+  const cloudModels = geminiService.getAvailableModels().map((model) => ({
+    ...model,
+    source: 'cloud',
+    type: 'language',
+    size: 'سحابي',
+    description: `${model.name} عبر وضع الاتصال السحابي`,
+  }));
+  const availableModels = [
+    { id: 'gemma-3', name: 'Gemma 3', type: 'language', size: 'حسب الإصدار', description: 'نموذج Google مفتوح المصدر', downloadUrl: 'https://ai.google.dev/gemma' },
+    { id: 'onnx-custom', name: 'نموذج ONNX مخصص', type: 'language', size: 'ملف محلي', description: 'اختر ملف ONNX من جهازك', downloadUrl: 'https://onnxruntime.ai' },
+  ];
+
+  const refreshModels = useCallback(() => {
+    setInstalledModels(localModelManager.getAvailableModels());
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    void localModelManager.ready.then(() => { if (mounted) refreshModels(); });
+    return () => { mounted = false; };
+  }, [refreshModels]);
 
   const getTabData = () => {
     switch (activeTab) {
@@ -42,11 +63,20 @@ export default function ModelsScreen() {
     }
   };
 
-  const handleActivateModel = useCallback((model: any) => {
-    if (state.activeModel && model.id === state.activeModel.id) {
+  const handleActivateModel = useCallback(async (model: any) => {
+    try {
+      if (model.source === 'cloud') {
+        await setConnectionMode('online');
+        Alert.alert('تم الاختيار', `سيتم استخدام ${model.name} في وضع الأونلاين`);
+        return;
+      }
+      await selectModel(model as LocalModel);
+      refreshModels();
       Alert.alert('تم التفعيل', `تم تفعيل نموذج ${model.name} بنجاح`);
+    } catch (error) {
+      Alert.alert('خطأ', `فشل تفعيل النموذج: ${String(error)}`);
     }
-  }, [state.activeModel]);
+  }, [refreshModels, selectModel, setConnectionMode]);
 
   const handleLoadFromFile = useCallback(async () => {
     try {
@@ -57,14 +87,16 @@ export default function ModelsScreen() {
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const file = result.assets[0];
-        Alert.alert('تم التحميل', `تم تحميل نموذج ${file.name} بنجاح!`);
+        await localModelManager.selectModel(file.uri);
+        refreshModels();
+        Alert.alert('تم التحميل', `تم تحميل نموذج ${file.name} بنجاح! يمكنك تفعيله من القائمة.`);
       }
     } catch (error) {
       Alert.alert('خطأ', 'فشل في تحميل الملف. يرجى المحاولة مرة أخرى.');
     }
-  }, []);
+  }, [refreshModels]);
 
-  const handleSimulateDownload = useCallback(async (model: any) => {
+  const handleAvailableDownload = useCallback(async (model: any) => {
     if (downloadingId) return;
     
     Alert.alert(
@@ -84,7 +116,7 @@ export default function ModelsScreen() {
     );
   }, [downloadingId, handleLoadFromFile]);
 
-  const handleDeleteModel = useCallback((model: any) => {
+  const handleDeleteModel = useCallback((model: LocalModel) => {
     Alert.alert(
       'حذف النموذج',
       `هل تريد حذف ${model.name}؟`,
@@ -93,13 +125,15 @@ export default function ModelsScreen() {
         {
           text: 'حذف',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            await localModelManager.deleteModel(model.id);
+            refreshModels();
             Alert.alert('تم الحذف', `تم حذف نموذج ${model.name} بنجاح`);
           },
         },
       ]
     );
-  }, []);
+  }, [refreshModels]);
 
   const getModelTypeIcon = (type: string) => {
     switch (type) {
@@ -150,10 +184,10 @@ export default function ModelsScreen() {
               borderRadius: 8,
               backgroundColor: colors.primary,
             }}
-            onPress={() => handleActivateModel(item)}
+            onPress={() => activeTab === 'available' ? handleAvailableDownload(item) : handleActivateModel(item)}
           >
             <Text style={{ color: 'white', textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
-              تفعيل
+              {activeTab === 'available' ? 'تحميل' : 'تفعيل'}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -164,10 +198,10 @@ export default function ModelsScreen() {
               borderRadius: 8,
               backgroundColor: colors.error,
             }}
-            onPress={() => handleDeleteModel(item)}
+            onPress={() => activeTab === 'installed' ? handleDeleteModel(item) : Linking.openURL(item.downloadUrl || 'https://ai.google.dev/gemma')}
           >
             <Text style={{ color: 'white', textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
-              حذف
+              {activeTab === 'installed' ? 'حذف' : 'المصدر'}
             </Text>
           </TouchableOpacity>
         </View>

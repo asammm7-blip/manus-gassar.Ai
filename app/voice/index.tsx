@@ -17,6 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import * as Speech from 'expo-speech';
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+  useAudioRecorderState,
+} from 'expo-audio';
 
 const { width, height } = Dimensions.get('window');
 
@@ -27,10 +34,13 @@ export default function VoiceScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { state, createNewConversation, sendMessage } = useChatContext();
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(audioRecorder);
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
   const [transcript, setTranscript] = useState('');
   const [aiResponse, setAiResponse] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const recordingStartedAt = useRef<number | null>(null);
 
   // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -41,6 +51,17 @@ export default function VoiceScreen() {
   const wave5 = useRef(new Animated.Value(0.6)).current;
 
   const isDark = colors.background === '#0D0D1A';
+
+  useEffect(() => {
+    void (async () => {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('صلاحية الميكروفون', 'اسمح للتطبيق باستخدام الميكروفون لتسجيل الرسائل الصوتية.');
+      }
+      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+    })();
+    return () => { void Speech.stop(); };
+  }, []);
 
   // Pulse animation for the main button
   useEffect(() => {
@@ -78,86 +99,52 @@ export default function VoiceScreen() {
     }
   }, [voiceState]);
 
-  const simulateListening = useCallback(async () => {
-    if (voiceState !== 'idle') {
-      // Stop listening
+  const toggleRecording = useCallback(async () => {
+    if (recorderState.isRecording || voiceState === 'listening') {
+      await audioRecorder.stop();
+      const duration = recordingStartedAt.current
+        ? Math.max(1, Math.round((Date.now() - recordingStartedAt.current) / 1000))
+        : 1;
+      recordingStartedAt.current = null;
+      setTranscript(`رسالة صوتية مسجلة لمدة ${duration} ثانية. اضغط إرسال لإرسالها.`);
       setVoiceState('idle');
-      setTranscript('');
       return;
     }
 
-    setVoiceState('listening');
-    setTranscript('');
-    setAiResponse('');
-
-    // Simulate voice recognition after 3 seconds
-    setTimeout(async () => {
-      const sampleTranscripts = [
-        'ما هو الذكاء الاصطناعي؟',
-        'اشرح لي كيف يعمل التعلم الآلي',
-        'ما هي أفضل نماذج الذكاء الاصطناعي؟',
-        'كيف يمكنني تحسين مهاراتي في البرمجة؟',
-        'ما هي أحدث التطورات في مجال الذكاء الاصطناعي؟',
-      ];
-      const randomTranscript = sampleTranscripts[Math.floor(Math.random() * sampleTranscripts.length)];
-      setTranscript(randomTranscript);
-      setVoiceState('processing');
-
-      // Process with AI
-      setTimeout(async () => {
-        const responses: Record<string, string> = {
-          'ما هو الذكاء الاصطناعي؟': 'الذكاء الاصطناعي هو مجال في علوم الحاسوب يهدف إلى بناء أنظمة قادرة على أداء مهام تتطلب عادةً ذكاءً بشرياً، مثل التعرف على الكلام والصور، واتخاذ القرارات، وترجمة اللغات.',
-          'اشرح لي كيف يعمل التعلم الآلي': 'التعلم الآلي هو فرع من الذكاء الاصطناعي يمكّن الأنظمة من التعلم من البيانات وتحسين أدائها تلقائياً دون برمجة صريحة. يعمل عبر تغذية النموذج ببيانات ضخمة وتعديل المعاملات للوصول إلى نتائج دقيقة.',
-        };
-
-        const response = responses[randomTranscript] || `شكراً على سؤالك! "${randomTranscript}" - هذا سؤال رائع. Gassar.AI يعمل على معالجة طلبك وتقديم إجابة شاملة ومفيدة.`;
-        setAiResponse(response);
-        setVoiceState('speaking');
-
-        // Text to speech
-        if (Platform.OS !== 'web') {
-          try {
-            await Speech.speak(response, {
-              language: 'ar-SA',
-              pitch: 1.0,
-              rate: 0.9,
-              onDone: () => setVoiceState('idle'),
-            });
-          } catch (e) {
-            setVoiceState('idle');
-          }
-        } else {
-          setTimeout(() => setVoiceState('idle'), 3000);
-        }
-
-        // Save to conversation
-        if (!conversationId) {
-          const newConvId = `conv_${Date.now()}`;
-          setConversationId(newConvId);
-        }
-      }, 1500);
-    }, 3000);
-  }, [voiceState, conversationId, createNewConversation]);
+    try {
+      setTranscript('');
+      setAiResponse('');
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
+      recordingStartedAt.current = Date.now();
+      setVoiceState('listening');
+    } catch (error) {
+      setVoiceState('idle');
+      Alert.alert('خطأ في التسجيل', `تعذر بدء التسجيل: ${String(error)}`);
+    }
+  }, [audioRecorder, recorderState.isRecording, voiceState]);
 
   const handleSendToChat = useCallback(() => {
-    if (transcript && aiResponse) {
-      let convId = conversationId;
-      if (!convId) {
-        convId = `conv_${Date.now()}`;
-        setConversationId(convId);
-      }
-      router.push(`/chat/${convId}` as any);
-    }
-  }, [transcript, aiResponse, conversationId, router]);
-
-  const handleSendVoiceMessage = useCallback(() => {
     if (transcript) {
       let convId = conversationId;
       if (!convId) {
-        convId = `conv_${Date.now()}`;
+        convId = createNewConversation();
         setConversationId(convId);
       }
-      sendMessage(transcript);
+      router.push(`/chat/${convId}?initialMessage=${encodeURIComponent(transcript)}` as any);
+    }
+  }, [conversationId, createNewConversation, router, transcript]);
+
+  const handleSendVoiceMessage = useCallback(async () => {
+    if (transcript) {
+      let convId = conversationId;
+      if (!convId) {
+        convId = createNewConversation();
+        setConversationId(convId);
+        router.push(`/chat/${convId}?initialMessage=${encodeURIComponent(transcript)}` as any);
+      } else {
+        await sendMessage(transcript);
+      }
       setTranscript('');
       setAiResponse('');
       setVoiceState('idle');
@@ -165,7 +152,7 @@ export default function VoiceScreen() {
     } else {
       Alert.alert('تنبيه', 'يرجى التحدث أولاً');
     }
-  }, [transcript, conversationId, createNewConversation, sendMessage]);
+  }, [conversationId, createNewConversation, router, sendMessage, transcript]);
 
   const getStateLabel = () => {
     switch (voiceState) {
@@ -225,7 +212,7 @@ export default function VoiceScreen() {
           >
             <TouchableOpacity
               style={styles.mainButtonInner}
-              onPress={simulateListening}
+              onPress={toggleRecording}
               activeOpacity={0.8}
             >
               <MaterialIcons

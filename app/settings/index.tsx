@@ -8,6 +8,8 @@ import {
   Switch,
   Alert,
   TextInput,
+  Appearance,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -15,26 +17,48 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
+import { useThemeContext } from '@/lib/theme-provider';
+import { authService } from '@/lib/auth-service';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state } = useChatContext();
+  const { state, setConnectionMode, clearConversations } = useChatContext();
+  const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
+  const [profileName, setProfileName] = useState('المستخدم');
   const [tempName, setTempName] = useState('المستخدم');
   const [appLanguage, setAppLanguage] = useState<'ar' | 'en'>('ar');
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
+  const [themeSelection, setThemeSelection] = useState<'light' | 'dark' | 'system'>('system');
+  const [ttsEnabled, setTtsEnabled] = useState(false);
 
   const isDark = colors.background === '#0D0D1A';
 
   useEffect(() => {
     const loadLanguage = async () => {
-      const saved = await AsyncStorage.getItem('gassar_language');
-      if (saved) {
-        setAppLanguage(saved as 'ar' | 'en');
+      const [savedLanguage, savedName, savedTheme, savedTts] = await Promise.all([
+        AsyncStorage.getItem('gassar_language'),
+        AsyncStorage.getItem('gassar_profile_name'),
+        AsyncStorage.getItem('gassar_theme'),
+        AsyncStorage.getItem('gassar_tts_enabled'),
+      ]);
+      if (savedLanguage === 'ar' || savedLanguage === 'en') setAppLanguage(savedLanguage);
+      if (savedName) {
+        setProfileName(savedName);
+        setTempName(savedName);
+      } else {
+        await authService.initialize();
+        const user = authService.getCurrentUser();
+        if (user?.name) {
+          setProfileName(user.name);
+          setTempName(user.name);
+        }
       }
+      if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') setThemeSelection(savedTheme);
+      setTtsEnabled(savedTts === 'true');
     };
     loadLanguage();
   }, []);
@@ -45,9 +69,12 @@ export default function SettingsScreen() {
     setShowLanguageMenu(false);
   };
 
-  const handleSaveName = () => {
+  const handleSaveName = async () => {
     if (tempName.trim()) {
-      // dispatch removed
+      const name = tempName.trim();
+      setProfileName(name);
+      await AsyncStorage.setItem('gassar_profile_name', name);
+      if (authService.getCurrentUser()) await authService.updateProfile({ name });
     }
     setIsEditingName(false);
   };
@@ -61,14 +88,33 @@ export default function SettingsScreen() {
         {
           text: 'مسح',
           style: 'destructive',
-          onPress: () => {
-            // dispatch removed
-            // dispatch removed
+          onPress: async () => {
+            await clearConversations();
             Alert.alert('تم', 'تم مسح جميع المحادثات بنجاح');
           },
         },
       ]
     );
+  };
+
+  const handleThemeChange = async (theme: 'light' | 'dark' | 'system') => {
+    const resolved = theme === 'system' ? (Appearance.getColorScheme() === 'dark' ? 'dark' : 'light') : theme;
+    setThemeSelection(theme);
+    setColorScheme(resolved);
+    await AsyncStorage.setItem('gassar_theme', theme);
+  };
+
+  const handleTtsChange = async (enabled: boolean) => {
+    setTtsEnabled(enabled);
+    await AsyncStorage.setItem('gassar_tts_enabled', String(enabled));
+  };
+
+  const handleRateApp = async () => {
+    try {
+      await Linking.openURL('https://play.google.com/store/apps/details?id=com.gassar.ai');
+    } catch {
+      Alert.alert('تقييم التطبيق', 'شكراً لدعمك وتقييمك لتطبيق Gassar.AI');
+    }
   };
 
   const SettingRow = ({
@@ -145,7 +191,7 @@ export default function SettingsScreen() {
             style={styles.profileAvatar}
           >
             <Text style={styles.profileAvatarText}>
-              {"المستخدم".charAt(0).toUpperCase()}
+              {profileName.charAt(0).toUpperCase()}
             </Text>
           </LinearGradient>
           {isEditingName ? (
@@ -162,9 +208,9 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity onPress={() => { setTempName("المستخدم"); setIsEditingName(true); }}>
+            <TouchableOpacity onPress={() => { setTempName(profileName); setIsEditingName(true); }}>
               <Text style={[styles.profileName, { color: isDark ? '#E8EAED' : '#202124' }]}>
-                {"المستخدم"}
+                {profileName}
               </Text>
             </TouchableOpacity>
           )}
@@ -195,7 +241,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon="wifi"
             title="وضع الاتصال"
-            subtitle="أونلاين - يتصل بالإنترنت"
+            subtitle={state.connectionMode === 'offline' ? 'أوفلاين - نموذج محلي' : state.connectionMode === 'auto' ? 'تلقائي - يختار المسار المناسب' : 'أونلاين - يتصل بالإنترنت'}
             iconColor="#4285F4"
             iconBg="#4285F420"
             rightElement={
@@ -204,11 +250,11 @@ export default function SettingsScreen() {
                   <TouchableOpacity
                     key={mode}
                     style={[styles.modeOption, {
-                      backgroundColor: '#4285F4',
+                      backgroundColor: state.connectionMode === mode ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4'),
                     }]}
-                    onPress={() => {}}
+                    onPress={() => void setConnectionMode(mode)}
                   >
-                    <Text style={[styles.modeOptionText, { color: '#FFFFFF' }]}>
+                    <Text style={[styles.modeOptionText, { color: state.connectionMode === mode ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124') }]}> 
                       {mode === 'offline' ? 'أوف' : mode === 'online' ? 'أون' : 'تلقائي'}
                     </Text>
                   </TouchableOpacity>
@@ -224,7 +270,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon="brightness-6"
             title="المظهر"
-            subtitle="المظهر الفاتح"
+            subtitle={themeSelection === 'dark' ? 'المظهر الداكن' : themeSelection === 'light' ? 'المظهر الفاتح' : 'حسب إعداد الجهاز'}
             iconColor="#FBBC04"
             iconBg={isDark ? '#2D2D1A' : '#FFF8E1'}
             rightElement={
@@ -233,14 +279,14 @@ export default function SettingsScreen() {
                   <TouchableOpacity
                     key={theme}
                     style={[styles.themeOption, {
-                      backgroundColor: '#4285F4',
+                      backgroundColor: theme === themeSelection ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4'),
                     }]}
-                    onPress={() => {}}
+                    onPress={() => void handleThemeChange(theme)}
                   >
                     <MaterialIcons
                       name={theme === 'light' ? 'light-mode' : theme === 'dark' ? 'dark-mode' : 'brightness-auto'}
                       size={16}
-                      color="#FFFFFF"
+                      color={theme === themeSelection ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124')}
                     />
                   </TouchableOpacity>
                 ))}
@@ -316,8 +362,8 @@ export default function SettingsScreen() {
             iconBg={isDark ? '#1A2A2E' : '#E0F7FA'}
             rightElement={
               <Switch
-                value={false}
-                onValueChange={() => {}}
+                value={ttsEnabled}
+                onValueChange={handleTtsChange}
                 trackColor={{ false: isDark ? '#2D2D44' : '#E8EAED', true: '#4285F4' }}
                 thumbColor="#FFFFFF"
               />
@@ -346,7 +392,7 @@ export default function SettingsScreen() {
             icon="star-outline"
             title="تقييم التطبيق"
             subtitle="ساعدنا بتقييمك"
-            onPress={() => {}}
+            onPress={handleRateApp}
             iconColor="#FBBC04"
             iconBg={isDark ? '#2D2D1A' : '#FFF8E1'}
           />

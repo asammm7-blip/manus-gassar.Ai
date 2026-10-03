@@ -32,6 +32,7 @@ interface CachedModel {
 const MODEL_STORAGE_KEY = 'localModels';
 
 export class LocalModelManager {
+  readonly ready: Promise<void>;
   private models: Map<string, LocalModel> = new Map();
   private loadingState: ModelLoadingState = {
     status: 'idle',
@@ -44,7 +45,7 @@ export class LocalModelManager {
   private modelCache: Map<string, CachedModel> = new Map();
 
   constructor() {
-    void this.loadModelsFromStorage();
+    this.ready = this.loadModelsFromStorage();
   }
 
   private async loadModelsFromStorage(): Promise<void> {
@@ -190,7 +191,12 @@ export class LocalModelManager {
   }
 
   async generateResponseWithModel(userMessage: string): Promise<string> {
+    await this.ready;
+    if (!this.activeModel) {
+      this.activeModel = Array.from(this.models.values()).find((model) => model.isActive) || null;
+    }
     if (!this.activeModel) throw new Error('لا يوجد نموذج نشط');
+    if (!this.modelCache.has(this.activeModel.id)) await this.activateModel(this.activeModel.id);
     const cached = this.modelCache.get(this.activeModel.id);
     if (!cached) throw new Error('جلسة النموذج غير محمّلة في الذاكرة');
 

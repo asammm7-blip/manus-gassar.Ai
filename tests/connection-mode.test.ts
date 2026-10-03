@@ -12,4 +12,9 @@ describe('Connection mode rules', () => {
     expect(canSendMessage('offline', false)).toBe(false);
     expect(canSendMessage('offline', true)).toBe(true);
   });
+
+  it('يسمح الوضع التلقائي بالإرسال دون إجبار المستخدم على نموذج محلي', () => {
+    expect(requiresLocalModel('auto')).toBe(false);
+    expect(canSendMessage('auto', false)).toBe(true);
+  });
 });

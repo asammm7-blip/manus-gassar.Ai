@@ -148,7 +148,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     void loadConversations();
     void loadModelSettings();
     void loadConnectionMode();
+    void loadActiveModel();
   }, []);
+
+  useEffect(() => {
+    void AsyncStorage.setItem('conversations', JSON.stringify(state.conversations)).catch((error) => {
+      console.error('خطأ في حفظ المحادثات:', error);
+    });
+  }, [state.conversations]);
 
   const loadConversations = async () => {
     try {
@@ -168,12 +175,21 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const loadActiveModel = async () => {
+    try {
+      const saved = await AsyncStorage.getItem('activeModel');
+      if (saved) dispatch({ type: 'SET_ACTIVE_MODEL', payload: JSON.parse(saved) as LocalModel });
+    } catch (error) {
+      console.error('خطأ في تحميل النموذج النشط:', error);
+    }
+  };
+
   const loadConnectionMode = async () => {
     try {
       const saved = await AsyncStorage.getItem('connectionMode');
-      const mode: ConnectionMode = saved === 'offline' ? 'offline' : 'online';
+      const mode: ConnectionMode = saved === 'offline' ? 'offline' : saved === 'auto' ? 'auto' : 'online';
       dispatch({ type: 'SET_CONNECTION_MODE', payload: mode });
-      await geminiService.setOnlineStatus(mode === 'online');
+      await geminiService.setOnlineStatus(mode !== 'offline');
     } catch (error) {
       console.error('خطأ في تحميل وضع الاتصال:', error);
     }
@@ -181,7 +197,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
   const setConnectionMode = useCallback(async (mode: ConnectionMode) => {
     dispatch({ type: 'SET_CONNECTION_MODE', payload: mode });
-    await geminiService.setOnlineStatus(mode === 'online');
+    await geminiService.setOnlineStatus(mode !== 'offline');
     await AsyncStorage.setItem('connectionMode', mode);
   }, []);
 
