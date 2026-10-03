@@ -165,16 +165,16 @@ export class OnnxSession {
   static async create(modelUri: string): Promise<OnnxSession> {
     if (!modelUri) throw new Error('مسار نموذج ONNX مطلوب');
 
-    const runtime = await getRuntimeModule();
-    const source = isWebRuntime() ? await readWebModel(modelUri) : modelUri;
-    const session = await runtime.InferenceSession.create(source, {
-      executionProviders: ['cpu'],
-      graphOptimizationLevel: 'all',
-      intraOpNumThreads: 1,
-      interOpNumThreads: 1,
-    });
-
-    return new OnnxSession(runtime, session, modelUri);
+    try {
+      const runtime = await getRuntimeModule();
+      const source = isWebRuntime() ? await readWebModel(modelUri) : modelUri;
+      // React Native's native bridge is most stable with the documented
+      // single-argument path overload. Avoid passing web/session options here.
+      const session = await runtime.InferenceSession.create(source);
+      return new OnnxSession(runtime, session, modelUri);
+    } catch (error) {
+      throw new Error(`تعذر فتح نموذج ONNX. تأكد من أن الملف صالح وأن التطبيق Development Build: ${String(error)}`);
+    }
   }
 
   get info(): OnnxSessionInfo {

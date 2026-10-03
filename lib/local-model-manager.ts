@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OnnxSession, type OnnxSessionInfo, summarizeInference } from '@/src/ml/session';
+import { sanitizeModelFileName, validateModelMetadata } from '@/src/ml/model-safety';
 
 export interface LocalModel {
   id: string;
@@ -85,15 +86,37 @@ export class LocalModelManager {
       });
 
       const fileInfo = await FileSystem.getInfoAsync(modelPath);
-      if (!fileInfo.exists) throw new Error('ملف النموذج غير موجود');
+      if (!fileInfo.exists || fileInfo.isDirectory) throw new Error('ملف النموذج غير موجود أو المسار مجلد');
 
-      const modelName = modelPath.split('/').pop() || 'نموذج ONNX بدون اسم';
+      const sourceName = modelPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'model.onnx';
+      const validationError = validateModelMetadata(sourceName, fileInfo.size);
+      if (validationError) throw new Error(validationError);
+
+      // Document Picker may return a short-lived content:// URI. Copying to the
+      // app cache gives native ONNX Runtime a stable, readable file path.
+      let stablePath = modelPath;
+      const cacheDirectory = FileSystem.cacheDirectory;
+      if (!cacheDirectory) throw new Error('تعذر الوصول إلى مجلد التخزين المؤقت للتطبيق');
+      const modelName = sanitizeModelFileName(sourceName);
+      const destination = `${cacheDirectory}gassar-model-${Date.now()}-${modelName}`;
+      try {
+        await FileSystem.copyAsync({ from: modelPath, to: destination });
+        stablePath = destination;
+      } catch (copyError) {
+        throw new Error(`تعذر تثبيت ملف النموذج داخل مساحة التطبيق: ${String(copyError)}`);
+      }
+
+      const stableInfo = await FileSystem.getInfoAsync(stablePath);
+      if (!stableInfo.exists || stableInfo.isDirectory) throw new Error('تعذر التحقق من ملف النموذج المثبت');
+      const stableValidationError = validateModelMetadata(modelName, stableInfo.size);
+      if (stableValidationError) throw new Error(stableValidationError);
+
       const modelId = `model_${Date.now()}`;
       const newModel: LocalModel = {
         id: modelId,
         name: modelName,
-        path: modelPath,
-        size: fileInfo.size || 0,
+        path: stablePath,
+        size: stableInfo.size || 0,
         type: this.detectModelType(modelName),
         isLoaded: false,
         isActive: false,
@@ -120,6 +143,7 @@ export class LocalModelManager {
     try {
       const model = this.models.get(modelId);
       if (!model) throw new Error('النموذج غير موجود');
+      await this.ensureStableModelPath(model);
 
       this.updateState({
         status: 'initializing',
@@ -135,10 +159,16 @@ export class LocalModelManager {
         message: 'جاري تهيئة الشبكة العصبية للنموذج',
         progress: 55,
       });
-      await this.initializeNeuralNetwork(model);
+      if (!this.modelCache.has(model.id)) {
+        await this.initializeNeuralNetwork(model);
+      }
 
       if (this.activeModel && this.activeModel.id !== model.id) {
+        const previousCache = this.modelCache.get(this.activeModel.id);
+        if (previousCache) await previousCache.session.release();
+        this.modelCache.delete(this.activeModel.id);
         this.activeModel.isActive = false;
+        this.activeModel.isLoaded = false;
       }
       this.activeModel = model;
       model.isActive = true;
@@ -188,6 +218,29 @@ export class LocalModelManager {
       loadedAt: Date.now(),
       memoryUsage: model.size * 1.2,
     });
+  }
+
+  private async ensureStableModelPath(model: LocalModel): Promise<void> {
+    const info = await FileSystem.getInfoAsync(model.path);
+    if (!info.exists || info.isDirectory) throw new Error('ملف النموذج غير موجود. أعد اختياره من الجهاز.');
+    const validationError = validateModelMetadata(model.name, info.size);
+    if (validationError) throw new Error(validationError);
+
+    const cacheDirectory = FileSystem.cacheDirectory;
+    if (!cacheDirectory) throw new Error('تعذر الوصول إلى مجلد التخزين المؤقت للتطبيق');
+    if (model.path.startsWith(cacheDirectory)) return;
+
+    const destination = `${cacheDirectory}gassar-model-${Date.now()}-${sanitizeModelFileName(model.name)}`;
+    try {
+      await FileSystem.copyAsync({ from: model.path, to: destination });
+    } catch (error) {
+      throw new Error(`انتهت صلاحية مسار الملف. أعد اختيار النموذج: ${String(error)}`);
+    }
+    const copiedInfo = await FileSystem.getInfoAsync(destination);
+    if (!copiedInfo.exists || copiedInfo.isDirectory) throw new Error('تعذر تثبيت نسخة آمنة من النموذج');
+    model.path = destination;
+    model.size = copiedInfo.size;
+    await this.saveModelsToStorage();
   }
 
   async generateResponseWithModel(userMessage: string): Promise<string> {

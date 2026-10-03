@@ -220,6 +220,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: 'SET_LOADING', payload: false });
       dispatch({ type: 'SET_ERROR', payload: `خطأ في تفعيل النموذج: ${String(error)}` });
       dispatch({ type: 'SHOW_USER_MESSAGE', payload: `خطأ في تفعيل النموذج: ${String(error)}` });
+      throw error;
     }
   }, []);
 
