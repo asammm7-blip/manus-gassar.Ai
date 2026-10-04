@@ -6,20 +6,21 @@ import {
   validateModelMetadata,
 } from '../src/ml/model-safety';
 
-describe('Local model safety checks', () => {
-  it('يستخرج امتداد ONNX من URI يحتوي على query string', () => {
-    expect(getModelExtension('content://picker/model.onnx?token=1')).toBe('onnx');
-    expect(getModelExtension('/cache/model.ORT')).toBe('ort');
+describe('GGUF local model safety checks', () => {
+  it('يستخرج امتداد GGUF من URI يحتوي على query string', () => {
+    expect(getModelExtension('content://picker/model.gguf?token=1')).toBe('gguf');
+    expect(getModelExtension('/models/Qwen3-8B-GGUF.GGUF')).toBe('gguf');
   });
 
-  it('يرفض الملفات غير المدعومة والفارغة والكبيرة', () => {
-    expect(validateModelMetadata('model.gguf', 100)).toContain('غير مدعوم');
-    expect(validateModelMetadata('model.onnx', 0)).toContain('فارغ');
-    expect(validateModelMetadata('model.onnx', MAX_SAFE_MODEL_BYTES + 1)).toContain('512');
+  it('يرفض الملفات غير المدعومة والفارغة فقط', () => {
+    expect(validateModelMetadata('model.onnx', 100)).toContain('GGUF');
+    expect(validateModelMetadata('model.gguf', 0)).toContain('فارغ');
+    expect(validateModelMetadata('model.gguf', 10 * 1024 * 1024 * 1024)).toBeNull();
   });
 
-  it('يقبل ملف ONNX بالحجم الصحيح وينظف الاسم', () => {
-    expect(validateModelMetadata('model.onnx', 1024)).toBeNull();
-    expect(sanitizeModelFileName('نموذج تجريبي.onnx')).toMatch(/^_+\.onnx$/);
+  it('يقبل نموذجاً كبيراً بحجم 10GB وينظف الاسم', () => {
+    expect(validateModelMetadata('model.gguf', 10 * 1024 * 1024 * 1024)).toBeNull();
+    expect(MAX_SAFE_MODEL_BYTES).toBeGreaterThan(10 * 1024 * 1024 * 1024);
+    expect(sanitizeModelFileName('نموذج تجريبي.gguf')).toMatch(/^_+\.gguf$/);
   });
 });

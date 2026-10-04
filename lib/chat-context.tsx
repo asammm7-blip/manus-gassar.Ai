@@ -243,7 +243,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
 
         const response = state.connectionMode === 'offline'
-          ? await localModelManager.generateResponseWithModel(content)
+          ? await localModelManager.generateResponseWithModel(content, {
+              systemInstructions: state.modelSettings.systemInstructions,
+              temperature: state.modelSettings.temperature,
+              topK: state.modelSettings.topK,
+              topP: state.modelSettings.topP,
+              nPredict: state.modelSettings.nPredict,
+              history: state.currentConversation.messages
+                .filter((message) => message.content.trim().length > 0)
+                .slice(-12)
+                .map((message) => ({ role: message.role, content: message.content })),
+            })
           : (await geminiService.generateResponse(
               content,
               state.activeModel?.name || 'gemini-pro',

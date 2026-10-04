@@ -85,7 +85,15 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-dev-client",
-    "onnxruntime-react-native",
+    [
+      "llama.rn",
+      {
+        enableEntitlements: true,
+        entitlementsProfile: "production",
+        forceCxx20: true,
+        enableOpenCLAndHexagon: true,
+      },
+    ],
     "expo-font",
     "expo-image",
     "expo-secure-store",

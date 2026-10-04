@@ -1,7 +1,16 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { OnnxSession, type OnnxSessionInfo, summarizeInference } from '@/src/ml/session';
-import { sanitizeModelFileName, validateModelMetadata } from '@/src/ml/model-safety';
+import {
+  initGgufModel,
+  loadGgufModelInfo,
+  type GgufContext,
+  type GgufModelInfo,
+} from '@/src/ml/gguf-runtime';
+import {
+  getModelExtension,
+  sanitizeModelFileName,
+  validateModelMetadata,
+} from '@/src/ml/model-safety';
 
 export interface LocalModel {
   id: string;
@@ -13,6 +22,13 @@ export interface LocalModel {
   isActive: boolean;
   version: string;
   description: string;
+  capabilities?: {
+    vision: boolean;
+    thinking: boolean;
+    tools: boolean;
+    embeddings: boolean;
+    multimodalProjector?: string;
+  };
 }
 
 export interface ModelLoadingState {
@@ -23,14 +39,26 @@ export interface ModelLoadingState {
   error?: string;
 }
 
+export interface LocalGenerationOptions {
+  systemInstructions?: string;
+  temperature?: number;
+  topK?: number;
+  topP?: number;
+  nPredict?: number;
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  onToken?: (token: string) => void;
+}
+
 interface CachedModel {
-  session: OnnxSession;
-  info: OnnxSessionInfo;
+  context: GgufContext;
+  info: GgufModelInfo;
   loadedAt: number;
   memoryUsage: number;
 }
 
 const MODEL_STORAGE_KEY = 'localModels';
+const MODEL_ROOT = 'gassar-models/';
+const STOP_WORDS = ['</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>', '<|im_end|>', '<|eot|>'];
 
 export class LocalModelManager {
   readonly ready: Promise<void>;
@@ -52,12 +80,13 @@ export class LocalModelManager {
   private async loadModelsFromStorage(): Promise<void> {
     try {
       const saved = await AsyncStorage.getItem(MODEL_STORAGE_KEY);
-      if (saved) {
-        const modelsArray = JSON.parse(saved) as LocalModel[];
-        modelsArray.forEach((model) => this.models.set(model.id, model));
-      }
+      if (!saved) return;
+      const modelsArray = JSON.parse(saved) as LocalModel[];
+      modelsArray
+        .filter((model) => getModelExtension(model.name) === 'gguf')
+        .forEach((model) => this.models.set(model.id, model));
     } catch (error) {
-      console.error('خطأ في تحميل النماذج المحفوظة:', error);
+      console.error('خطأ في تحميل نماذج GGUF المحفوظة:', error);
     }
   }
 
@@ -78,94 +107,76 @@ export class LocalModelManager {
 
   async selectModel(modelPath: string): Promise<void> {
     try {
+      await this.ready;
       this.updateState({
         status: 'selecting',
-        message: 'هل تريد اختيار نموذج؟',
+        message: 'هل تريد اختيار نموذج GGUF؟',
         progress: 10,
         error: undefined,
       });
 
       const fileInfo = await FileSystem.getInfoAsync(modelPath);
-      if (!fileInfo.exists || fileInfo.isDirectory) throw new Error('ملف النموذج غير موجود أو المسار مجلد');
-
-      const sourceName = modelPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'model.onnx';
+      if (!fileInfo.exists || fileInfo.isDirectory) {
+        throw new Error('ملف GGUF غير موجود أو المسار مجلد');
+      }
+      const sourceName = modelPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'model.gguf';
       const validationError = validateModelMetadata(sourceName, fileInfo.size);
       if (validationError) throw new Error(validationError);
 
-      // Document Picker may return a short-lived content:// URI. Copying to the
-      // app cache gives native ONNX Runtime a stable, readable file path.
-      let stablePath = modelPath;
-      const cacheDirectory = FileSystem.cacheDirectory;
-      if (!cacheDirectory) throw new Error('تعذر الوصول إلى مجلد التخزين المؤقت للتطبيق');
-      const modelName = sanitizeModelFileName(sourceName);
-      const destination = `${cacheDirectory}gassar-model-${Date.now()}-${modelName}`;
-      try {
-        await FileSystem.copyAsync({ from: modelPath, to: destination });
-        stablePath = destination;
-      } catch (copyError) {
-        throw new Error(`تعذر تثبيت ملف النموذج داخل مساحة التطبيق: ${String(copyError)}`);
-      }
-
+      const stablePath = await this.copyToPersistentStorage(modelPath, sourceName);
       const stableInfo = await FileSystem.getInfoAsync(stablePath);
-      if (!stableInfo.exists || stableInfo.isDirectory) throw new Error('تعذر التحقق من ملف النموذج المثبت');
-      const stableValidationError = validateModelMetadata(modelName, stableInfo.size);
+      if (!stableInfo.exists || stableInfo.isDirectory) {
+        throw new Error('تعذر التحقق من نسخة نموذج GGUF');
+      }
+      const stableValidationError = validateModelMetadata(sourceName, stableInfo.size);
       if (stableValidationError) throw new Error(stableValidationError);
 
-      const modelId = `model_${Date.now()}`;
+      const modelName = sanitizeModelFileName(sourceName);
+      const modelId = `gguf_${Date.now()}`;
       const newModel: LocalModel = {
         id: modelId,
         name: modelName,
         path: stablePath,
-        size: stableInfo.size || 0,
+        size: stableInfo.size,
         type: this.detectModelType(modelName),
         isLoaded: false,
         isActive: false,
         version: '1.0.0',
-        description: `نموذج ONNX محلي: ${modelName}`,
+        description: `نموذج GGUF محلي عبر llama.cpp: ${modelName}`,
+        capabilities: this.detectCapabilities(modelName),
       };
 
       this.models.set(modelId, newModel);
       this.updateState({
         status: 'selecting',
-        message: 'تم تحميل النموذج بنجاح',
+        message: 'تم تحميل نموذج GGUF بنجاح',
         progress: 30,
         selectedModel: newModel,
       });
       await this.saveModelsToStorage();
     } catch (error) {
       const message = String(error);
-      this.updateState({ status: 'error', message: `خطأ في تحميل النموذج: ${message}`, progress: 0, error: message });
+      this.updateState({ status: 'error', message: `خطأ في تحميل نموذج GGUF: ${message}`, progress: 0, error: message });
       throw error;
     }
   }
 
   async activateModel(modelId: string): Promise<void> {
     try {
+      await this.ready;
       const model = this.models.get(modelId);
-      if (!model) throw new Error('النموذج غير موجود');
+      if (!model) throw new Error('نموذج GGUF غير موجود');
       await this.ensureStableModelPath(model);
 
-      this.updateState({
-        status: 'initializing',
-        message: 'هل تريد تفعيل النموذج المحدد؟',
-        progress: 40,
-        selectedModel: model,
-        error: undefined,
-      });
+      this.updateState({ status: 'initializing', message: 'هل تريد تفعيل النموذج المحدد؟', progress: 40, selectedModel: model, error: undefined });
       await new Promise((resolve) => setTimeout(resolve, 250));
+      this.updateState({ status: 'initializing', message: 'جاري تهيئة llama.cpp للنموذج', progress: 55 });
 
-      this.updateState({
-        status: 'initializing',
-        message: 'جاري تهيئة الشبكة العصبية للنموذج',
-        progress: 55,
-      });
-      if (!this.modelCache.has(model.id)) {
-        await this.initializeNeuralNetwork(model);
-      }
+      if (!this.modelCache.has(model.id)) await this.initializeModel(model);
 
       if (this.activeModel && this.activeModel.id !== model.id) {
-        const previousCache = this.modelCache.get(this.activeModel.id);
-        if (previousCache) await previousCache.session.release();
+        const previous = this.modelCache.get(this.activeModel.id);
+        if (previous) await previous.context.release();
         this.modelCache.delete(this.activeModel.id);
         this.activeModel.isActive = false;
         this.activeModel.isLoaded = false;
@@ -173,134 +184,156 @@ export class LocalModelManager {
       this.activeModel = model;
       model.isActive = true;
       model.isLoaded = true;
-
-      this.updateState({
-        status: 'active',
-        message: 'تم تفعيل النموذج بنجاح',
-        progress: 100,
-        selectedModel: model,
-      });
+      this.updateState({ status: 'active', message: 'تم تفعيل نموذج GGUF بنجاح', progress: 100, selectedModel: model });
       await this.saveModelsToStorage();
     } catch (error) {
       const message = String(error);
-      this.updateState({ status: 'error', message: `خطأ في تفعيل النموذج: ${message}`, progress: 0, error: message });
+      this.updateState({ status: 'error', message: `خطأ في تفعيل نموذج GGUF: ${message}`, progress: 0, error: message });
       throw error;
     }
   }
 
-  private async initializeNeuralNetwork(model: LocalModel): Promise<void> {
-    const steps = [
-      'تحميل الأوزان من ملف ONNX',
-      'تهيئة الطبقات عبر ONNX Runtime',
-      'ضبط جلسة التنفيذ',
-      'اختبار مدخلات النموذج',
-    ];
+  private async initializeModel(model: LocalModel): Promise<void> {
+    this.updateState({ status: 'initializing', message: 'جاري قراءة metadata وقدرات نموذج GGUF', progress: 62 });
+    const info = await loadGgufModelInfo(model.path);
+    model.capabilities = this.capabilitiesFromInfo(model, info);
+    this.updateState({ status: 'initializing', message: 'جاري فتح النموذج باستخدام mmap دون تحميل الملف كاملاً إلى الذاكرة', progress: 72 });
 
-    for (let index = 0; index < steps.length; index += 1) {
-      this.updateState({
-        status: 'initializing',
-        message: `جاري تهيئة الشبكة العصبية للنموذج: ${steps[index]}`,
-        progress: 60 + index * 7,
+    let context: GgufContext;
+    try {
+      context = await initGgufModel({
+        model: model.path,
+        use_mmap: true,
+        use_mlock: false,
+        use_progress_callback: true,
+        n_ctx: 4096,
+        n_batch: 512,
+        n_ubatch: 256,
+        n_parallel: 1,
+        n_gpu_layers: 99,
+        no_extra_bufts: true,
       });
-      if (index > 0) await new Promise((resolve) => setTimeout(resolve, 120));
-    }
-
-    const session = await OnnxSession.create(model.path);
-    const info = session.info;
-    if (info.inputNames.length === 0 || info.outputNames.length === 0) {
-      await session.release();
-      throw new Error('ملف ONNX لا يحتوي على مدخلات ومخرجات صالحة');
+    } catch (gpuError) {
+      // A model may be valid while a particular phone cannot offload it.
+      this.updateState({ status: 'initializing', message: 'تعذر استخدام تسريع GPU؛ تتم إعادة المحاولة على CPU', progress: 78 });
+      context = await initGgufModel({
+        model: model.path,
+        use_mmap: true,
+        use_mlock: false,
+        use_progress_callback: true,
+        n_ctx: 2048,
+        n_batch: 256,
+        n_ubatch: 128,
+        n_parallel: 1,
+        n_gpu_layers: 0,
+        no_extra_bufts: true,
+      });
+      console.warn('تم تشغيل GGUF على CPU بعد فشل GPU:', gpuError);
     }
 
     this.modelCache.set(model.id, {
-      session,
+      context,
       info,
       loadedAt: Date.now(),
-      memoryUsage: model.size * 1.2,
+      memoryUsage: Math.min(model.size * 0.25, 1024 * 1024 * 1024),
     });
+    this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 90 });
   }
 
   private async ensureStableModelPath(model: LocalModel): Promise<void> {
     const info = await FileSystem.getInfoAsync(model.path);
-    if (!info.exists || info.isDirectory) throw new Error('ملف النموذج غير موجود. أعد اختياره من الجهاز.');
+    if (!info.exists || info.isDirectory) throw new Error('ملف GGUF غير موجود. أعد اختياره من الجهاز.');
     const validationError = validateModelMetadata(model.name, info.size);
     if (validationError) throw new Error(validationError);
-
-    const cacheDirectory = FileSystem.cacheDirectory;
-    if (!cacheDirectory) throw new Error('تعذر الوصول إلى مجلد التخزين المؤقت للتطبيق');
-    if (model.path.startsWith(cacheDirectory)) return;
-
-    const destination = `${cacheDirectory}gassar-model-${Date.now()}-${sanitizeModelFileName(model.name)}`;
-    try {
-      await FileSystem.copyAsync({ from: model.path, to: destination });
-    } catch (error) {
-      throw new Error(`انتهت صلاحية مسار الملف. أعد اختيار النموذج: ${String(error)}`);
-    }
-    const copiedInfo = await FileSystem.getInfoAsync(destination);
-    if (!copiedInfo.exists || copiedInfo.isDirectory) throw new Error('تعذر تثبيت نسخة آمنة من النموذج');
-    model.path = destination;
+    const documentDirectory = FileSystem.documentDirectory;
+    if (!documentDirectory) throw new Error('تعذر الوصول إلى تخزين التطبيق الدائم');
+    if (model.path.startsWith(documentDirectory)) return;
+    model.path = await this.copyToPersistentStorage(model.path, model.name);
+    const copiedInfo = await FileSystem.getInfoAsync(model.path);
+    if (!copiedInfo.exists || copiedInfo.isDirectory) throw new Error('تعذر تثبيت ملف GGUF في التخزين الدائم');
     model.size = copiedInfo.size;
     await this.saveModelsToStorage();
   }
 
-  async generateResponseWithModel(userMessage: string): Promise<string> {
+  private async copyToPersistentStorage(source: string, sourceName: string): Promise<string> {
+    const root = FileSystem.documentDirectory;
+    if (!root) throw new Error('تخزين التطبيق الدائم غير متاح');
+    const destination = `${root}${MODEL_ROOT}${Date.now()}-${sanitizeModelFileName(sourceName)}`;
+    await FileSystem.makeDirectoryAsync(`${root}${MODEL_ROOT}`, { intermediates: true });
+    await FileSystem.copyAsync({ from: source, to: destination });
+    return destination;
+  }
+
+  async generateResponseWithModel(userMessage: string, options: LocalGenerationOptions = {}): Promise<string> {
     await this.ready;
-    if (!this.activeModel) {
-      this.activeModel = Array.from(this.models.values()).find((model) => model.isActive) || null;
-    }
-    if (!this.activeModel) throw new Error('لا يوجد نموذج نشط');
+    if (!this.activeModel) this.activeModel = Array.from(this.models.values()).find((model) => model.isActive) || null;
+    if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
     if (!this.modelCache.has(this.activeModel.id)) await this.activateModel(this.activeModel.id);
     const cached = this.modelCache.get(this.activeModel.id);
-    if (!cached) throw new Error('جلسة النموذج غير محمّلة في الذاكرة');
+    if (!cached) throw new Error('جلسة GGUF غير محمّلة في الذاكرة');
 
+    const messages = [
+      ...(options.systemInstructions ? [{ role: 'system' as const, content: options.systemInstructions }] : []),
+      ...(options.history ?? []),
+      { role: 'user' as const, content: userMessage },
+    ];
     try {
-      const result = await cached.session.runText(userMessage);
-      return summarizeInference(result);
+      const result = await cached.context.completion({
+        messages,
+        n_predict: Math.max(1, Math.min(options.nPredict ?? 1024, 4096)),
+        temperature: Math.max(0, Math.min(options.temperature ?? 0.7, 2)),
+        top_k: Math.max(1, options.topK ?? 40),
+        top_p: Math.max(0, Math.min(options.topP ?? 0.95, 1)),
+        stop: STOP_WORDS,
+        jinja: true,
+      }, (data) => options.onToken?.(data.token ?? data.content ?? ''));
+      return result.text.trim();
     } catch (error) {
-      console.error('خطأ في تشغيل النموذج المحلي:', error);
-      throw new Error(`فشل استدلال ONNX: ${String(error)}`);
+      throw new Error(`فشل توليد GGUF عبر llama.cpp: ${String(error)}`);
     }
   }
 
   private detectModelType(modelName: string): LocalModel['type'] {
     const lowerName = modelName.toLowerCase();
-    if (lowerName.includes('vision') || lowerName.includes('image')) return 'vision';
+    if (lowerName.includes('vision') || lowerName.includes('vl') || lowerName.includes('mmproj')) return 'vision';
     if (lowerName.includes('embed')) return 'embedding';
-    if (lowerName.includes('image-gen') || lowerName.includes('diffusion')) return 'image-generation';
     return 'language';
   }
 
+  private detectCapabilities(modelName: string): LocalModel['capabilities'] {
+    const lower = modelName.toLowerCase();
+    return { vision: /vision|vl|llava|qwen2-vl|qwen3-vl|gemma-3/.test(lower), thinking: /think|reason|qwq|deepseek-r1|qwen3/.test(lower), tools: /instruct|chat|function|tool/.test(lower), embeddings: /embed|bge|nomic/.test(lower) };
+  }
+
+  private capabilitiesFromInfo(model: LocalModel, info: GgufModelInfo): LocalModel['capabilities'] {
+    const text = JSON.stringify(info).toLowerCase();
+    return {
+      ...model.capabilities,
+      thinking: Boolean(model.capabilities?.thinking || /reasoning|thinking|deepseek|qwq/.test(text)),
+      tools: Boolean(model.capabilities?.tools || /tool|function|jinja/.test(text)),
+      vision: Boolean(model.capabilities?.vision || /vision|clip|mmproj|multimodal/.test(text)),
+      embeddings: Boolean(model.capabilities?.embeddings),
+    };
+  }
+
   private async saveModelsToStorage(): Promise<void> {
-    try {
-      await AsyncStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(Array.from(this.models.values())));
-    } catch (error) {
-      console.error('خطأ في حفظ النماذج:', error);
-    }
+    await AsyncStorage.setItem(MODEL_STORAGE_KEY, JSON.stringify(Array.from(this.models.values())));
   }
 
-  getAvailableModels(): LocalModel[] {
-    return Array.from(this.models.values());
-  }
-
-  getActiveModel(): LocalModel | null {
-    return this.activeModel;
-  }
-
-  getActiveSessionInfo(): OnnxSessionInfo | null {
-    if (!this.activeModel) return null;
-    return this.modelCache.get(this.activeModel.id)?.info ?? null;
-  }
+  getAvailableModels(): LocalModel[] { return Array.from(this.models.values()); }
+  getActiveModel(): LocalModel | null { return this.activeModel; }
+  getActiveSessionInfo(): GgufModelInfo | null { return this.activeModel ? this.modelCache.get(this.activeModel.id)?.info ?? null : null; }
 
   async deactivateModel(): Promise<void> {
     if (!this.activeModel) return;
     const modelId = this.activeModel.id;
     const cached = this.modelCache.get(modelId);
-    if (cached) await cached.session.release();
+    if (cached) await cached.context.release();
     this.modelCache.delete(modelId);
     this.activeModel.isActive = false;
     this.activeModel.isLoaded = false;
     this.activeModel = null;
-    this.updateState({ status: 'idle', message: 'تم إيقاف النموذج', progress: 0, selectedModel: null });
+    this.updateState({ status: 'idle', message: 'تم إيقاف نموذج GGUF', progress: 0, selectedModel: null });
     await this.saveModelsToStorage();
   }
 
@@ -309,7 +342,7 @@ export class LocalModelManager {
     if (!model) return;
     if (this.activeModel?.id === modelId) await this.deactivateModel();
     const cached = this.modelCache.get(modelId);
-    if (cached) await cached.session.release();
+    if (cached) await cached.context.release();
     this.modelCache.delete(modelId);
     this.models.delete(modelId);
     await this.saveModelsToStorage();

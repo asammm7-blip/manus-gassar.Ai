@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { base64ToBytes, summarizeInference } from '../src/ml/helpers';
 
-describe('OnnxSession helpers', () => {
+describe('Local model helpers', () => {
   it('يحّول Base64 إلى bytes صحيحة دون Node Buffer', () => {
     expect(Array.from(base64ToBytes('SGVsbG8='))).toEqual([72, 101, 108, 108, 111]);
     expect(Array.from(base64ToBytes('')).length).toBe(0);

@@ -42,7 +42,7 @@ export default function ModelsScreen() {
   }));
   const availableModels = [
     { id: 'gemma-3', name: 'Gemma 3', type: 'language', size: 'حسب الإصدار', description: 'نموذج Google مفتوح المصدر', downloadUrl: 'https://ai.google.dev/gemma' },
-    { id: 'onnx-custom', name: 'نموذج ONNX مخصص', type: 'language', size: 'ملف محلي', description: 'اختر ملف ONNX من جهازك', downloadUrl: 'https://onnxruntime.ai' },
+    { id: 'gguf-custom', name: 'نموذج GGUF مخصص', type: 'language', size: 'ملف محلي', description: 'اختر نموذج GGUF لتشغيله عبر llama.cpp', downloadUrl: 'https://huggingface.co/models?search=gguf' },
   ];
 
   const refreshModels = useCallback(() => {

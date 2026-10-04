@@ -54,7 +54,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
   const handlePickModel = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/json', 'application/octet-stream', '*/*'],
+        type: '*/*',
         copyToCacheDirectory: true,
       });
 
