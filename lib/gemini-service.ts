@@ -27,7 +27,8 @@ export class GeminiService {
   private isOnline: boolean = true;
 
   constructor() {
-    this.loadSettings();
+    // Avoid accessing AsyncStorage while Expo Router statically renders web routes.
+    if (typeof window !== 'undefined') void this.loadSettings();
   }
 
   private async loadSettings() {

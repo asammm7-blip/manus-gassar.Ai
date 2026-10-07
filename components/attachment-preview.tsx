@@ -24,6 +24,20 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading }: Att
   const isDark = colors.background === '#0D0D1A';
   const [imageLoaded, setImageLoaded] = useState(false);
   const [previewError, setPreviewError] = useState(false);
+  const fileSize = useMemo(() => {
+    if (!data?.size) return 'ملف';
+    if (data.size < 1024) return `${data.size} B`;
+    if (data.size < 1024 * 1024) return `${(data.size / 1024).toFixed(1)} KB`;
+    return `${(data.size / (1024 * 1024)).toFixed(1)} MB`;
+  }, [data?.size]);
+  const fileIcon = useMemo(() => {
+    const mimeType = data?.mimeType || '';
+    if (mimeType.includes('pdf')) return 'picture-as-pdf';
+    if (mimeType.includes('word') || mimeType.includes('document')) return 'description';
+    if (mimeType.includes('sheet') || mimeType.includes('excel')) return 'table-chart';
+    if (mimeType.includes('audio')) return 'audio-file';
+    return 'attachment';
+  }, [data?.mimeType]);
 
   if (type === 'camera' || type === 'image') {
     return (
@@ -61,22 +75,6 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading }: Att
   }
 
   if (type === 'file') {
-    const fileSize = useMemo(() => {
-      if (!data?.size) return 'ملف';
-      if (data.size < 1024) return `${data.size} B`;
-      if (data.size < 1024 * 1024) return `${(data.size / 1024).toFixed(1)} KB`;
-      return `${(data.size / (1024 * 1024)).toFixed(1)} MB`;
-    }, [data?.size]);
-
-    const fileIcon = useMemo(() => {
-      const mimeType = data?.mimeType || '';
-      if (mimeType.includes('pdf')) return 'picture-as-pdf';
-      if (mimeType.includes('word') || mimeType.includes('document')) return 'description';
-      if (mimeType.includes('sheet') || mimeType.includes('excel')) return 'table-chart';
-      if (mimeType.includes('audio')) return 'audio-file';
-      return 'attachment';
-    }, [data?.mimeType]);
-
     return (
       <View style={[styles.fileContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
         <View style={[styles.fileIcon, { backgroundColor: colors.primary }]}>

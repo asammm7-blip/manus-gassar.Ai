@@ -74,7 +74,9 @@ export class LocalModelManager {
   private modelCache: Map<string, CachedModel> = new Map();
 
   constructor() {
-    this.ready = this.loadModelsFromStorage();
+    // Expo Router renders routes on the server during web export; AsyncStorage
+    // needs a browser/native runtime and must not be touched during SSR.
+    this.ready = typeof window === 'undefined' ? Promise.resolve() : this.loadModelsFromStorage();
   }
 
   private async loadModelsFromStorage(): Promise<void> {
