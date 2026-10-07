@@ -10,6 +10,9 @@ export interface Message {
   content: string;
   timestamp: number;
   attachments?: Array<{ type: string; data: unknown; name?: string }>;
+  feedback?: 'up' | 'down' | null;
+  versions?: string[];
+  activeVersion?: number;
 }
 
 export interface Conversation {
@@ -56,7 +59,8 @@ type ChatAction =
   | { type: 'SET_ERROR'; payload: string | null }
   | { type: 'SHOW_USER_MESSAGE'; payload: string }
   | { type: 'SET_CONNECTION_MODE'; payload: ConnectionMode }
-  | { type: 'CLEAR_CONVERSATIONS' };
+  | { type: 'CLEAR_CONVERSATIONS' }
+  | { type: 'UPDATE_MESSAGE'; payload: { messageId: string; patch: Partial<Message> } };
 
 const defaultModelSettings: ModelSettings = {
   temperature: 0.7,
@@ -82,6 +86,8 @@ const ChatContext = createContext<{
   updateModelSettings: (settings: Partial<ModelSettings>) => void;
   showUserMessage: (message: string) => void;
   setConnectionMode: (mode: ConnectionMode) => Promise<void>;
+  updateMessage: (messageId: string, patch: Partial<Message>) => Promise<void>;
+  regenerateResponse: (messageId: string) => Promise<void>;
 } | null>(null);
 
 function chatReducer(state: ChatState, action: ChatAction): ChatState {
@@ -127,6 +133,18 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
       return { ...state, connectionMode: action.payload };
     case 'CLEAR_CONVERSATIONS':
       return { ...state, conversations: [], currentConversation: null };
+    case 'UPDATE_MESSAGE':
+      if (!state.currentConversation) return state;
+      return {
+        ...state,
+        currentConversation: {
+          ...state.currentConversation,
+          messages: state.currentConversation.messages.map((message) =>
+            message.id === action.payload.messageId ? { ...message, ...action.payload.patch } : message,
+          ),
+          updatedAt: Date.now(),
+        },
+      };
     default:
       return state;
   }
@@ -337,6 +355,47 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: 'SHOW_USER_MESSAGE', payload: message });
   }, []);
 
+  const updateMessage = useCallback(async (messageId: string, patch: Partial<Message>) => {
+    dispatch({ type: 'UPDATE_MESSAGE', payload: { messageId, patch } });
+    const conversation = state.currentConversation;
+    if (!conversation) return;
+    const updatedMessages = conversation.messages.map((message) =>
+      message.id === messageId ? { ...message, ...patch } : message,
+    );
+    await AsyncStorage.setItem(
+      'conversations',
+      JSON.stringify(state.conversations.map((item) =>
+        item.id === conversation.id ? { ...item, messages: updatedMessages, updatedAt: Date.now() } : item,
+      )),
+    );
+  }, [state.currentConversation, state.conversations]);
+
+  const regenerateResponse = useCallback(async (messageId: string) => {
+    const conversation = state.currentConversation;
+    const assistant = conversation?.messages.find((message) => message.id === messageId);
+    if (!conversation || !assistant || assistant.role !== 'assistant') return;
+    const assistantIndex = conversation.messages.findIndex((message) => message.id === messageId);
+    const userMessage = [...conversation.messages.slice(0, assistantIndex)].reverse().find((message) => message.role === 'user');
+    if (!userMessage) return;
+    dispatch({ type: 'SET_LOADING', payload: true });
+    try {
+      const response = state.connectionMode === 'offline'
+        ? await localModelManager.generateResponseWithModel(userMessage.content, {
+            systemInstructions: state.modelSettings.systemInstructions,
+            temperature: state.modelSettings.temperature,
+            topK: state.modelSettings.topK,
+            topP: state.modelSettings.topP,
+            nPredict: state.modelSettings.nPredict,
+            history: conversation.messages.slice(0, assistantIndex - 1).slice(-12).map((message) => ({ role: message.role, content: message.content })),
+          })
+        : (await geminiService.generateResponse(userMessage.content, state.activeModel?.name || 'gemini-pro', state.modelSettings.systemInstructions)).text;
+      const versions = [...(assistant.versions ?? [assistant.content]), response];
+      await updateMessage(messageId, { content: response, versions, activeVersion: versions.length - 1, feedback: null });
+    } finally {
+      dispatch({ type: 'SET_LOADING', payload: false });
+    }
+  }, [state.currentConversation, state.connectionMode, state.modelSettings, state.activeModel, updateMessage]);
+
   const saveConversations = async () => {
     try {
       await AsyncStorage.setItem('conversations', JSON.stringify(state.conversations));
@@ -358,6 +417,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         updateModelSettings,
         showUserMessage,
         setConnectionMode,
+        updateMessage,
+        regenerateResponse,
       }}
     >
       {children}

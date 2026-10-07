@@ -9,6 +9,9 @@ import {
   ActivityIndicator,
   FlatList,
   Alert,
+  KeyboardAvoidingView,
+  Keyboard,
+  Platform,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
@@ -20,21 +23,32 @@ import { MediaMenu } from '@/components/media-menu';
 import { AttachmentPreview } from '@/components/attachment-preview';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
 import { canSendMessage } from '@/src/chat/connection-mode';
+import { AssistantMessageActions } from '@/components/assistant-message-actions';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
 export default function ChatScreen() {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
   const { id } = useLocalSearchParams();
-  const { state, sendMessage, selectModel, selectConversation } = useChatContext();
+  const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
   const [userMessages, setUserMessages] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
+  const [isListening, setIsListening] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const initialSentRef = useRef(false);
   const params = useLocalSearchParams<{ id: string; initialMessage?: string; initialAttachments?: string }>();
   const conversationId = Array.isArray(params.id) ? params.id[0] : params.id;
+
+  useSpeechRecognitionEvent('start', () => setIsListening(true));
+  useSpeechRecognitionEvent('end', () => setIsListening(false));
+  useSpeechRecognitionEvent('result', (event) => {
+    const transcript = event.results[0]?.transcript?.trim();
+    if (transcript) setInputText(transcript);
+  });
+  useSpeechRecognitionEvent('error', () => setIsListening(false));
 
   useEffect(() => {
     if (conversationId) selectConversation(conversationId);
@@ -97,6 +111,20 @@ export default function ChatScreen() {
     setIsMediaMenuOpen(false);
   };
 
+  const handleVoiceInput = async () => {
+    if (isListening) {
+      ExpoSpeechRecognitionModule.stop();
+      return;
+    }
+    const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('صلاحية الإدخال الصوتي', 'اسمح للتطبيق باستخدام الميكروفون والتعرف على الكلام من إعدادات الجهاز.');
+      return;
+    }
+    Keyboard.dismiss();
+    ExpoSpeechRecognitionModule.start({ lang: 'ar-SA', interimResults: true, continuous: false });
+  };
+
   const renderUserMessages = () => {
     if (userMessages.length === 0) return null;
 
@@ -153,7 +181,12 @@ export default function ChatScreen() {
 
   return (
     <ScreenContainer className="flex-1">
-      <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF' }]}>
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
+      >
+      <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF' }]}> 
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
           <View style={styles.headerContent}>
@@ -194,28 +227,24 @@ export default function ChatScreen() {
           {/* المحادثات */}
           {state.currentConversation && state.currentConversation.messages.length > 0 ? (
             state.currentConversation.messages.map((message) => (
-              <View
-                key={message.id}
-                style={[
-                  styles.messageBubble,
-                  message.role === 'user' ? styles.userBubble : styles.assistantBubble,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.messageContent,
-                    {
-                      color:
-                        message.role === 'user'
-                          ? '#FFFFFF'
-                          : isDark
-                          ? '#E8EAED'
-                          : '#202124',
-                    },
-                  ]}
-                >
-                  {message.content}
-                </Text>
+              <View key={message.id} style={message.role === 'user' ? styles.userMessageGroup : styles.assistantMessageGroup}>
+                <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble]}>
+                  <Text style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : isDark ? '#E8EAED' : '#202124' }]}>
+                    {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
+                  </Text>
+                </View>
+                {message.role === 'assistant' && (
+                  <AssistantMessageActions
+                    content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
+                    feedback={message.feedback}
+                    versions={message.versions ?? [message.content]}
+                    activeVersion={message.activeVersion ?? (message.versions ? message.versions.length - 1 : 0)}
+                    isDark={isDark}
+                    onFeedback={(feedback) => void updateMessage(message.id, { feedback })}
+                    onRegenerate={() => void regenerateResponse(message.id)}
+                    onVersionChange={(activeVersion) => void updateMessage(message.id, { activeVersion, content: (message.versions ?? [message.content])[activeVersion] })}
+                  />
+                )}
               </View>
             ))
           ) : (
@@ -274,6 +303,14 @@ export default function ChatScreen() {
           <View style={styles.inputContainer}>
             <TouchableOpacity style={styles.mediaButton} onPress={() => setIsMediaMenuOpen(true)} disabled={state.isLoading}>
               <MaterialIcons name="add" size={22} color="#4285F4" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.mediaButton, isListening && styles.listeningButton]}
+              onPress={() => void handleVoiceInput()}
+              disabled={state.isLoading}
+              accessibilityLabel={isListening ? 'إيقاف الإدخال الصوتي' : 'الإدخال الصوتي'}
+            >
+              <MaterialIcons name={isListening ? 'mic-off' : 'mic'} size={20} color={isListening ? '#EA4335' : '#4285F4'} />
             </TouchableOpacity>
             <TextInput
               style={[
@@ -334,6 +371,7 @@ export default function ChatScreen() {
         onClose={() => setIsMediaMenuOpen(false)}
         onMediaSelected={handleMediaSelected}
       />
+      </KeyboardAvoidingView>
     </ScreenContainer>
   );
 }
@@ -430,6 +468,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
   },
+  userMessageGroup: {
+    alignItems: 'flex-end',
+    marginBottom: 8,
+  },
+  assistantMessageGroup: {
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
   userBubble: {
     alignSelf: 'flex-end',
     backgroundColor: '#4285F4',
@@ -496,6 +542,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F1F3F4',
+  },
+  listeningButton: {
+    backgroundColor: '#EA433522',
   },
   input: {
     flex: 1,

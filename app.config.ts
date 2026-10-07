@@ -86,6 +86,13 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-dev-client",
     [
+      "expo-speech-recognition",
+      {
+        microphonePermission: "اسمح لـ Gassar.AI باستخدام الميكروفون.",
+        speechRecognitionPermission: "اسمح لـ Gassar.AI بتحويل كلامك إلى نص.",
+      },
+    ],
+    [
       "llama.rn",
       {
         enableEntitlements: true,
