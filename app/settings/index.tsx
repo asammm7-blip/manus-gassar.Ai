@@ -10,6 +10,7 @@ import {
   TextInput,
   Appearance,
   Linking,
+  Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -34,16 +35,24 @@ export default function SettingsScreen() {
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const [themeSelection, setThemeSelection] = useState<'light' | 'dark' | 'system'>('system');
   const [ttsEnabled, setTtsEnabled] = useState(false);
+  const [ttsRate, setTtsRate] = useState(0.95);
+  const [ttsVoice, setTtsVoice] = useState('default');
+  const [fontScale, setFontScale] = useState<'small' | 'medium' | 'large'>('medium');
+  const [showVoiceSettings, setShowVoiceSettings] = useState(false);
+  const [showFontSettings, setShowFontSettings] = useState(false);
 
   const isDark = colors.background === '#0D0D1A';
 
   useEffect(() => {
     const loadLanguage = async () => {
-      const [savedLanguage, savedName, savedTheme, savedTts] = await Promise.all([
+      const [savedLanguage, savedName, savedTheme, savedTts, savedTtsRate, savedTtsVoice, savedFontScale] = await Promise.all([
         AsyncStorage.getItem('gassar_language'),
         AsyncStorage.getItem('gassar_profile_name'),
         AsyncStorage.getItem('gassar_theme'),
         AsyncStorage.getItem('gassar_tts_enabled'),
+        AsyncStorage.getItem('gassar_tts_rate'),
+        AsyncStorage.getItem('gassar_tts_voice'),
+        AsyncStorage.getItem('gassar_font_scale'),
       ]);
       if (savedLanguage === 'ar' || savedLanguage === 'en') setAppLanguage(savedLanguage);
       if (savedName) {
@@ -59,6 +68,10 @@ export default function SettingsScreen() {
       }
       if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') setThemeSelection(savedTheme);
       setTtsEnabled(savedTts === 'true');
+      const parsedRate = Number(savedTtsRate);
+      if (Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 1.5) setTtsRate(parsedRate);
+      if (savedTtsVoice === 'default' || savedTtsVoice === 'ar-SA' || savedTtsVoice === 'en-US') setTtsVoice(savedTtsVoice);
+      if (savedFontScale === 'small' || savedFontScale === 'medium' || savedFontScale === 'large') setFontScale(savedFontScale);
     };
     loadLanguage();
   }, []);
@@ -107,6 +120,20 @@ export default function SettingsScreen() {
   const handleTtsChange = async (enabled: boolean) => {
     setTtsEnabled(enabled);
     await AsyncStorage.setItem('gassar_tts_enabled', String(enabled));
+  };
+
+  const saveVoiceSettings = async (rate: number, voice: string) => {
+    setTtsRate(rate);
+    setTtsVoice(voice);
+    await AsyncStorage.multiSet([
+      ['gassar_tts_rate', String(rate)],
+      ['gassar_tts_voice', voice],
+    ]);
+  };
+
+  const saveFontScale = async (scale: 'small' | 'medium' | 'large') => {
+    setFontScale(scale);
+    await AsyncStorage.setItem('gassar_font_scale', scale);
   };
 
   const handleRateApp = async () => {
@@ -369,6 +396,26 @@ export default function SettingsScreen() {
               />
             }
           />
+          <SettingRow
+            icon="speed"
+            title="سرعة ونوع الصوت"
+            subtitle={`${ttsVoice === 'default' ? 'الصوت الافتراضي' : ttsVoice === 'ar-SA' ? 'عربي' : 'English'} · ${ttsRate.toFixed(2)}x`}
+            onPress={() => setShowVoiceSettings(true)}
+            iconColor="#7C4DFF"
+            iconBg={isDark ? '#211A2E' : '#F3E8FF'}
+          />
+        </View>
+
+        <SectionHeader title="إمكانية الوصول" />
+        <View style={[styles.section, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}> 
+          <SettingRow
+            icon="format-size"
+            title="حجم الخط"
+            subtitle={fontScale === 'small' ? 'صغير' : fontScale === 'large' ? 'كبير' : 'متوسط'}
+            onPress={() => setShowFontSettings(true)}
+            iconColor="#00ACC1"
+            iconBg={isDark ? '#1A2A2E' : '#E0F7FA'}
+          />
         </View>
 
         {/* About Section */}
@@ -400,6 +447,46 @@ export default function SettingsScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      <Modal visible={showVoiceSettings} transparent animationType="fade" onRequestClose={() => setShowVoiceSettings(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+            <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إعدادات الصوت</Text>
+            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نوع الصوت</Text>
+            <View style={styles.choiceRow}>
+              {(['default', 'ar-SA', 'en-US'] as const).map((voice) => (
+                <TouchableOpacity key={voice} style={[styles.choice, { backgroundColor: ttsVoice === voice ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveVoiceSettings(ttsRate, voice)}>
+                  <Text style={{ color: ttsVoice === voice ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{voice === 'default' ? 'افتراضي' : voice === 'ar-SA' ? 'عربي' : 'English'}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>السرعة: {ttsRate.toFixed(2)}x</Text>
+            <View style={styles.rateRow}>
+              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.max(0.5, Number((ttsRate - 0.1).toFixed(2))), ttsVoice)}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
+              <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${((ttsRate - 0.5) / 1) * 100}%` }]} /></View>
+              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.min(1.5, Number((ttsRate + 0.1).toFixed(2))), ttsVoice)}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
+            </View>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowVoiceSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showFontSettings} transparent animationType="fade" onRequestClose={() => setShowFontSettings(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+            <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>حجم الخط</Text>
+            <View style={styles.fontChoices}>
+              {(['small', 'medium', 'large'] as const).map((scale) => (
+                <TouchableOpacity key={scale} style={[styles.fontChoice, { borderColor: fontScale === scale ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: fontScale === scale ? '#4285F422' : 'transparent' }]} onPress={() => void saveFontScale(scale)}>
+                  <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: scale === 'small' ? 13 : scale === 'large' ? 19 : 16 }}>أ أ</Text>
+                  <Text style={{ color: isDark ? '#9AA0A6' : '#5F6368', fontSize: 12 }}>{scale === 'small' ? 'صغير' : scale === 'large' ? 'كبير' : 'متوسط'}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowFontSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -563,5 +650,96 @@ const styles = StyleSheet.create({
   languageOptionText: {
     fontSize: 14,
     fontWeight: '500',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    borderRadius: 20,
+    padding: 20,
+    gap: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: '700',
+    textAlign: 'right',
+  },
+  modalLabel: {
+    fontSize: 13,
+    textAlign: 'right',
+    marginTop: 4,
+  },
+  choiceRow: {
+    flexDirection: 'row',
+    gap: 8,
+    justifyContent: 'flex-end',
+  },
+  choice: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  rateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  rateButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#4285F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rateButtonText: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    lineHeight: 24,
+  },
+  rateTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#DADCE0',
+    overflow: 'hidden',
+  },
+  rateFill: {
+    height: '100%',
+    backgroundColor: '#4285F4',
+  },
+  modalClose: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#4285F4',
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  modalCloseText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  fontChoices: {
+    flexDirection: 'row',
+    gap: 10,
+    justifyContent: 'center',
+  },
+  fontChoice: {
+    width: 82,
+    minHeight: 72,
+    borderWidth: 1,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
   },
 });

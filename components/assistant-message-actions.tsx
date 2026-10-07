@@ -3,6 +3,7 @@ import { Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Speech from 'expo-speech';
 import { MaterialIcons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface AssistantMessageActionsProps {
   content: string;
@@ -29,6 +30,21 @@ export function AssistantMessageActions({
   const active = '#4285F4';
   const surface = isDark ? '#20263A' : '#F1F5FA';
 
+  const speakResponse = async () => {
+    const [savedRate, savedVoice] = await Promise.all([
+      AsyncStorage.getItem('gassar_tts_rate'),
+      AsyncStorage.getItem('gassar_tts_voice'),
+    ]);
+    const rate = Number(savedRate);
+    const options: Speech.SpeechOptions = {
+      language: 'ar-SA',
+      rate: Number.isFinite(rate) && rate > 0 ? rate : 0.95,
+    };
+    if (savedVoice && savedVoice !== 'default') options.voice = savedVoice;
+    await Speech.stop();
+    Speech.speak(content, options);
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.actionsRow}>
@@ -41,7 +57,7 @@ export function AssistantMessageActions({
         <TouchableOpacity accessibilityLabel="نسخ الرد" style={styles.action} onPress={() => void Clipboard.setStringAsync(content)}>
           <MaterialIcons name="content-copy" size={18} color={muted} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityLabel="قراءة الرد بصوت عال" style={styles.action} onPress={() => void Speech.speak(content, { language: 'ar-SA', rate: 0.95 })}>
+        <TouchableOpacity accessibilityLabel="قراءة الرد بصوت عال" style={styles.action} onPress={() => void speakResponse()}>
           <MaterialIcons name="volume-up" size={18} color={muted} />
         </TouchableOpacity>
         <TouchableOpacity accessibilityLabel="مشاركة الرد" style={styles.action} onPress={() => void Share.share({ message: content })}>
