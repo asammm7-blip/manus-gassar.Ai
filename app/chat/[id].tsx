@@ -21,7 +21,7 @@ import { useChatContext } from '@/lib/chat-context';
 import { ModelSelectorModal } from '@/components/model-selector-modal';
 import { MediaMenu } from '@/components/media-menu';
 import { AttachmentPreview } from '@/components/attachment-preview';
-import { localModelManager, LocalModel } from '@/lib/local-model-manager';
+import { LocalModel } from '@/lib/local-model-manager';
 import { canSendMessage } from '@/src/chat/connection-mode';
 import { AssistantMessageActions } from '@/components/assistant-message-actions';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
@@ -29,11 +29,9 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 export default function ChatScreen() {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
-  const { id } = useLocalSearchParams();
   const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
-  const [userMessages, setUserMessages] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -69,11 +67,6 @@ export default function ChatScreen() {
     }
     void sendMessage(params.initialMessage, initialAttachments).then(() => setAttachments([]));
   }, [conversationId, params.initialAttachments, params.initialMessage, sendMessage, state.currentConversation?.id]);
-
-  // تحديث رسائل المستخدم
-  useEffect(() => {
-    setUserMessages(state.userMessages);
-  }, [state.userMessages]);
 
   const handleSelectModel = async (model: LocalModel) => {
     try {
@@ -125,60 +118,6 @@ export default function ChatScreen() {
     ExpoSpeechRecognitionModule.start({ lang: 'ar-SA', interimResults: true, continuous: false });
   };
 
-  const renderUserMessages = () => {
-    if (userMessages.length === 0) return null;
-
-    return (
-      <View style={[styles.messagesContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F8F9FA' }]}>
-        <Text style={[styles.messagesTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>
-          حالة النموذج:
-        </Text>
-        {userMessages.map((msg, index) => (
-          <View key={index} style={styles.messageItem}>
-            <MaterialIcons
-              name={
-                msg.includes('خطأ')
-                  ? 'error'
-                  : msg.includes('بنجاح')
-                  ? 'check-circle'
-                  : 'info'
-              }
-              size={16}
-              color={msg.includes('خطأ') ? '#EA4335' : msg.includes('بنجاح') ? '#34A853' : '#4285F4'}
-            />
-            <Text style={[styles.messageText, { color: isDark ? '#E8EAED' : '#202124' }]}>
-              {msg}
-            </Text>
-          </View>
-        ))}
-      </View>
-    );
-  };
-
-  const renderModelInfo = () => {
-    if (!state.activeModel) return null;
-
-    return (
-      <View style={[styles.modelInfoContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F8F9FA' }]}>
-        <View style={styles.modelHeader}>
-          <MaterialIcons name="psychology" size={20} color="#4285F4" />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.modelName, { color: isDark ? '#E8EAED' : '#202124' }]}>
-              {state.activeModel.name}
-            </Text>
-            <Text style={[styles.modelType, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
-              النوع: {state.activeModel.type}
-            </Text>
-          </View>
-          <View style={styles.activeBadge}>
-            <MaterialIcons name="check" size={12} color="#FFFFFF" />
-            <Text style={styles.activeBadgeText}>نشط</Text>
-          </View>
-        </View>
-      </View>
-    );
-  };
-
   return (
     <ScreenContainer className="flex-1">
       <KeyboardAvoidingView
@@ -218,12 +157,6 @@ export default function ChatScreen() {
           contentContainerStyle={styles.messagesContent}
           onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
         >
-          {/* رسائل حالة النموذج */}
-          {renderUserMessages()}
-
-          {/* معلومات النموذج النشط */}
-          {renderModelInfo()}
-
           {/* المحادثات */}
           {state.currentConversation && state.currentConversation.messages.length > 0 ? (
             state.currentConversation.messages.map((message) => (
@@ -408,58 +341,6 @@ const styles = StyleSheet.create({
   messagesContent: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-  },
-  messagesContainer: {
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-  },
-  messagesTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  messageItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 6,
-  },
-  messageText: {
-    fontSize: 12,
-    flex: 1,
-  },
-  modelInfoContainer: {
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 12,
-  },
-  modelHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  modelName: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  modelType: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  activeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#34A853',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  activeBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
   },
   messageBubble: {
     marginVertical: 6,
