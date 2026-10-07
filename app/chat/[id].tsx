@@ -25,10 +25,12 @@ import { LocalModel } from '@/lib/local-model-manager';
 import { canSendMessage } from '@/src/chat/connection-mode';
 import { AssistantMessageActions } from '@/components/assistant-message-actions';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { useAppSettings } from '@/lib/app-settings-context';
 
 export default function ChatScreen() {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
+  const { fontScaleFactor } = useAppSettings();
   const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
@@ -129,11 +131,11 @@ export default function ChatScreen() {
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
           <View style={styles.headerContent}>
-            <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124' }]}>
+              <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.title.fontSize * fontScaleFactor }]}> 
               {state.connectionMode === 'offline' ? 'محادثة مع النموذج المحلي' : 'محادثة أونلاين'}
             </Text>
             {state.activeModel && (
-              <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+              <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.subtitle.fontSize * fontScaleFactor }]}> 
                 {state.activeModel.name}
               </Text>
             )}
@@ -162,7 +164,7 @@ export default function ChatScreen() {
             state.currentConversation.messages.map((message) => (
               <View key={message.id} style={message.role === 'user' ? styles.userMessageGroup : styles.assistantMessageGroup}>
                 <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble]}>
-                  <Text style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : isDark ? '#E8EAED' : '#202124' }]}>
+                    <Text style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : isDark ? '#E8EAED' : '#202124', fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor }]}> 
                     {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
                   </Text>
                 </View>
@@ -187,10 +189,10 @@ export default function ChatScreen() {
                 size={48}
                 color={isDark ? '#9AA0A6' : '#5F6368'}
               />
-              <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+              <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.emptyText.fontSize * fontScaleFactor }]}> 
                 لا توجد رسائل بعد
               </Text>
-              <Text style={[styles.emptySubtext, { color: isDark ? '#687076' : '#9AA0A6' }]}>
+              <Text style={[styles.emptySubtext, { color: isDark ? '#687076' : '#9AA0A6', fontSize: styles.emptySubtext.fontSize * fontScaleFactor }]}> 
                 {state.connectionMode === 'offline'
                   ? 'ابدأ محادثة جديدة مع النموذج المحلي'
                   : 'ابدأ محادثة جديدة مع Gassar.AI'}
@@ -201,7 +203,7 @@ export default function ChatScreen() {
           {state.isLoading && (
             <View style={styles.loadingContainer}>
               <ActivityIndicator color="#4285F4" size="large" />
-              <Text style={[styles.loadingText, { color: isDark ? '#E8EAED' : '#202124' }]}>
+              <Text style={[styles.loadingText, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.loadingText.fontSize * fontScaleFactor }]}> 
                 جاري معالجة الرسالة...
               </Text>
             </View>
@@ -252,6 +254,7 @@ export default function ChatScreen() {
                   backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4',
                   color: isDark ? '#E8EAED' : '#202124',
                   borderColor: isDark ? '#2D2D44' : '#E8EAED',
+                  fontSize: styles.input.fontSize * fontScaleFactor,
                 },
               ]}
               placeholder="اكتب رسالتك هنا..."

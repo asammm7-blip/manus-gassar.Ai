@@ -20,6 +20,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { useThemeContext } from '@/lib/theme-provider';
 import { authService } from '@/lib/auth-service';
+import { useAppSettings } from '@/lib/app-settings-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsScreen() {
@@ -27,6 +28,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { state, setConnectionMode, clearConversations } = useChatContext();
+  const { fontScale, fontScaleFactor, setFontScale } = useAppSettings();
   const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
   const [profileName, setProfileName] = useState('المستخدم');
@@ -37,7 +39,6 @@ export default function SettingsScreen() {
   const [ttsEnabled, setTtsEnabled] = useState(false);
   const [ttsRate, setTtsRate] = useState(0.95);
   const [ttsVoice, setTtsVoice] = useState('default');
-  const [fontScale, setFontScale] = useState<'small' | 'medium' | 'large'>('medium');
   const [showVoiceSettings, setShowVoiceSettings] = useState(false);
   const [showFontSettings, setShowFontSettings] = useState(false);
 
@@ -45,14 +46,13 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     const loadLanguage = async () => {
-      const [savedLanguage, savedName, savedTheme, savedTts, savedTtsRate, savedTtsVoice, savedFontScale] = await Promise.all([
+      const [savedLanguage, savedName, savedTheme, savedTts, savedTtsRate, savedTtsVoice] = await Promise.all([
         AsyncStorage.getItem('gassar_language'),
         AsyncStorage.getItem('gassar_profile_name'),
         AsyncStorage.getItem('gassar_theme'),
         AsyncStorage.getItem('gassar_tts_enabled'),
         AsyncStorage.getItem('gassar_tts_rate'),
         AsyncStorage.getItem('gassar_tts_voice'),
-        AsyncStorage.getItem('gassar_font_scale'),
       ]);
       if (savedLanguage === 'ar' || savedLanguage === 'en') setAppLanguage(savedLanguage);
       if (savedName) {
@@ -71,7 +71,6 @@ export default function SettingsScreen() {
       const parsedRate = Number(savedTtsRate);
       if (Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 1.5) setTtsRate(parsedRate);
       if (savedTtsVoice === 'default' || savedTtsVoice === 'ar-SA' || savedTtsVoice === 'en-US') setTtsVoice(savedTtsVoice);
-      if (savedFontScale === 'small' || savedFontScale === 'medium' || savedFontScale === 'large') setFontScale(savedFontScale);
     };
     loadLanguage();
   }, []);
@@ -132,8 +131,7 @@ export default function SettingsScreen() {
   };
 
   const saveFontScale = async (scale: 'small' | 'medium' | 'large') => {
-    setFontScale(scale);
-    await AsyncStorage.setItem('gassar_font_scale', scale);
+    await setFontScale(scale);
   };
 
   const handleRateApp = async () => {
@@ -173,11 +171,11 @@ export default function SettingsScreen() {
         <MaterialIcons name={icon as any} size={22} color={danger ? '#EA4335' : iconColor} />
       </View>
       <View style={styles.settingContent}>
-        <Text style={[styles.settingTitle, { color: danger ? '#EA4335' : (isDark ? '#E8EAED' : '#202124') }]}>
+        <Text style={[styles.settingTitle, { color: danger ? '#EA4335' : (isDark ? '#E8EAED' : '#202124'), fontSize: styles.settingTitle.fontSize * fontScaleFactor }]}> 
           {title}
         </Text>
         {subtitle && (
-          <Text style={[styles.settingSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+          <Text style={[styles.settingSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.settingSubtitle.fontSize * fontScaleFactor }]}> 
             {subtitle}
           </Text>
         )}

@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Platform, I18nManager } from "react-native";
 import { AppProvider } from "@/lib/chat-context";
+import { AppSettingsProvider } from "@/lib/app-settings-context";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider } from "@/lib/theme-provider";
 import {
@@ -80,6 +81,7 @@ export default function RootLayout() {
   }, [initialInsets, initialFrame]);
 
   const content = (
+    <AppSettingsProvider>
     <AppProvider>
     <GestureHandlerRootView style={{ flex: 1 }}>
       <trpc.Provider client={trpcClient} queryClient={queryClient}>
@@ -100,6 +102,7 @@ export default function RootLayout() {
       </trpc.Provider>
     </GestureHandlerRootView>
     </AppProvider>
+    </AppSettingsProvider>
   );
 
   const shouldOverrideSafeArea = Platform.OS === "web";
