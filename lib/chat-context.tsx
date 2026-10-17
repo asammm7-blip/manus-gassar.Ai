@@ -170,9 +170,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void AsyncStorage.setItem('conversations', JSON.stringify(state.conversations)).catch((error) => {
-      console.error('خطأ في حفظ المحادثات:', error);
-    });
+    void AsyncStorage.getItem('gassar_save_history')
+      .then((saveHistory) => {
+        if (saveHistory === 'false') return;
+        return AsyncStorage.setItem('conversations', JSON.stringify(state.conversations));
+      })
+      .catch((error) => {
+        console.error('خطأ في حفظ المحادثات:', error);
+      });
   }, [state.conversations]);
 
   const loadConversations = async () => {
