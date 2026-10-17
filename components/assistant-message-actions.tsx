@@ -31,14 +31,17 @@ export function AssistantMessageActions({
   const surface = isDark ? '#20263A' : '#F1F5FA';
 
   const speakResponse = async () => {
-    const [savedRate, savedVoice] = await Promise.all([
+    const [savedRate, savedVoice, savedVolume] = await Promise.all([
       AsyncStorage.getItem('gassar_tts_rate'),
       AsyncStorage.getItem('gassar_tts_voice'),
+      AsyncStorage.getItem('gassar_tts_volume'),
     ]);
     const rate = Number(savedRate);
+    const volume = Number(savedVolume);
     const options: Speech.SpeechOptions = {
       language: 'ar-SA',
       rate: Number.isFinite(rate) && rate > 0 ? rate : 0.95,
+      volume: Number.isFinite(volume) && volume >= 0 && volume <= 1 ? volume : 1,
     };
     if (savedVoice && savedVoice !== 'default') options.voice = savedVoice;
     await Speech.stop();

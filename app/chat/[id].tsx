@@ -30,7 +30,7 @@ import { useAppSettings } from '@/lib/app-settings-context';
 export default function ChatScreen() {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
-  const { fontScaleFactor } = useAppSettings();
+  const { fontScaleFactor, fontFamilyValue } = useAppSettings();
   const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
@@ -131,11 +131,11 @@ export default function ChatScreen() {
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
           <View style={styles.headerContent}>
-              <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.title.fontSize * fontScaleFactor }]}> 
+              <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.title.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
               {state.connectionMode === 'offline' ? 'محادثة مع النموذج المحلي' : 'محادثة أونلاين'}
             </Text>
             {state.activeModel && (
-              <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.subtitle.fontSize * fontScaleFactor }]}> 
+              <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.subtitle.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
                 {state.activeModel.name}
               </Text>
             )}
@@ -164,7 +164,7 @@ export default function ChatScreen() {
             state.currentConversation.messages.map((message) => (
               <View key={message.id} style={message.role === 'user' ? styles.userMessageGroup : styles.assistantMessageGroup}>
                 <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble]}>
-                    <Text style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : isDark ? '#E8EAED' : '#202124', fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor }]}> 
+                    <Text style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : isDark ? '#E8EAED' : '#202124', fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
                     {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
                   </Text>
                 </View>
@@ -255,6 +255,7 @@ export default function ChatScreen() {
                   color: isDark ? '#E8EAED' : '#202124',
                   borderColor: isDark ? '#2D2D44' : '#E8EAED',
                   fontSize: styles.input.fontSize * fontScaleFactor,
+                  fontFamily: fontFamilyValue,
                 },
               ]}
               placeholder="اكتب رسالتك هنا..."

@@ -20,7 +20,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { useThemeContext } from '@/lib/theme-provider';
 import { authService } from '@/lib/auth-service';
-import { useAppSettings } from '@/lib/app-settings-context';
+import { useAppSettings, type FontFamily } from '@/lib/app-settings-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsScreen() {
@@ -28,7 +28,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { state, setConnectionMode, clearConversations } = useChatContext();
-  const { fontScale, fontScaleFactor, setFontScale } = useAppSettings();
+  const { fontScale, fontScaleFactor, fontFamily, setFontFamily, setFontScale } = useAppSettings();
   const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
   const [profileName, setProfileName] = useState('المستخدم');
@@ -38,21 +38,26 @@ export default function SettingsScreen() {
   const [themeSelection, setThemeSelection] = useState<'light' | 'dark' | 'system'>('system');
   const [ttsEnabled, setTtsEnabled] = useState(false);
   const [ttsRate, setTtsRate] = useState(0.95);
+  const [ttsVolume, setTtsVolume] = useState(1);
   const [ttsVoice, setTtsVoice] = useState('default');
+  const [saveHistory, setSaveHistory] = useState(true);
   const [showVoiceSettings, setShowVoiceSettings] = useState(false);
   const [showFontSettings, setShowFontSettings] = useState(false);
+  const [showFontFamilySettings, setShowFontFamilySettings] = useState(false);
 
   const isDark = colors.background === '#0D0D1A';
 
   useEffect(() => {
     const loadLanguage = async () => {
-      const [savedLanguage, savedName, savedTheme, savedTts, savedTtsRate, savedTtsVoice] = await Promise.all([
+      const [savedLanguage, savedName, savedTheme, savedTts, savedTtsRate, savedTtsVoice, savedTtsVolume, savedHistory] = await Promise.all([
         AsyncStorage.getItem('gassar_language'),
         AsyncStorage.getItem('gassar_profile_name'),
         AsyncStorage.getItem('gassar_theme'),
         AsyncStorage.getItem('gassar_tts_enabled'),
         AsyncStorage.getItem('gassar_tts_rate'),
         AsyncStorage.getItem('gassar_tts_voice'),
+        AsyncStorage.getItem('gassar_tts_volume'),
+        AsyncStorage.getItem('gassar_save_history'),
       ]);
       if (savedLanguage === 'ar' || savedLanguage === 'en') setAppLanguage(savedLanguage);
       if (savedName) {
@@ -71,6 +76,9 @@ export default function SettingsScreen() {
       const parsedRate = Number(savedTtsRate);
       if (Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 1.5) setTtsRate(parsedRate);
       if (savedTtsVoice === 'default' || savedTtsVoice === 'ar-SA' || savedTtsVoice === 'en-US') setTtsVoice(savedTtsVoice);
+      const parsedVolume = Number(savedTtsVolume);
+      if (Number.isFinite(parsedVolume) && parsedVolume >= 0 && parsedVolume <= 1) setTtsVolume(parsedVolume);
+      setSaveHistory(savedHistory !== 'false');
     };
     loadLanguage();
   }, []);
@@ -121,13 +129,20 @@ export default function SettingsScreen() {
     await AsyncStorage.setItem('gassar_tts_enabled', String(enabled));
   };
 
-  const saveVoiceSettings = async (rate: number, voice: string) => {
+  const saveVoiceSettings = async (rate: number, voice: string, volume = ttsVolume) => {
     setTtsRate(rate);
     setTtsVoice(voice);
+    setTtsVolume(volume);
     await AsyncStorage.multiSet([
       ['gassar_tts_rate', String(rate)],
       ['gassar_tts_voice', voice],
+      ['gassar_tts_volume', String(volume)],
     ]);
+  };
+
+  const handleSaveHistoryChange = async (enabled: boolean) => {
+    setSaveHistory(enabled);
+    await AsyncStorage.setItem('gassar_save_history', String(enabled));
   };
 
   const saveFontScale = async (scale: 'small' | 'medium' | 'large') => {
@@ -325,26 +340,7 @@ export default function SettingsScreen() {
             iconColor="#34A853"
             iconBg={isDark ? '#1A2E1A' : '#E8F5E9'}
             onPress={() => setShowLanguageMenu(!showLanguageMenu)}
-            rightElement={
-              showLanguageMenu ? (
-                <View style={[styles.languageMenu, { backgroundColor: isDark ? '#2D2D44' : '#F1F3F4', borderColor: isDark ? '#3D3D54' : '#E8EAED' }]}>
-                  <TouchableOpacity
-                    style={[styles.languageOption, { backgroundColor: appLanguage === 'ar' ? '#4285F4' : 'transparent' }]}
-                    onPress={() => handleChangeLanguage('ar')}
-                  >
-                    <Text style={[styles.languageOptionText, { color: appLanguage === 'ar' ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124') }]}>العربية</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.languageOption, { backgroundColor: appLanguage === 'en' ? '#4285F4' : 'transparent' }]}
-                    onPress={() => handleChangeLanguage('en')}
-                  >
-                    <Text style={[styles.languageOptionText, { color: appLanguage === 'en' ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124') }]}>English</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <MaterialIcons name="chevron-right" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
-              )
-            }
+            rightElement={<MaterialIcons name="chevron-right" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />}
           />
         </View>
 
@@ -357,6 +353,21 @@ export default function SettingsScreen() {
             subtitle={`${state.conversations.length} محادثة محفوظة`}
             iconColor="#5C6BC0"
             iconBg={isDark ? '#1A1A2E' : '#EDE7F6'}
+          />
+          <SettingRow
+            icon="save"
+            title="حفظ المحادثات على الجهاز"
+            subtitle={saveHistory ? 'يتم حفظ المحادثات محلياً' : 'لن يتم حفظ المحادثات الجديدة'}
+            iconColor="#5C6BC0"
+            iconBg={isDark ? '#1A1A2E' : '#EDE7F6'}
+            rightElement={
+              <Switch
+                value={saveHistory}
+                onValueChange={handleSaveHistoryChange}
+                trackColor={{ false: isDark ? '#2D2D44' : '#E8EAED', true: '#4285F4' }}
+                thumbColor="#FFFFFF"
+              />
+            }
           />
           <SettingRow
             icon="delete-sweep"
@@ -397,7 +408,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon="speed"
             title="سرعة ونوع الصوت"
-            subtitle={`${ttsVoice === 'default' ? 'الصوت الافتراضي' : ttsVoice === 'ar-SA' ? 'عربي' : 'English'} · ${ttsRate.toFixed(2)}x`}
+            subtitle={`${ttsVoice === 'default' ? 'الصوت الافتراضي' : ttsVoice === 'ar-SA' ? 'عربي' : 'English'} · ${ttsRate.toFixed(2)}x · مستوى ${Math.round(ttsVolume * 100)}%`}
             onPress={() => setShowVoiceSettings(true)}
             iconColor="#7C4DFF"
             iconBg={isDark ? '#211A2E' : '#F3E8FF'}
@@ -411,6 +422,14 @@ export default function SettingsScreen() {
             title="حجم الخط"
             subtitle={fontScale === 'small' ? 'صغير' : fontScale === 'large' ? 'كبير' : 'متوسط'}
             onPress={() => setShowFontSettings(true)}
+            iconColor="#00ACC1"
+            iconBg={isDark ? '#1A2A2E' : '#E0F7FA'}
+          />
+          <SettingRow
+            icon="font-download"
+            title="نوع الخط"
+            subtitle={fontFamily === 'system' ? 'النظام' : fontFamily === 'sans' ? 'Sans' : fontFamily === 'serif' ? 'Serif' : 'Monospace'}
+            onPress={() => setShowFontFamilySettings(true)}
             iconColor="#00ACC1"
             iconBg={isDark ? '#1A2A2E' : '#E0F7FA'}
           />
@@ -446,6 +465,21 @@ export default function SettingsScreen() {
         <View style={{ height: 40 }} />
       </ScrollView>
 
+      <Modal visible={showLanguageMenu} transparent animationType="fade" onRequestClose={() => setShowLanguageMenu(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}> 
+            <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>لغة التطبيق</Text>
+            {(['ar', 'en'] as const).map((lang) => (
+              <TouchableOpacity key={lang} style={[styles.languageModalOption, { backgroundColor: appLanguage === lang ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void handleChangeLanguage(lang)}>
+                <Text style={{ color: appLanguage === lang ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 15, fontWeight: '600' }}>{lang === 'ar' ? 'العربية' : 'English'}</Text>
+                {appLanguage === lang && <MaterialIcons name="check" size={20} color="#FFFFFF" />}
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowLanguageMenu(false)}><Text style={styles.modalCloseText}>إغلاق</Text></TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={showVoiceSettings} transparent animationType="fade" onRequestClose={() => setShowVoiceSettings(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
@@ -453,16 +487,22 @@ export default function SettingsScreen() {
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نوع الصوت</Text>
             <View style={styles.choiceRow}>
               {(['default', 'ar-SA', 'en-US'] as const).map((voice) => (
-                <TouchableOpacity key={voice} style={[styles.choice, { backgroundColor: ttsVoice === voice ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveVoiceSettings(ttsRate, voice)}>
+                <TouchableOpacity key={voice} style={[styles.choice, { backgroundColor: ttsVoice === voice ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveVoiceSettings(ttsRate, voice, ttsVolume)}>
                   <Text style={{ color: ttsVoice === voice ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{voice === 'default' ? 'افتراضي' : voice === 'ar-SA' ? 'عربي' : 'English'}</Text>
                 </TouchableOpacity>
               ))}
             </View>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>السرعة: {ttsRate.toFixed(2)}x</Text>
             <View style={styles.rateRow}>
-              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.max(0.5, Number((ttsRate - 0.1).toFixed(2))), ttsVoice)}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.max(0.5, Number((ttsRate - 0.1).toFixed(2))), ttsVoice, ttsVolume)}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
               <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${((ttsRate - 0.5) / 1) * 100}%` }]} /></View>
-              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.min(1.5, Number((ttsRate + 0.1).toFixed(2))), ttsVoice)}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.min(1.5, Number((ttsRate + 0.1).toFixed(2))), ttsVoice, ttsVolume)}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
+            </View>
+            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>مستوى الصوت: {Math.round(ttsVolume * 100)}%</Text>
+            <View style={styles.rateRow}>
+              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.max(0, Number((ttsVolume - 0.1).toFixed(2))))}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
+              <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${ttsVolume * 100}%` }]} /></View>
+              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.min(1, Number((ttsVolume + 0.1).toFixed(2))))}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
             </View>
             <TouchableOpacity style={styles.modalClose} onPress={() => setShowVoiceSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
           </View>
@@ -482,6 +522,23 @@ export default function SettingsScreen() {
               ))}
             </View>
             <TouchableOpacity style={styles.modalClose} onPress={() => setShowFontSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showFontFamilySettings} transparent animationType="fade" onRequestClose={() => setShowFontFamilySettings(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}> 
+            <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>نوع الخط</Text>
+            <View style={styles.fontChoices}>
+              {(['system', 'sans', 'serif', 'mono'] as const).map((family: FontFamily) => (
+                <TouchableOpacity key={family} style={[styles.fontChoice, { borderColor: fontFamily === family ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: fontFamily === family ? '#4285F422' : 'transparent' }]} onPress={() => { void setFontFamily(family); setShowFontFamilySettings(false); }}>
+                  <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontFamily: family === 'system' ? undefined : family === 'sans' ? 'sans-serif' : family === 'serif' ? 'serif' : 'monospace', fontSize: 16 }}>أ أ</Text>
+                  <Text style={{ color: isDark ? '#9AA0A6' : '#5F6368', fontSize: 11 }}>{family === 'system' ? 'النظام' : family === 'sans' ? 'Sans' : family === 'serif' ? 'Serif' : 'Mono'}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowFontFamilySettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -648,6 +705,14 @@ const styles = StyleSheet.create({
   languageOptionText: {
     fontSize: 14,
     fontWeight: '500',
+  },
+  languageModalOption: {
+    minHeight: 48,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   modalBackdrop: {
     flex: 1,
