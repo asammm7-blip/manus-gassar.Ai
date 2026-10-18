@@ -37,6 +37,7 @@ export default function SettingsScreen() {
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const [themeSelection, setThemeSelection] = useState<'light' | 'dark' | 'system'>('system');
   const [ttsEnabled, setTtsEnabled] = useState(false);
+  const [ttsAutoRead, setTtsAutoRead] = useState(false);
   const [ttsRate, setTtsRate] = useState(0.95);
   const [ttsVolume, setTtsVolume] = useState(1);
   const [ttsVoice, setTtsVoice] = useState('default');
@@ -49,11 +50,12 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     const loadLanguage = async () => {
-      const [savedLanguage, savedName, savedTheme, savedTts, savedTtsRate, savedTtsVoice, savedTtsVolume, savedHistory] = await Promise.all([
+      const [savedLanguage, savedName, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedHistory] = await Promise.all([
         AsyncStorage.getItem('gassar_language'),
         AsyncStorage.getItem('gassar_profile_name'),
         AsyncStorage.getItem('gassar_theme'),
         AsyncStorage.getItem('gassar_tts_enabled'),
+        AsyncStorage.getItem('gassar_tts_auto_read'),
         AsyncStorage.getItem('gassar_tts_rate'),
         AsyncStorage.getItem('gassar_tts_voice'),
         AsyncStorage.getItem('gassar_tts_volume'),
@@ -73,6 +75,7 @@ export default function SettingsScreen() {
       }
       if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') setThemeSelection(savedTheme);
       setTtsEnabled(savedTts === 'true');
+      setTtsAutoRead(savedAutoRead === 'true');
       const parsedRate = Number(savedTtsRate);
       if (Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 1.5) setTtsRate(parsedRate);
       if (savedTtsVoice === 'default' || savedTtsVoice === 'ar-SA' || savedTtsVoice === 'en-US') setTtsVoice(savedTtsVoice);
@@ -127,6 +130,19 @@ export default function SettingsScreen() {
   const handleTtsChange = async (enabled: boolean) => {
     setTtsEnabled(enabled);
     await AsyncStorage.setItem('gassar_tts_enabled', String(enabled));
+    if (!enabled) {
+      setTtsAutoRead(false);
+      await AsyncStorage.setItem('gassar_tts_auto_read', 'false');
+    }
+  };
+
+  const handleAutoReadChange = async (enabled: boolean) => {
+    if (enabled && !ttsEnabled) {
+      setTtsEnabled(true);
+      await AsyncStorage.setItem('gassar_tts_enabled', 'true');
+    }
+    setTtsAutoRead(enabled);
+    await AsyncStorage.setItem('gassar_tts_auto_read', String(enabled));
   };
 
   const saveVoiceSettings = async (rate: number, voice: string, volume = ttsVolume) => {
@@ -412,6 +428,21 @@ export default function SettingsScreen() {
             onPress={() => setShowVoiceSettings(true)}
             iconColor="#7C4DFF"
             iconBg={isDark ? '#211A2E' : '#F3E8FF'}
+          />
+          <SettingRow
+            icon="record-voice-over"
+            title="قراءة الردود تلقائياً"
+            subtitle={ttsAutoRead ? 'سيقرأ آخر رد جديد بصوت عالٍ تلقائياً' : 'القراءة اليدوية من زر الصوت فقط'}
+            iconColor="#FF9800"
+            iconBg={isDark ? '#2E251A' : '#FFF3E0'}
+            rightElement={
+              <Switch
+                value={ttsAutoRead}
+                onValueChange={handleAutoReadChange}
+                trackColor={{ false: isDark ? '#2D2D44' : '#E8EAED', true: '#FF9800' }}
+                thumbColor="#FFFFFF"
+              />
+            }
           />
         </View>
 

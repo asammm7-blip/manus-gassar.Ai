@@ -37,6 +37,7 @@ export default function ChatScreen() {
   const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const speechSessionRef = useRef(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const initialSentRef = useRef(false);
   const params = useLocalSearchParams<{ id: string; initialMessage?: string; initialAttachments?: string }>();
@@ -45,10 +46,20 @@ export default function ChatScreen() {
   useSpeechRecognitionEvent('start', () => setIsListening(true));
   useSpeechRecognitionEvent('end', () => setIsListening(false));
   useSpeechRecognitionEvent('result', (event) => {
-    const transcript = event.results[0]?.transcript?.trim();
+    const transcript = event.results[event.results.length - 1]?.transcript?.trim();
     if (transcript) setInputText(transcript);
   });
-  useSpeechRecognitionEvent('error', () => setIsListening(false));
+  useSpeechRecognitionEvent('error', (event) => {
+    speechSessionRef.current = false;
+    setIsListening(false);
+    if (event.error !== 'no-speech' && event.error !== 'aborted' && event.error !== 'speech-timeout') {
+      Alert.alert('تعذر الإدخال الصوتي', event.message || 'تحقق من محرك التعرف الصوتي وصلاحيات الميكروفون في Android.');
+    }
+  });
+
+  useEffect(() => () => {
+    if (speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
+  }, []);
 
   useEffect(() => {
     if (conversationId) selectConversation(conversationId);
@@ -108,16 +119,33 @@ export default function ChatScreen() {
 
   const handleVoiceInput = async () => {
     if (isListening) {
+      speechSessionRef.current = false;
       ExpoSpeechRecognitionModule.stop();
       return;
     }
-    const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('صلاحية الإدخال الصوتي', 'اسمح للتطبيق باستخدام الميكروفون والتعرف على الكلام من إعدادات الجهاز.');
-      return;
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('صلاحية الإدخال الصوتي', 'اسمح للتطبيق باستخدام الميكروفون والتعرف على الكلام من إعدادات الجهاز.');
+        return;
+      }
+      Keyboard.dismiss();
+      speechSessionRef.current = true;
+      ExpoSpeechRecognitionModule.start({
+        lang: 'ar-SA',
+        interimResults: true,
+        continuous: false,
+        addsPunctuation: true,
+        ...(Platform.OS === 'android' ? {
+          androidRecognitionServicePackage: 'com.google.android.googlequicksearchbox',
+          androidIntentOptions: { EXTRA_PREFER_OFFLINE: true },
+        } : {}),
+      });
+    } catch (error) {
+      speechSessionRef.current = false;
+      setIsListening(false);
+      Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت/تفعيل محرك Google Speech في Android.\n${String(error)}`);
     }
-    Keyboard.dismiss();
-    ExpoSpeechRecognitionModule.start({ lang: 'ar-SA', interimResults: true, continuous: false });
   };
 
   return (
@@ -189,6 +217,7 @@ export default function ChatScreen() {
                     onFeedback={(feedback) => void updateMessage(message.id, { feedback })}
                     onRegenerate={() => void regenerateResponse(message.id)}
                     onVersionChange={(activeVersion) => void updateMessage(message.id, { activeVersion, content: (message.versions ?? [message.content])[activeVersion] })}
+                    isLatest={message.id === state.currentConversation?.messages.filter((item) => item.role === 'assistant').at(-1)?.id}
                   />
                 )}
               </View>

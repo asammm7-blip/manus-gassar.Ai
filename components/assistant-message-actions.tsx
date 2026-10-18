@@ -1,9 +1,8 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import * as Speech from 'expo-speech';
 import { MaterialIcons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getTtsSettings, speakResponse, stopSpeaking } from '@/lib/tts-service';
 
 interface AssistantMessageActionsProps {
   content: string;
@@ -14,6 +13,7 @@ interface AssistantMessageActionsProps {
   onFeedback: (feedback: 'up' | 'down' | null) => void;
   onRegenerate: () => void;
   onVersionChange: (version: number) => void;
+  isLatest?: boolean;
 }
 
 export function AssistantMessageActions({
@@ -25,28 +25,40 @@ export function AssistantMessageActions({
   onFeedback,
   onRegenerate,
   onVersionChange,
+  isLatest = false,
 }: AssistantMessageActionsProps) {
   const muted = isDark ? '#A7B0C0' : '#687076';
   const active = '#4285F4';
   const surface = isDark ? '#20263A' : '#F1F5FA';
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const lastAutoReadRef = useRef('');
 
-  const speakResponse = async () => {
-    const [savedRate, savedVoice, savedVolume] = await Promise.all([
-      AsyncStorage.getItem('gassar_tts_rate'),
-      AsyncStorage.getItem('gassar_tts_voice'),
-      AsyncStorage.getItem('gassar_tts_volume'),
-    ]);
-    const rate = Number(savedRate);
-    const volume = Number(savedVolume);
-    const options: Speech.SpeechOptions = {
-      language: 'ar-SA',
-      rate: Number.isFinite(rate) && rate > 0 ? rate : 0.95,
-      volume: Number.isFinite(volume) && volume >= 0 && volume <= 1 ? volume : 1,
-    };
-    if (savedVoice && savedVoice !== 'default') options.voice = savedVoice;
-    await Speech.stop();
-    Speech.speak(content, options);
+  const handleSpeak = async () => {
+    if (isSpeaking) {
+      await stopSpeaking();
+      setIsSpeaking(false);
+      return;
+    }
+    const settings = await getTtsSettings();
+    if (!settings.enabled) return;
+    await speakResponse(content, settings);
+    setIsSpeaking(true);
   };
+
+  useEffect(() => {
+    if (!isLatest || !content.trim() || content === lastAutoReadRef.current) return;
+    let cancelled = false;
+    void getTtsSettings().then((settings) => {
+      if (cancelled || !settings.enabled || !settings.autoRead) return;
+      lastAutoReadRef.current = content;
+      void speakResponse(content, settings).then(() => {
+        if (!cancelled) setIsSpeaking(true);
+      });
+    });
+    return () => { cancelled = true; };
+  }, [content, isLatest]);
+
+  useEffect(() => () => { void stopSpeaking(); }, []);
 
   return (
     <View style={styles.container}>
@@ -60,8 +72,8 @@ export function AssistantMessageActions({
         <TouchableOpacity accessibilityLabel="نسخ الرد" style={styles.action} onPress={() => void Clipboard.setStringAsync(content)}>
           <MaterialIcons name="content-copy" size={18} color={muted} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityLabel="قراءة الرد بصوت عال" style={styles.action} onPress={() => void speakResponse()}>
-          <MaterialIcons name="volume-up" size={18} color={muted} />
+        <TouchableOpacity accessibilityLabel={isSpeaking ? 'إيقاف قراءة الرد' : 'قراءة الرد بصوت عال'} style={styles.action} onPress={() => void handleSpeak()}>
+          <MaterialIcons name={isSpeaking ? 'stop' : 'volume-up'} size={18} color={isSpeaking ? active : muted} />
         </TouchableOpacity>
         <TouchableOpacity accessibilityLabel="مشاركة الرد" style={styles.action} onPress={() => void Share.share({ message: content })}>
           <MaterialIcons name="share" size={18} color={muted} />
