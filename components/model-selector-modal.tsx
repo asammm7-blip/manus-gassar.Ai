@@ -10,9 +10,11 @@ import {
   Alert,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { localModelManager, LocalModel, ModelLoadingState } from '@/lib/local-model-manager';
 import { useColors } from '@/hooks/use-colors';
+import { cloudModelService } from '@/lib/cloud-model-service';
 
 interface ModelSelectorModalProps {
   visible: boolean;
@@ -22,6 +24,7 @@ interface ModelSelectorModalProps {
 
 export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelSelectorModalProps) {
   const colors = useColors();
+  const router = useRouter();
   const isDark = colors.background === '#0D0D1A';
   const [models, setModels] = useState<LocalModel[]>([]);
   const [loadingState, setLoadingState] = useState<ModelLoadingState>({
@@ -31,6 +34,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
     selectedModel: null,
   });
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  const cloudModels = cloudModelService.getAvailableModels();
 
   useEffect(() => {
     const unsubscribe = localModelManager.subscribe((state) => {
@@ -78,6 +82,48 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
       }
     } catch (error) {
       Alert.alert('خطأ', `فشل في تفعيل النموذج: ${String(error)}`);
+      setSelectedModelId(null);
+    }
+  };
+
+  const handleActivateCloudModel = async (model: typeof cloudModels[number]) => {
+    try {
+      const configured = await cloudModelService.hasApiKey(model.provider);
+      if (!configured) {
+        Alert.alert(
+          'مفتاح API مطلوب',
+          `احفظ مفتاح ${cloudModelService.getProviderLabel(model.provider)} من شاشة النماذج السحابية أولاً.`,
+          [
+            { text: 'إلغاء', style: 'cancel' },
+            { text: 'إعداد المفاتيح', onPress: () => { onClose(); router.push('/cloud-model-settings' as any); } },
+          ],
+        );
+        return;
+      }
+      setSelectedModelId(model.id);
+      onModelSelected({
+        id: model.id,
+        name: model.name,
+        path: '',
+        size: 0,
+        type: 'language',
+        isLoaded: false,
+        isActive: true,
+        version: 'cloud',
+        description: model.description,
+        source: 'cloud',
+        provider: model.provider,
+        remoteModel: model.model,
+        capabilities: {
+          vision: model.capabilities.vision,
+          thinking: model.capabilities.reasoning,
+          tools: model.capabilities.tools,
+          embeddings: false,
+        },
+      });
+      onClose();
+    } catch (error) {
+      Alert.alert('خطأ', `فشل تفعيل النموذج السحابي: ${String(error)}`);
       setSelectedModelId(null);
     }
   };
@@ -172,6 +218,27 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
           <MaterialIcons name="add" size={20} color="#FFFFFF" />
           <Text style={styles.addButtonText}>اختيار نموذج جديد</Text>
         </TouchableOpacity>
+
+        <View style={[styles.cloudSection, { borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+          <View style={styles.cloudSectionHeader}>
+            <MaterialIcons name="cloud" size={20} color="#7C4DFF" />
+            <Text style={[styles.cloudSectionTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>النماذج السحابية</Text>
+          </View>
+          {cloudModels.map((model) => (
+            <TouchableOpacity
+              key={model.id}
+              style={[styles.cloudModelRow, { backgroundColor: isDark ? '#1A1A2E' : '#F8F9FA', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}
+              onPress={() => void handleActivateCloudModel(model)}
+              disabled={loadingState.status === 'initializing'}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cloudModelName, { color: isDark ? '#E8EAED' : '#202124' }]}>{model.name}</Text>
+                <Text style={[styles.cloudModelProvider, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>{cloudModelService.getProviderLabel(model.provider)} · {model.description}</Text>
+              </View>
+              <MaterialIcons name="arrow-forward-ios" size={16} color="#7C4DFF" />
+            </TouchableOpacity>
+          ))}
+        </View>
 
         {/* Models List */}
         <ScrollView style={styles.modelsList}>
@@ -444,6 +511,42 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '600',
+  },
+  cloudSection: {
+    marginHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  cloudSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  cloudSectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  cloudModelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 8,
+  },
+  cloudModelName: {
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'right',
+  },
+  cloudModelProvider: {
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 3,
+    textAlign: 'right',
   },
   closeButton: {
     marginHorizontal: 16,
