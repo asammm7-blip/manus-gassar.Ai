@@ -2,6 +2,7 @@ import React, { createContext, useContext, useReducer, useCallback, useEffect } 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { localModelManager, LocalModel } from './local-model-manager';
 import { geminiService } from './gemini-service';
+import { cloudModelService } from './cloud-model-service';
 import { canSendMessage, type ConnectionMode } from '@/src/chat/connection-mode';
 
 export interface Message {
@@ -226,6 +227,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
   const selectModel = useCallback(async (model: LocalModel) => {
     try {
+      if (model.source === 'cloud' && model.provider && model.remoteModel) {
+        dispatch({ type: 'SET_LOADING', payload: true });
+        await geminiService.setOnlineStatus(true);
+        dispatch({ type: 'SET_CONNECTION_MODE', payload: 'online' });
+        dispatch({ type: 'SET_ACTIVE_MODEL', payload: model });
+        dispatch({ type: 'SET_LOADING', payload: false });
+        dispatch({ type: 'SET_ERROR', payload: null });
+        await AsyncStorage.setItem('connectionMode', 'online');
+        await AsyncStorage.setItem('activeModel', JSON.stringify(model));
+        return;
+      }
       dispatch({ type: 'SHOW_USER_MESSAGE', payload: 'هل تريد اختيار نموذج؟' });
       dispatch({ type: 'SET_LOADING', payload: true });
       dispatch({ type: 'SHOW_USER_MESSAGE', payload: 'تم تحميل النموذج بنجاح' });
@@ -277,11 +289,22 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 .slice(-12)
                 .map((message) => ({ role: message.role, content: message.content })),
             })
-          : (await geminiService.generateResponse(
-              content,
-              state.activeModel?.name || 'gemini-pro',
-              state.modelSettings.systemInstructions,
-            )).text;
+          : state.activeModel?.source === 'cloud' && state.activeModel.provider && state.activeModel.remoteModel
+            ? await cloudModelService.generateResponse({
+                provider: state.activeModel.provider,
+                model: state.activeModel.remoteModel,
+                userMessage: content,
+                systemPrompt: state.modelSettings.systemInstructions,
+                history: state.currentConversation.messages.slice(-12).map((message) => ({ role: message.role, content: message.content })),
+                temperature: state.modelSettings.temperature,
+                topP: state.modelSettings.topP,
+                maxOutputTokens: state.modelSettings.nPredict,
+              })
+            : (await geminiService.generateResponse(
+                content,
+                state.activeModel?.name || 'gemini-pro',
+                state.modelSettings.systemInstructions,
+              )).text;
 
         const assistantMessage: Message = {
           id: `msg_${Date.now() + 1}`,
@@ -393,7 +416,18 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             nPredict: state.modelSettings.nPredict,
             history: conversation.messages.slice(0, assistantIndex - 1).slice(-12).map((message) => ({ role: message.role, content: message.content })),
           })
-        : (await geminiService.generateResponse(userMessage.content, state.activeModel?.name || 'gemini-pro', state.modelSettings.systemInstructions)).text;
+        : state.activeModel?.source === 'cloud' && state.activeModel.provider && state.activeModel.remoteModel
+          ? await cloudModelService.generateResponse({
+              provider: state.activeModel.provider,
+              model: state.activeModel.remoteModel,
+              userMessage: userMessage.content,
+              systemPrompt: state.modelSettings.systemInstructions,
+              history: conversation.messages.slice(0, assistantIndex).slice(-12).map((message) => ({ role: message.role, content: message.content })),
+              temperature: state.modelSettings.temperature,
+              topP: state.modelSettings.topP,
+              maxOutputTokens: state.modelSettings.nPredict,
+            })
+          : (await geminiService.generateResponse(userMessage.content, state.activeModel?.name || 'gemini-pro', state.modelSettings.systemInstructions)).text;
       const versions = [...(assistant.versions ?? [assistant.content]), response];
       await updateMessage(messageId, { content: response, versions, activeVersion: versions.length - 1, feedback: null });
     } finally {

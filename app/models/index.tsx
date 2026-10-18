@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
-import { geminiService } from '@/lib/gemini-service';
+import { cloudModelService } from '@/lib/cloud-model-service';
 
 type TabType = 'installed' | 'cloud' | 'available';
 
@@ -25,20 +25,28 @@ export default function ModelsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, selectModel, setConnectionMode } = useChatContext();
+  const { state, selectModel } = useChatContext();
   const [activeTab, setActiveTab] = useState<TabType>('installed');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState(0);
   const [installedModels, setInstalledModels] = useState<LocalModel[]>([]);
 
   const isDark = colors.background === '#0D0D1A';
 
-  const cloudModels = geminiService.getAvailableModels().map((model) => ({
-    ...model,
-    source: 'cloud',
+  const cloudModels = cloudModelService.getAvailableModels().map((model) => ({
+    id: model.id,
+    name: model.name,
+    path: '',
+    size: 0,
+    isLoaded: false,
+    isActive: state.activeModel?.id === model.id,
+    version: 'cloud',
+    description: model.description,
+    source: 'cloud' as const,
+    provider: model.provider,
+    remoteModel: model.model,
+    capabilities: model.capabilities,
     type: 'language',
-    size: 'سحابي',
-    description: `${model.name} عبر وضع الاتصال السحابي`,
+    displaySize: 'سحابي',
   }));
   const availableModels = [
     { id: 'gemma-3', name: 'Gemma 3', type: 'language', size: 'حسب الإصدار', description: 'نموذج Google مفتوح المصدر', downloadUrl: 'https://ai.google.dev/gemma' },
@@ -66,8 +74,20 @@ export default function ModelsScreen() {
   const handleActivateModel = useCallback(async (model: any) => {
     try {
       if (model.source === 'cloud') {
-        await setConnectionMode('online');
-        Alert.alert('تم الاختيار', `سيتم استخدام ${model.name} في وضع الأونلاين`);
+        const configured = await cloudModelService.hasApiKey(model.provider);
+        if (!configured) {
+          Alert.alert(
+            'مفتاح API مطلوب',
+            `أضف مفتاح ${cloudModelService.getProviderLabel(model.provider)} أولاً حتى يتمكن التطبيق من الاتصال بالنموذج.`,
+            [
+              { text: 'لاحقاً', style: 'cancel' },
+              { text: 'إعداد المفاتيح', onPress: () => router.push('/cloud-model-settings' as any) },
+            ],
+          );
+          return;
+        }
+        await selectModel(model as LocalModel);
+        Alert.alert('تم التفعيل', `تم ربط ${model.name} بالدردشة السحابية.`);
         return;
       }
       await selectModel(model as LocalModel);
@@ -76,7 +96,7 @@ export default function ModelsScreen() {
     } catch (error) {
       Alert.alert('خطأ', `فشل تفعيل النموذج: ${String(error)}`);
     }
-  }, [refreshModels, selectModel, setConnectionMode]);
+  }, [refreshModels, router, selectModel]);
 
   const handleLoadFromFile = useCallback(async () => {
     try {
@@ -168,7 +188,7 @@ export default function ModelsScreen() {
               {item.description}
             </Text>
             <Text style={{ color: colors.muted, fontSize: 11, marginTop: 4 }}>
-              الحجم: {item.size}
+              {item.source === 'cloud' ? `المزود: ${cloudModelService.getProviderLabel(item.provider)}` : `الحجم: ${item.size}`}
             </Text>
           </View>
           <View style={{ marginLeft: 12 }}>
@@ -218,6 +238,13 @@ export default function ModelsScreen() {
         <Text style={{ color: colors.foreground, fontSize: 24, fontWeight: 'bold' }}>
           النماذج
         </Text>
+        <TouchableOpacity
+          onPress={() => router.push('/cloud-model-settings' as any)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, alignSelf: 'flex-start' }}
+        >
+          <MaterialIcons name="vpn-key" size={16} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>إدارة مفاتيح النماذج السحابية</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Tabs */}

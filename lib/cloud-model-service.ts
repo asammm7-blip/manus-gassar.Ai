@@ -1,0 +1,218 @@
+import * as SecureStore from 'expo-secure-store';
+
+export type CloudProvider = 'gemini' | 'openai' | 'anthropic' | 'openrouter';
+
+export interface CloudModelDefinition {
+  id: string;
+  provider: CloudProvider;
+  model: string;
+  name: string;
+  description: string;
+  capabilities: { vision: boolean; tools: boolean; reasoning: boolean };
+}
+
+export interface CloudGenerationOptions {
+  provider: CloudProvider;
+  model: string;
+  userMessage: string;
+  systemPrompt?: string;
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  temperature?: number;
+  topP?: number;
+  maxOutputTokens?: number;
+}
+
+const CLOUD_KEY_PREFIX = 'gassar_cloud_api_key_';
+
+const CLOUD_MODELS: CloudModelDefinition[] = [
+  {
+    id: 'cloud-gemini-2-5-flash',
+    provider: 'gemini',
+    model: 'gemini-2.5-flash',
+    name: 'Gemini 2.5 Flash',
+    description: 'سريع ومتوازن من Google Gemini',
+    capabilities: { vision: true, tools: true, reasoning: true },
+  },
+  {
+    id: 'cloud-gemini-2-5-flash-lite',
+    provider: 'gemini',
+    model: 'gemini-2.5-flash-lite',
+    name: 'Gemini 2.5 Flash-Lite',
+    description: 'خفيف وسريع للاستخدام اليومي',
+    capabilities: { vision: true, tools: true, reasoning: false },
+  },
+  {
+    id: 'cloud-openai-gpt-4o-mini',
+    provider: 'openai',
+    model: 'gpt-4o-mini',
+    name: 'GPT-4o mini',
+    description: 'نموذج OpenAI سريع واقتصادي',
+    capabilities: { vision: true, tools: true, reasoning: false },
+  },
+  {
+    id: 'cloud-openai-gpt-4-1-mini',
+    provider: 'openai',
+    model: 'gpt-4.1-mini',
+    name: 'GPT-4.1 mini',
+    description: 'فهم قوي وسياق طويل عبر OpenAI',
+    capabilities: { vision: true, tools: true, reasoning: true },
+  },
+  {
+    id: 'cloud-anthropic-haiku',
+    provider: 'anthropic',
+    model: 'claude-3-5-haiku-latest',
+    name: 'Claude 3.5 Haiku',
+    description: 'ردود سريعة وكتابة جيدة من Anthropic',
+    capabilities: { vision: false, tools: true, reasoning: false },
+  },
+  {
+    id: 'cloud-openrouter-deepseek',
+    provider: 'openrouter',
+    model: 'deepseek/deepseek-chat',
+    name: 'DeepSeek Chat',
+    description: 'نموذج متعدد الخيارات عبر OpenRouter',
+    capabilities: { vision: false, tools: false, reasoning: true },
+  },
+];
+
+const providerLabels: Record<CloudProvider, string> = {
+  gemini: 'Google Gemini',
+  openai: 'OpenAI',
+  anthropic: 'Anthropic Claude',
+  openrouter: 'OpenRouter',
+};
+
+function keyName(provider: CloudProvider) {
+  return `${CLOUD_KEY_PREFIX}${provider}`;
+}
+
+async function parseError(response: Response, provider: CloudProvider): Promise<Error> {
+  let detail = '';
+  try {
+    const data = await response.json() as { error?: { message?: string } | string; message?: string };
+    const error = data.error;
+    detail = typeof error === 'string' ? error : error?.message || data.message || '';
+  } catch {
+    detail = '';
+  }
+  return new Error(`${providerLabels[provider]} رفض الطلب (${response.status})${detail ? `: ${detail}` : ''}`);
+}
+
+export class CloudModelService {
+  getAvailableModels(): CloudModelDefinition[] {
+    return CLOUD_MODELS.map((model) => ({ ...model, capabilities: { ...model.capabilities } }));
+  }
+
+  getProviderLabel(provider: CloudProvider): string {
+    return providerLabels[provider];
+  }
+
+  async hasApiKey(provider: CloudProvider): Promise<boolean> {
+    const value = await SecureStore.getItemAsync(keyName(provider));
+    return Boolean(value?.trim());
+  }
+
+  async saveApiKey(provider: CloudProvider, apiKey: string): Promise<void> {
+    const normalized = apiKey.trim();
+    if (!normalized) throw new Error('مفتاح API لا يمكن أن يكون فارغاً');
+    await SecureStore.setItemAsync(keyName(provider), normalized);
+  }
+
+  async removeApiKey(provider: CloudProvider): Promise<void> {
+    await SecureStore.deleteItemAsync(keyName(provider));
+  }
+
+  async generateResponse(options: CloudGenerationOptions): Promise<string> {
+    const apiKey = await SecureStore.getItemAsync(keyName(options.provider));
+    if (!apiKey) throw new Error(`لم يتم حفظ مفتاح ${providerLabels[options.provider]}`);
+
+    switch (options.provider) {
+      case 'gemini': return this.generateGemini(apiKey, options);
+      case 'openai': return this.generateOpenAI(apiKey, options);
+      case 'anthropic': return this.generateAnthropic(apiKey, options);
+      case 'openrouter': return this.generateOpenAI(apiKey, options, 'https://openrouter.ai/api/v1/chat/completions');
+    }
+  }
+
+  private async generateGemini(apiKey: string, options: CloudGenerationOptions): Promise<string> {
+    const history = (options.history || []).map((message) => ({
+      role: message.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: message.content }],
+    }));
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: options.systemPrompt ? { parts: [{ text: options.systemPrompt }] } : undefined,
+        contents: [...history, { role: 'user', parts: [{ text: options.userMessage }] }],
+        generationConfig: {
+          temperature: options.temperature ?? 0.7,
+          topP: options.topP ?? 0.95,
+          maxOutputTokens: options.maxOutputTokens ?? 2048,
+        },
+      }),
+    });
+    if (!response.ok) throw await parseError(response, 'gemini');
+    const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+    const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
+    if (!text) throw new Error('لم يرجع Gemini نصاً صالحاً');
+    return text;
+  }
+
+  private async generateOpenAI(apiKey: string, options: CloudGenerationOptions, endpoint = 'https://api.openai.com/v1/chat/completions'): Promise<string> {
+    const messages = [
+      ...(options.systemPrompt ? [{ role: 'system', content: options.systemPrompt }] : []),
+      ...(options.history || []).map((message) => ({ role: message.role, content: message.content })),
+      { role: 'user', content: options.userMessage },
+    ];
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        ...(options.provider === 'openrouter' ? { 'HTTP-Referer': 'https://gassar.ai', 'X-Title': 'Gassar.AI' } : {}),
+      },
+      body: JSON.stringify({
+        model: options.model,
+        messages,
+        temperature: options.temperature ?? 0.7,
+        top_p: options.topP ?? 0.95,
+        max_tokens: options.maxOutputTokens ?? 2048,
+      }),
+    });
+    if (!response.ok) throw await parseError(response, options.provider);
+    const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+    const text = data.choices?.[0]?.message?.content?.trim();
+    if (!text) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
+    return text;
+  }
+
+  private async generateAnthropic(apiKey: string, options: CloudGenerationOptions): Promise<string> {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: options.model,
+        system: options.systemPrompt || undefined,
+        messages: [
+          ...(options.history || []).map((message) => ({ role: message.role, content: message.content })),
+          { role: 'user', content: options.userMessage },
+        ],
+        temperature: options.temperature ?? 0.7,
+        top_p: options.topP ?? 0.95,
+        max_tokens: options.maxOutputTokens ?? 2048,
+      }),
+    });
+    if (!response.ok) throw await parseError(response, 'anthropic');
+    const data = await response.json() as { content?: Array<{ type?: string; text?: string }> };
+    const text = data.content?.filter((part) => part.type === 'text').map((part) => part.text || '').join('').trim();
+    if (!text) throw new Error('لم يرجع Claude نصاً صالحاً');
+    return text;
+  }
+}
+
+export const cloudModelService = new CloudModelService();

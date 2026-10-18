@@ -11,6 +11,7 @@ import {
   sanitizeModelFileName,
   validateModelMetadata,
 } from '@/src/ml/model-safety';
+import type { CloudProvider } from './cloud-model-service';
 
 export interface LocalModel {
   id: string;
@@ -22,6 +23,9 @@ export interface LocalModel {
   isActive: boolean;
   version: string;
   description: string;
+  source?: 'local' | 'cloud';
+  provider?: CloudProvider;
+  remoteModel?: string;
   capabilities?: {
     vision: boolean;
     thinking: boolean;
