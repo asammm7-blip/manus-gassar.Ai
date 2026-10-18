@@ -163,8 +163,19 @@ export default function ChatScreen() {
           {state.currentConversation && state.currentConversation.messages.length > 0 ? (
             state.currentConversation.messages.map((message) => (
               <View key={message.id} style={message.role === 'user' ? styles.userMessageGroup : styles.assistantMessageGroup}>
-                <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble]}>
-                    <Text style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : isDark ? '#E8EAED' : '#202124', fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
+                {message.role === 'assistant' && (
+                  <View style={styles.assistantMeta}>
+                    <View style={styles.assistantAvatar}>
+                      <MaterialIcons name="auto-awesome" size={13} color="#FFFFFF" />
+                    </View>
+                    <Text style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>Gassar.AI</Text>
+                  </View>
+                )}
+                <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
+                  backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
+                  borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
+                }]}>
+                    <Text style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
                     {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
                   </Text>
                 </View>
@@ -348,30 +359,52 @@ const styles = StyleSheet.create({
   },
   messageBubble: {
     marginVertical: 6,
-    maxWidth: '85%',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
+    maxWidth: '88%',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 20,
+    borderWidth: 1,
   },
   userMessageGroup: {
     alignItems: 'flex-end',
-    marginBottom: 8,
+    marginBottom: 14,
   },
   assistantMessageGroup: {
     alignItems: 'flex-start',
-    marginBottom: 12,
+    marginBottom: 18,
+  },
+  assistantMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 1,
+    marginLeft: 4,
+  },
+  assistantAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#7C3AED',
+  },
+  assistantName: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
   userBubble: {
     alignSelf: 'flex-end',
-    backgroundColor: '#4285F4',
+    borderBottomRightRadius: 6,
   },
   assistantBubble: {
     alignSelf: 'flex-start',
-    backgroundColor: '#F1F3F4',
+    borderBottomLeftRadius: 6,
   },
   messageContent: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 23,
+    letterSpacing: 0.1,
   },
   emptyState: {
     alignItems: 'center',
