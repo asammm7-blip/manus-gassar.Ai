@@ -16,6 +16,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { useColors } from '@/hooks/use-colors';
+import { validateAttachments, type ChatAttachment } from '@/lib/attachment-service';
 
 const { width } = Dimensions.get('window');
 
@@ -110,10 +111,22 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
       const result = await DocumentPicker.getDocumentAsync({
         type: '*/*',
         copyToCacheDirectory: true,
+        multiple: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        onMediaSelected('file', result.assets[0]);
+        try {
+          const files = result.assets.map((asset) => ({
+            type: 'file' as const,
+            data: asset,
+            name: asset.name,
+          }));
+          validateAttachments(files as ChatAttachment[]);
+          files.forEach((file) => onMediaSelected('file', file.data));
+        } catch (error) {
+          Alert.alert('ملف غير مدعوم', String(error).replace(/^Error:\s*/i, ''));
+          return;
+        }
         onClose();
       }
     } catch (error) {

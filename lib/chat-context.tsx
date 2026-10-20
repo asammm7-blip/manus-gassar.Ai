@@ -4,13 +4,14 @@ import { localModelManager, LocalModel } from './local-model-manager';
 import { geminiService } from './gemini-service';
 import { cloudModelService } from './cloud-model-service';
 import { canSendMessage, type ConnectionMode } from '@/src/chat/connection-mode';
+import { buildAttachmentContext, prepareInlineAttachments, validateAttachments, type ChatAttachment } from './attachment-service';
 
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
-  attachments?: Array<{ type: string; data: unknown; name?: string }>;
+  attachments?: ChatAttachment[];
   feedback?: 'up' | 'down' | null;
   versions?: string[];
   activeVersion?: number;
@@ -267,18 +268,24 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
+        const validatedAttachments = validateAttachments(attachments || []);
+        const attachmentContext = buildAttachmentContext(validatedAttachments);
+        const modelPrompt = `${content}${attachmentContext}`;
+        const inlineAttachments = state.connectionMode !== 'offline' && state.activeModel?.source === 'cloud'
+          ? await prepareInlineAttachments(validatedAttachments)
+          : [];
         dispatch({ type: 'SET_LOADING', payload: true });
         const userMessage: Message = {
           id: `msg_${Date.now()}`,
           role: 'user',
           content,
           timestamp: Date.now(),
-          attachments: attachments.length > 0 ? attachments : undefined,
+          attachments: validatedAttachments.length > 0 ? validatedAttachments : undefined,
         };
         dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
 
         const response = state.connectionMode === 'offline'
-          ? await localModelManager.generateResponseWithModel(content, {
+          ? await localModelManager.generateResponseWithModel(modelPrompt, {
               systemInstructions: state.modelSettings.systemInstructions,
               temperature: state.modelSettings.temperature,
               topK: state.modelSettings.topK,
@@ -293,15 +300,16 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             ? await cloudModelService.generateResponse({
                 provider: state.activeModel.provider,
                 model: state.activeModel.remoteModel,
-                userMessage: content,
+                userMessage: modelPrompt,
                 systemPrompt: state.modelSettings.systemInstructions,
                 history: state.currentConversation.messages.slice(-12).map((message) => ({ role: message.role, content: message.content })),
                 temperature: state.modelSettings.temperature,
                 topP: state.modelSettings.topP,
                 maxOutputTokens: state.modelSettings.nPredict,
+                attachments: inlineAttachments,
               })
             : (await geminiService.generateResponse(
-                content,
+                modelPrompt,
                 state.activeModel?.name || 'gemini-pro',
                 state.modelSettings.systemInstructions,
               )).text;

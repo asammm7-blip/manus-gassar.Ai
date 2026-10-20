@@ -1,0 +1,127 @@
+export type ChatAttachmentType = 'camera' | 'image' | 'file' | 'link';
+
+export interface ChatAttachmentData {
+  uri?: string;
+  url?: string;
+  name?: string;
+  mimeType?: string;
+  size?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface ChatAttachment {
+  type: ChatAttachmentType;
+  data: ChatAttachmentData;
+  name?: string;
+}
+
+export type PreparedInlineAttachment = {
+  type: 'image' | 'file';
+  name: string;
+  mimeType: string;
+  base64: string;
+};
+
+export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
+export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'video/', 'text/'];
+const ALLOWED_MIME_TYPES = new Set([
+  'application/pdf',
+  'application/json',
+  'application/rtf',
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+]);
+
+export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment {
+  const data = attachment.data || {};
+  return {
+    type: attachment.type,
+    name: attachment.name || data.name || 'مرفق',
+    data: {
+      ...data,
+      name: attachment.name || data.name || 'مرفق',
+      mimeType: data.mimeType || inferMimeType(data.name || attachment.name || ''),
+    },
+  };
+}
+
+export function validateAttachments(attachments: ChatAttachment[]): ChatAttachment[] {
+  const normalized = attachments.map(normalizeAttachment);
+  for (const attachment of normalized) {
+    if (attachment.type === 'link') {
+      if (!attachment.data.url || !/^https?:\/\//i.test(attachment.data.url)) {
+        throw new Error(`الرابط غير صالح: ${attachment.data.url || 'فارغ'}`);
+      }
+      continue;
+    }
+    const size = attachment.data.size;
+    if (typeof size === 'number' && size > MAX_ATTACHMENT_BYTES) {
+      throw new Error(`الملف «${attachment.name}» أكبر من الحد المدعوم (512 MB).`);
+    }
+    const mimeType = attachment.data.mimeType || 'application/octet-stream';
+    if (!isSupportedMimeType(mimeType)) {
+      throw new Error(`نوع الملف «${attachment.name}» غير مدعوم (${mimeType}).`);
+    }
+    if (!attachment.data.uri) {
+      throw new Error(`تعذر الوصول إلى الملف «${attachment.name}». أعد اختياره من الجهاز.`);
+    }
+  }
+  return normalized;
+}
+
+export function isSupportedMimeType(mimeType: string): boolean {
+  return ALLOWED_MIME_TYPES.has(mimeType) || ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix));
+}
+
+export function buildAttachmentContext(attachments: ChatAttachment[]): string {
+  if (!attachments.length) return '';
+  const lines = attachments.map((attachment) => {
+    const data = attachment.data;
+    if (attachment.type === 'link') return `- رابط: ${data.url}`;
+    const size = typeof data.size === 'number' ? `، الحجم ${formatBytes(data.size)}` : '';
+    return `- ${attachment.name || data.name || 'مرفق'} (${data.mimeType || 'نوع غير معروف'}${size})`;
+  });
+  return `\n\n[مرفقات الرسالة — استخدمها في الإجابة إن كان النموذج يدعمها]\n${lines.join('\n')}`;
+}
+
+export async function prepareInlineAttachments(attachments: ChatAttachment[]): Promise<PreparedInlineAttachment[]> {
+  const prepared: PreparedInlineAttachment[] = [];
+  for (const attachment of attachments) {
+    if (attachment.type === 'link' || !attachment.data.uri) continue;
+    const mimeType = attachment.data.mimeType || 'application/octet-stream';
+    const size = attachment.data.size;
+    if (typeof size === 'number' && size > MAX_INLINE_ATTACHMENT_BYTES) continue;
+    if (!mimeType.startsWith('image/') && mimeType !== 'application/pdf' && !mimeType.startsWith('text/')) continue;
+    const FileSystem = await import('expo-file-system/legacy');
+    const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
+    prepared.push({ type: attachment.type === 'image' || attachment.type === 'camera' ? 'image' : 'file', name: attachment.name || 'مرفق', mimeType, base64 });
+  }
+  return prepared;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function inferMimeType(name: string): string {
+  const extension = name.toLowerCase().split('.').pop();
+  const map: Record<string, string> = {
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+    pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', json: 'application/json',
+    doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', mov: 'video/quicktime',
+  };
+  return (extension && map[extension]) || 'application/octet-stream';
+}

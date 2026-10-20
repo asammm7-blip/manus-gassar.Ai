@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import type { PreparedInlineAttachment } from './attachment-service';
 
 export type CloudProvider = 'gemini' | 'openai' | 'anthropic' | 'openrouter';
 
@@ -20,6 +21,7 @@ export interface CloudGenerationOptions {
   temperature?: number;
   topP?: number;
   maxOutputTokens?: number;
+  attachments?: PreparedInlineAttachment[];
 }
 
 const CLOUD_KEY_PREFIX = 'gassar_cloud_api_key_';
@@ -144,7 +146,15 @@ export class CloudModelService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: options.systemPrompt ? { parts: [{ text: options.systemPrompt }] } : undefined,
-        contents: [...history, { role: 'user', parts: [{ text: options.userMessage }] }],
+        contents: [...history, {
+          role: 'user',
+          parts: [
+            { text: options.userMessage },
+            ...(options.attachments || []).map((attachment) => ({
+              inlineData: { mimeType: attachment.mimeType, data: attachment.base64 },
+            })),
+          ],
+        }],
         generationConfig: {
           temperature: options.temperature ?? 0.7,
           topP: options.topP ?? 0.95,
@@ -160,10 +170,17 @@ export class CloudModelService {
   }
 
   private async generateOpenAI(apiKey: string, options: CloudGenerationOptions, endpoint = 'https://api.openai.com/v1/chat/completions'): Promise<string> {
+    const userContent = [
+      { type: 'text', text: options.userMessage },
+      ...(options.attachments || []).filter((attachment) => attachment.type === 'image').map((attachment) => ({
+        type: 'image_url',
+        image_url: { url: `data:${attachment.mimeType};base64,${attachment.base64}` },
+      })),
+    ];
     const messages = [
       ...(options.systemPrompt ? [{ role: 'system', content: options.systemPrompt }] : []),
       ...(options.history || []).map((message) => ({ role: message.role, content: message.content })),
-      { role: 'user', content: options.userMessage },
+      { role: 'user', content: options.attachments?.some((attachment) => attachment.type === 'image') ? userContent : options.userMessage },
     ];
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -188,6 +205,13 @@ export class CloudModelService {
   }
 
   private async generateAnthropic(apiKey: string, options: CloudGenerationOptions): Promise<string> {
+    const userContent = [
+      { type: 'text', text: options.userMessage },
+      ...(options.attachments || []).filter((attachment) => attachment.type === 'image').map((attachment) => ({
+        type: 'image',
+        source: { type: 'base64', media_type: attachment.mimeType, data: attachment.base64 },
+      })),
+    ];
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -200,7 +224,7 @@ export class CloudModelService {
         system: options.systemPrompt || undefined,
         messages: [
           ...(options.history || []).map((message) => ({ role: message.role, content: message.content })),
-          { role: 'user', content: options.userMessage },
+          { role: 'user', content: options.attachments?.some((attachment) => attachment.type === 'image') ? userContent : options.userMessage },
         ],
         temperature: options.temperature ?? 0.7,
         top_p: options.topP ?? 0.95,
