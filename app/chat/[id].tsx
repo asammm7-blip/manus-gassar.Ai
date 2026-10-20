@@ -26,6 +26,7 @@ import { canSendMessage } from '@/src/chat/connection-mode';
 import { AssistantMessageActions } from '@/components/assistant-message-actions';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useAppSettings } from '@/lib/app-settings-context';
+import type { AttachmentProgressCallback } from '@/lib/attachment-service';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -37,6 +38,7 @@ export default function ChatScreen() {
   const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' } | null>(null);
   const speechSessionRef = useRef(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const initialSentRef = useRef(false);
@@ -100,7 +102,8 @@ export default function ChatScreen() {
     }
 
     try {
-      await sendMessage(inputText, attachments);
+      const onAttachmentProgress: AttachmentProgressCallback = (progress) => setAttachmentProgress(progress);
+      await sendMessage(inputText, attachments, onAttachmentProgress);
       setInputText('');
       setAttachments([]);
       // التمرير إلى أسفل بعد إرسال الرسالة
@@ -109,6 +112,8 @@ export default function ChatScreen() {
       }, 100);
     } catch (error) {
       Alert.alert('خطأ', `فشل في إرسال الرسالة: ${String(error)}`);
+    } finally {
+      setAttachmentProgress(null);
     }
   };
 
@@ -272,6 +277,19 @@ export default function ChatScreen() {
             <View style={styles.errorBanner}>
               <MaterialIcons name="error" size={16} color="#EA4335" />
               <Text style={styles.errorText}>{state.error}</Text>
+            </View>
+          )}
+          {attachmentProgress && (
+            <View style={[styles.attachmentProgress, { backgroundColor: isDark ? '#18233A' : '#EEF4FF' }]}>
+              <MaterialIcons name="file-upload" size={16} color="#4285F4" />
+              <View style={styles.attachmentProgressContent}>
+                <Text style={[styles.attachmentProgressText, { color: isDark ? '#D9E5FF' : '#244A82' }]} numberOfLines={1}>
+                  {attachmentProgress.stage === 'reading' ? `جاري فحص ${attachmentProgress.name}` : `تم تجهيز ${attachmentProgress.name}`}
+                </Text>
+                <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3B5D' : '#D8E5FF' }]}>
+                  <View style={[styles.progressFill, { width: `${Math.max(8, (attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%` }]} />
+                </View>
+              </View>
             </View>
           )}
 
@@ -477,6 +495,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     flex: 1,
   },
+  attachmentProgress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 14,
+    marginBottom: 10,
+  },
+  attachmentProgressContent: { flex: 1, gap: 6 },
+  attachmentProgressText: { fontSize: 12, fontWeight: '600' },
+  progressTrack: { height: 4, borderRadius: 2, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 2, backgroundColor: '#4285F4' },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'flex-end',

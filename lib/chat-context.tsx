@@ -4,7 +4,7 @@ import { localModelManager, LocalModel } from './local-model-manager';
 import { geminiService } from './gemini-service';
 import { cloudModelService } from './cloud-model-service';
 import { canSendMessage, type ConnectionMode } from '@/src/chat/connection-mode';
-import { buildAttachmentContext, prepareInlineAttachments, validateAttachments, type ChatAttachment } from './attachment-service';
+import { buildAttachmentContext, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentProgressCallback, type ChatAttachment } from './attachment-service';
 
 export interface Message {
   id: string;
@@ -80,7 +80,7 @@ const defaultModelSettings: ModelSettings = {
 const ChatContext = createContext<{
   state: ChatState;
   selectModel: (model: LocalModel) => Promise<void>;
-  sendMessage: (content: string, attachments?: Message['attachments']) => Promise<void>;
+  sendMessage: (content: string, attachments?: Message['attachments'], onAttachmentProgress?: AttachmentProgressCallback) => Promise<void>;
   createNewConversation: () => string;
   selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
@@ -261,7 +261,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendMessage = useCallback(
-    async (content: string, attachments: Message['attachments'] = []) => {
+    async (content: string, attachments: Message['attachments'] = [], onAttachmentProgress?: AttachmentProgressCallback) => {
       if (!state.currentConversation || !canSendMessage(state.connectionMode, !!state.activeModel)) {
         dispatch({ type: 'SET_ERROR', payload: 'يرجى اختيار محادثة ونموذج أولاً' });
         return;
@@ -269,10 +269,11 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const validatedAttachments = validateAttachments(attachments || []);
-        const attachmentContext = buildAttachmentContext(validatedAttachments);
+        const extractedText = await extractTextAttachments(validatedAttachments, onAttachmentProgress);
+        const attachmentContext = buildAttachmentContext(validatedAttachments, extractedText);
         const modelPrompt = `${content}${attachmentContext}`;
         const inlineAttachments = state.connectionMode !== 'offline' && state.activeModel?.source === 'cloud'
-          ? await prepareInlineAttachments(validatedAttachments)
+          ? await prepareInlineAttachments(validatedAttachments, onAttachmentProgress)
           : [];
         dispatch({ type: 'SET_LOADING', payload: true });
         const userMessage: Message = {

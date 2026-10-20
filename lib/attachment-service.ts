@@ -21,7 +21,11 @@ export type PreparedInlineAttachment = {
   name: string;
   mimeType: string;
   base64: string;
+  text?: string;
 };
+
+export type ExtractedAttachmentText = { name: string; text: string };
+export type AttachmentProgressCallback = (progress: { current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' }) => void;
 
 export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
 export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
@@ -80,30 +84,60 @@ export function isSupportedMimeType(mimeType: string): boolean {
   return ALLOWED_MIME_TYPES.has(mimeType) || ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix));
 }
 
-export function buildAttachmentContext(attachments: ChatAttachment[]): string {
+export function buildAttachmentContext(attachments: ChatAttachment[], extractedText: ExtractedAttachmentText[] = []): string {
   if (!attachments.length) return '';
   const lines = attachments.map((attachment) => {
     const data = attachment.data;
     if (attachment.type === 'link') return `- رابط: ${data.url}`;
     const size = typeof data.size === 'number' ? `، الحجم ${formatBytes(data.size)}` : '';
-    return `- ${attachment.name || data.name || 'مرفق'} (${data.mimeType || 'نوع غير معروف'}${size})`;
+    const name = attachment.name || data.name || 'مرفق';
+    const extracted = extractedText.find((item) => item.name === name);
+    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extracted ? `\n  النص المستخرج:\n${extracted.text}` : ''}`;
   });
   return `\n\n[مرفقات الرسالة — استخدمها في الإجابة إن كان النموذج يدعمها]\n${lines.join('\n')}`;
 }
 
-export async function prepareInlineAttachments(attachments: ChatAttachment[]): Promise<PreparedInlineAttachment[]> {
+export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<PreparedInlineAttachment[]> {
   const prepared: PreparedInlineAttachment[] = [];
-  for (const attachment of attachments) {
+  for (const [index, attachment] of attachments.entries()) {
+    const name = attachment.name || attachment.data.name || 'مرفق';
+    onProgress?.({ current: index, total: attachments.length, name, stage: 'reading' });
     if (attachment.type === 'link' || !attachment.data.uri) continue;
     const mimeType = attachment.data.mimeType || 'application/octet-stream';
     const size = attachment.data.size;
-    if (typeof size === 'number' && size > MAX_INLINE_ATTACHMENT_BYTES) continue;
-    if (!mimeType.startsWith('image/') && mimeType !== 'application/pdf' && !mimeType.startsWith('text/')) continue;
+    if (typeof size === 'number' && size > MAX_INLINE_ATTACHMENT_BYTES) {
+      onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
+      continue;
+    }
+    if (!mimeType.startsWith('image/') && mimeType !== 'application/pdf' && !mimeType.startsWith('text/')) {
+      onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
+      continue;
+    }
     const FileSystem = await import('expo-file-system/legacy');
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
-    prepared.push({ type: attachment.type === 'image' || attachment.type === 'camera' ? 'image' : 'file', name: attachment.name || 'مرفق', mimeType, base64 });
+    prepared.push({ type: attachment.type === 'image' || attachment.type === 'camera' ? 'image' : 'file', name, mimeType, base64 });
+    onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'ready' });
   }
   return prepared;
+}
+
+export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<ExtractedAttachmentText[]> {
+  const extracted: ExtractedAttachmentText[] = [];
+  const textAttachments = attachments.filter((attachment) => (attachment.data.mimeType || '').startsWith('text/'));
+  for (const [index, attachment] of textAttachments.entries()) {
+    const name = attachment.name || attachment.data.name || 'مرفق';
+    onProgress?.({ current: index, total: textAttachments.length, name, stage: 'reading' });
+    const size = attachment.data.size;
+    if (!attachment.data.uri || (typeof size === 'number' && size > 5 * 1024 * 1024)) {
+      onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+      continue;
+    }
+    const FileSystem = await import('expo-file-system/legacy');
+    const text = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.UTF8 });
+    extracted.push({ name, text: text.slice(0, 120_000) });
+    onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'ready' });
+  }
+  return extracted;
 }
 
 export function formatBytes(bytes: number): string {
