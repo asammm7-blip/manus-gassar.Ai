@@ -134,16 +134,33 @@ export default function ChatScreen() {
         Alert.alert('صلاحية الإدخال الصوتي', 'اسمح للتطبيق باستخدام الميكروفون والتعرف على الكلام من إعدادات الجهاز.');
         return;
       }
+      if (Platform.OS === 'android' && !ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+        Alert.alert('محرك التعرف غير متاح', 'فعّل Google Speech أو محرك التعرف الصوتي الافتراضي من إعدادات Android ثم حاول مرة أخرى.');
+        return;
+      }
       Keyboard.dismiss();
       speechSessionRef.current = true;
+      const androidService = Platform.OS === 'android'
+        ? ExpoSpeechRecognitionModule.getDefaultRecognitionService()?.packageName
+        : undefined;
+      if (Platform.OS === 'android' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
+        try {
+          await ExpoSpeechRecognitionModule.androidTriggerOfflineModelDownload({ locale: 'ar-SA' });
+        } catch {
+          // يظل المحرك الافتراضي صالحاً؛ سيستخدم الشبكة عند عدم توفر الحزمة المحلية.
+        }
+      }
       ExpoSpeechRecognitionModule.start({
         lang: 'ar-SA',
         interimResults: true,
         continuous: false,
         addsPunctuation: true,
         ...(Platform.OS === 'android' ? {
-          androidRecognitionServicePackage: 'com.google.android.googlequicksearchbox',
-          androidIntentOptions: { EXTRA_PREFER_OFFLINE: true },
+          androidRecognitionServicePackage: androidService,
+          androidIntentOptions: {
+            EXTRA_PREFER_OFFLINE: true,
+            EXTRA_LANGUAGE_MODEL: 'free_form',
+          },
         } : {}),
       });
     } catch (error) {

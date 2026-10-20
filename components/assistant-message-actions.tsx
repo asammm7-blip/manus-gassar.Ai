@@ -41,8 +41,12 @@ export function AssistantMessageActions({
     }
     const settings = await getTtsSettings();
     if (!settings.enabled) return;
-    await speakResponse(content, settings);
     setIsSpeaking(true);
+    try {
+      await speakResponse(content, settings);
+    } finally {
+      setIsSpeaking(false);
+    }
   };
 
   useEffect(() => {
@@ -51,8 +55,9 @@ export function AssistantMessageActions({
     void getTtsSettings().then((settings) => {
       if (cancelled || !settings.enabled || !settings.autoRead) return;
       lastAutoReadRef.current = content;
-      void speakResponse(content, settings).then(() => {
-        if (!cancelled) setIsSpeaking(true);
+      setIsSpeaking(true);
+      void speakResponse(content, settings).finally(() => {
+        if (!cancelled) setIsSpeaking(false);
       });
     });
     return () => { cancelled = true; };

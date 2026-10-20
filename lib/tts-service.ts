@@ -46,10 +46,15 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
   if (!text.trim() || resolved.volume <= 0) return;
 
   await Speech.stop();
-  Speech.speak(text.trim(), {
-    language: resolved.voice === 'en-US' ? 'en-US' : 'ar-SA',
-    rate: resolved.rate,
-    volume: resolved.volume,
+  await new Promise<void>((resolve, reject) => {
+    Speech.speak(text.trim(), {
+      language: resolved.voice === 'en-US' ? 'en-US' : 'ar-SA',
+      rate: resolved.rate,
+      volume: resolved.volume,
+      onDone: () => resolve(),
+      onStopped: () => resolve(),
+      onError: (error) => reject(error),
+    });
   });
 }
 
