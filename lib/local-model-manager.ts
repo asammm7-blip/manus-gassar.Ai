@@ -8,6 +8,7 @@ import {
 } from '@/src/ml/gguf-runtime';
 import {
   getModelExtension,
+  getDisplayModelName,
   sanitizeModelFileName,
   validateModelMetadata,
 } from '@/src/ml/model-safety';
@@ -111,7 +112,7 @@ export class LocalModelManager {
     return this.loadingState;
   }
 
-  async selectModel(modelPath: string): Promise<void> {
+  async selectModel(modelPath: string, originalName?: string): Promise<void> {
     try {
       await this.ready;
       this.updateState({
@@ -125,7 +126,7 @@ export class LocalModelManager {
       if (!fileInfo.exists || fileInfo.isDirectory) {
         throw new Error('ملف GGUF غير موجود أو المسار مجلد');
       }
-      const sourceName = modelPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'model.gguf';
+      const sourceName = originalName || modelPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'model.gguf';
       const validationError = validateModelMetadata(sourceName, fileInfo.size);
       if (validationError) throw new Error(validationError);
 
@@ -137,7 +138,7 @@ export class LocalModelManager {
       const stableValidationError = validateModelMetadata(sourceName, stableInfo.size);
       if (stableValidationError) throw new Error(stableValidationError);
 
-      const modelName = sanitizeModelFileName(sourceName);
+      const modelName = getDisplayModelName(sourceName);
       const modelId = `gguf_${Date.now()}`;
       const newModel: LocalModel = {
         id: modelId,
@@ -148,7 +149,7 @@ export class LocalModelManager {
         isLoaded: false,
         isActive: false,
         version: '1.0.0',
-        description: `نموذج GGUF محلي عبر llama.cpp: ${modelName}`,
+        description: `نموذج GGUF محلي عبر llama.cpp · ${modelName}`,
         capabilities: this.detectCapabilities(modelName),
       };
 

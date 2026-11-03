@@ -64,7 +64,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        await localModelManager.selectModel(asset.uri);
+        await localModelManager.selectModel(asset.uri, asset.name);
         loadAvailableModels();
       }
     } catch (error) {

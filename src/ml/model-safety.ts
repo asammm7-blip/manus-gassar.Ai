@@ -13,6 +13,16 @@ export function sanitizeModelFileName(name: string): string {
   return baseName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'model.gguf';
 }
 
+/** اسم قصير وواضح للعرض في واجهة التطبيق، مع إبقاء امتداد GGUF. */
+export function getDisplayModelName(name: string): string {
+  const baseName = name.split(/[?#]/, 1)[0]?.split('/').pop() || 'model.gguf';
+  const withoutUuid = baseName.replace(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[\s_-]*/i,
+    '',
+  );
+  return (withoutUuid || baseName).replace(/\s+/g, ' ').trim().slice(0, 96) || 'model.gguf';
+}
+
 export function validateModelMetadata(nameOrUri: string, size: number | undefined): string | null {
   const extension = getModelExtension(nameOrUri);
   if (!SUPPORTED_MODEL_EXTENSIONS.includes(extension as (typeof SUPPORTED_MODEL_EXTENSIONS)[number])) {

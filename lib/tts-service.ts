@@ -47,13 +47,17 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
 
   await Speech.stop();
   await new Promise<void>((resolve, reject) => {
-    Speech.speak(text.trim(), {
-      language: resolved.voice === 'en-US' ? 'en-US' : 'ar-SA',
+    const speechOptions: Speech.SpeechOptions = {
+      // ترك اللغة غير محددة يترك اختيار اللغة والصوت لمحرك Android الافتراضي.
+      ...(resolved.voice === 'default' ? {} : { language: resolved.voice }),
       rate: resolved.rate,
       volume: resolved.volume,
       onDone: () => resolve(),
       onStopped: () => resolve(),
       onError: (error) => reject(error),
+    };
+    Speech.speak(text.trim(), {
+      ...speechOptions,
     });
   });
 }
