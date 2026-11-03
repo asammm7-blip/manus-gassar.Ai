@@ -50,8 +50,9 @@ const config: ExpoConfig = {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
-      }
+      "ITSAppUsesNonExemptEncryption": false,
+      "NSLocalNetworkUsageDescription": "يستخدم Gassar.AI الشبكة المحلية للسماح للتطبيقات المصرح لها بالاتصال بنموذجك المحلي.",
+    }
   },
   android: {
     adaptiveIcon: {
@@ -62,7 +63,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    permissions: ["POST_NOTIFICATIONS"],
+    permissions: ["POST_NOTIFICATIONS", "INTERNET"],
     intentFilters: [
       {
         action: "VIEW",

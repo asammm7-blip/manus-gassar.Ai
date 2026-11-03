@@ -107,7 +107,7 @@ export default function ModelsScreen() {
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const file = result.assets[0];
-        await localModelManager.selectModel(file.uri);
+        await localModelManager.selectModel(file.uri, file.name);
         refreshModels();
         Alert.alert('تم التحميل', `تم تحميل نموذج ${file.name} بنجاح! يمكنك تفعيله من القائمة.`);
       }
@@ -244,6 +244,13 @@ export default function ModelsScreen() {
         >
           <MaterialIcons name="vpn-key" size={16} color={colors.primary} />
           <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>إدارة مفاتيح النماذج السحابية</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => router.push('/local-server' as any)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, alignSelf: 'flex-start' }}
+        >
+          <MaterialIcons name="router" size={16} color="#7C4DFF" />
+          <Text style={{ color: '#7C4DFF', fontSize: 13, fontWeight: '700' }}>تشغيل النموذج كخادم محلي</Text>
         </TouchableOpacity>
       </View>
 
