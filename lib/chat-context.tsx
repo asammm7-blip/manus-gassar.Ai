@@ -15,6 +15,7 @@ export interface Message {
   feedback?: 'up' | 'down' | null;
   versions?: string[];
   activeVersion?: number;
+  modelName?: string;
 }
 
 export interface Conversation {
@@ -24,6 +25,8 @@ export interface Conversation {
   model: LocalModel | null;
   createdAt: number;
   updatedAt: number;
+  pinned?: boolean;
+  favorite?: boolean;
 }
 
 export interface ModelSettings {
@@ -62,7 +65,8 @@ type ChatAction =
   | { type: 'SHOW_USER_MESSAGE'; payload: string }
   | { type: 'SET_CONNECTION_MODE'; payload: ConnectionMode }
   | { type: 'CLEAR_CONVERSATIONS' }
-  | { type: 'UPDATE_MESSAGE'; payload: { messageId: string; patch: Partial<Message> } };
+  | { type: 'UPDATE_MESSAGE'; payload: { messageId: string; patch: Partial<Message> } }
+  | { type: 'UPDATE_CONVERSATION'; payload: { conversationId: string; patch: Partial<Conversation> } };
 
 const defaultModelSettings: ModelSettings = {
   temperature: 0.7,
@@ -90,6 +94,10 @@ const ChatContext = createContext<{
   setConnectionMode: (mode: ConnectionMode) => Promise<void>;
   updateMessage: (messageId: string, patch: Partial<Message>) => Promise<void>;
   regenerateResponse: (messageId: string) => Promise<void>;
+  updateConversation: (conversationId: string, patch: Partial<Conversation>) => Promise<void>;
+  renameConversation: (conversationId: string, title: string) => Promise<void>;
+  toggleConversationPinned: (conversationId: string) => Promise<void>;
+  toggleConversationFavorite: (conversationId: string) => Promise<void>;
 } | null>(null);
 
 function chatReducer(state: ChatState, action: ChatAction): ChatState {
@@ -110,10 +118,14 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
       };
     case 'ADD_MESSAGE':
       if (!state.currentConversation) return state;
+      const shouldNameConversation = action.payload.role === 'user'
+        && (!state.currentConversation.messages.length || state.currentConversation.title.startsWith('محادثة جديدة'));
+      const automaticTitle = action.payload.content.trim().replace(/\s+/g, ' ').slice(0, 56);
       return {
         ...state,
         currentConversation: {
           ...state.currentConversation,
+          title: shouldNameConversation && automaticTitle ? automaticTitle : state.currentConversation.title,
           messages: [...state.currentConversation.messages, action.payload],
           updatedAt: Date.now(),
         },
@@ -146,6 +158,19 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
           ),
           updatedAt: Date.now(),
         },
+      };
+    case 'UPDATE_CONVERSATION':
+      return {
+        ...state,
+        conversations: state.conversations.map((conversation) =>
+          conversation.id === action.payload.conversationId
+            ? { ...conversation, ...action.payload.patch, updatedAt: Date.now() }
+            : conversation,
+        ),
+        currentConversation:
+          state.currentConversation?.id === action.payload.conversationId
+            ? { ...state.currentConversation, ...action.payload.patch, updatedAt: Date.now() }
+            : state.currentConversation,
       };
     default:
       return state;
@@ -320,6 +345,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           role: 'assistant',
           content: response,
           timestamp: Date.now(),
+          modelName: state.activeModel?.name || 'Gassar.AI',
         };
         dispatch({ type: 'ADD_MESSAGE', payload: assistantMessage });
         dispatch({ type: 'SET_LOADING', payload: false });
@@ -407,6 +433,29 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     );
   }, [state.currentConversation, state.conversations]);
 
+  const updateConversation = useCallback(async (conversationId: string, patch: Partial<Conversation>) => {
+    dispatch({ type: 'UPDATE_CONVERSATION', payload: { conversationId, patch } });
+    const updated = state.conversations.map((conversation) =>
+      conversation.id === conversationId ? { ...conversation, ...patch, updatedAt: Date.now() } : conversation,
+    );
+    await AsyncStorage.setItem('conversations', JSON.stringify(updated));
+  }, [state.conversations]);
+
+  const renameConversation = useCallback(async (conversationId: string, title: string) => {
+    const cleanTitle = title.trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (cleanTitle) await updateConversation(conversationId, { title: cleanTitle });
+  }, [updateConversation]);
+
+  const toggleConversationPinned = useCallback(async (conversationId: string) => {
+    const conversation = state.conversations.find((item) => item.id === conversationId);
+    if (conversation) await updateConversation(conversationId, { pinned: !conversation.pinned });
+  }, [state.conversations, updateConversation]);
+
+  const toggleConversationFavorite = useCallback(async (conversationId: string) => {
+    const conversation = state.conversations.find((item) => item.id === conversationId);
+    if (conversation) await updateConversation(conversationId, { favorite: !conversation.favorite });
+  }, [state.conversations, updateConversation]);
+
   const regenerateResponse = useCallback(async (messageId: string) => {
     const conversation = state.currentConversation;
     const assistant = conversation?.messages.find((message) => message.id === messageId);
@@ -438,7 +487,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
             })
           : (await geminiService.generateResponse(userMessage.content, state.activeModel?.name || 'gemini-pro', state.modelSettings.systemInstructions)).text;
       const versions = [...(assistant.versions ?? [assistant.content]), response];
-      await updateMessage(messageId, { content: response, versions, activeVersion: versions.length - 1, feedback: null });
+      await updateMessage(messageId, {
+        content: response,
+        versions,
+        activeVersion: versions.length - 1,
+        feedback: null,
+        modelName: state.activeModel?.name || assistant.modelName || 'Gassar.AI',
+      });
     } finally {
       dispatch({ type: 'SET_LOADING', payload: false });
     }
@@ -467,6 +522,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         setConnectionMode,
         updateMessage,
         regenerateResponse,
+        updateConversation,
+        renameConversation,
+        toggleConversationPinned,
+        toggleConversationFavorite,
       }}
     >
       {children}

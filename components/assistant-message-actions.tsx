@@ -87,12 +87,12 @@ export function AssistantMessageActions({
           <MaterialIcons name="refresh" size={18} color={muted} />
         </TouchableOpacity>
       </View>
-      {versions.length > 1 && (
+      {versions.length > 0 && (
         <View style={styles.versionRow}>
           <TouchableOpacity disabled={activeVersion <= 0} onPress={() => onVersionChange(activeVersion - 1)} style={[styles.versionButton, { backgroundColor: surface, opacity: activeVersion <= 0 ? 0.35 : 1 }]}>
             <MaterialIcons name="chevron-right" size={18} color={muted} />
           </TouchableOpacity>
-          <Text style={[styles.versionText, { color: muted }]}>{activeVersion + 1} / {versions.length}</Text>
+          <Text style={[styles.versionText, { color: muted }]}>{`الإجابة ${activeVersion + 1} / ${versions.length}`}</Text>
           <TouchableOpacity disabled={activeVersion >= versions.length - 1} onPress={() => onVersionChange(activeVersion + 1)} style={[styles.versionButton, { backgroundColor: surface, opacity: activeVersion >= versions.length - 1 ? 0.35 : 1 }]}>
             <MaterialIcons name="chevron-left" size={18} color={muted} />
           </TouchableOpacity>

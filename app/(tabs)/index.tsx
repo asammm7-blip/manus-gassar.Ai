@@ -19,6 +19,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { SidebarDrawer } from '@/components/sidebar-drawer';
 import { MediaMenu } from '@/components/media-menu';
+import { ModelDropdown } from '@/components/model-dropdown';
 import { AttachmentPreview } from '@/components/attachment-preview';
 
 const { width } = Dimensions.get('window');
@@ -36,10 +37,11 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, createNewConversation, setConnectionMode } = useChatContext();
+  const { state, createNewConversation, setConnectionMode, selectModel } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
+  const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
   const inputRef = useRef<TextInput>(null);
 
@@ -68,6 +70,10 @@ export default function HomeScreen() {
     const convId = createNewConversation();
     router.push(`/chat/${convId}`);
   }, [createNewConversation, router]);
+
+  const handleDropdownModel = useCallback(async (model: NonNullable<typeof state.activeModel>) => {
+    await selectModel(model);
+  }, [selectModel]);
 
   const isDark = colors.background === '#0D0D1A';
   const isOffline = state.connectionMode === 'offline';
@@ -250,7 +256,7 @@ export default function HomeScreen() {
 
             <TouchableOpacity
               style={[styles.modelChip, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF', borderColor: isDark ? '#2D2D44' : '#C5CAE9' }]}
-              onPress={() => router.push('/models' as any)}
+              onPress={() => setIsModelDropdownOpen(true)}
             >
               <MaterialIcons name="memory" size={14} color="#7C4DFF" />
               <Text style={[styles.modelText, { color: '#7C4DFF' }]} numberOfLines={1}>
@@ -338,6 +344,12 @@ export default function HomeScreen() {
         isOpen={isMediaMenuOpen}
         onClose={() => setIsMediaMenuOpen(false)}
         onMediaSelected={handleMediaSelected}
+      />
+      <ModelDropdown
+        visible={isModelDropdownOpen}
+        activeModel={state.activeModel}
+        onClose={() => setIsModelDropdownOpen(false)}
+        onSelect={handleDropdownModel}
       />
     </View>
   );

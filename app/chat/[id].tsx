@@ -12,9 +12,12 @@ import {
   KeyboardAvoidingView,
   Keyboard,
   Platform,
+  Share,
+  Modal,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenContainer } from '@/components/screen-container';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
@@ -24,6 +27,7 @@ import { AttachmentPreview } from '@/components/attachment-preview';
 import { LocalModel } from '@/lib/local-model-manager';
 import { canSendMessage } from '@/src/chat/connection-mode';
 import { AssistantMessageActions } from '@/components/assistant-message-actions';
+import { UserMessageActions } from '@/components/user-message-actions';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useAppSettings } from '@/lib/app-settings-context';
 import type { AttachmentProgressCallback } from '@/lib/attachment-service';
@@ -32,15 +36,21 @@ export default function ChatScreen() {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
   const { fontScaleFactor, fontFamilyValue } = useAppSettings();
-  const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse } = useChatContext();
+  const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse, createNewConversation, deleteConversation, renameConversation, toggleConversationPinned, toggleConversationFavorite } = useChatContext();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
   const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [showConversationMenu, setShowConversationMenu] = useState(false);
+  const [showRenameDialog, setShowRenameDialog] = useState(false);
+  const [renameText, setRenameText] = useState('');
   const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' } | null>(null);
   const speechSessionRef = useRef(false);
   const scrollViewRef = useRef<ScrollView>(null);
+  const inputRef = useRef<TextInput>(null);
   const initialSentRef = useRef(false);
   const params = useLocalSearchParams<{ id: string; initialMessage?: string; initialAttachments?: string }>();
   const conversationId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -122,6 +132,41 @@ export default function ChatScreen() {
     setIsMediaMenuOpen(false);
   };
 
+  const handleNewConversation = () => {
+    const id = createNewConversation();
+    if (id) router.replace(`/chat/${id}` as any);
+  };
+
+  const handleRename = async () => {
+    if (!conversationId || !renameText.trim()) return;
+    await renameConversation(conversationId, renameText);
+    setShowRenameDialog(false);
+  };
+
+  const handleShareConversation = async () => {
+    const conversation = state.currentConversation;
+    if (!conversation) return;
+    const transcript = conversation.messages
+      .map((message) => `${message.role === 'user' ? 'المستخدم' : (message.modelName || 'Gassar.AI')}: ${message.content}`)
+      .join('\n\n');
+    await Share.share({ message: `${conversation.title}\n\n${transcript}` });
+    setShowConversationMenu(false);
+  };
+
+  const handleDeleteConversation = () => {
+    if (!conversationId) return;
+    Alert.alert('حذف المحادثة', 'هل تريد حذف هذه المحادثة نهائياً؟', [
+      { text: 'إلغاء', style: 'cancel' },
+      { text: 'حذف', style: 'destructive', onPress: () => { deleteConversation(conversationId); router.back(); } },
+    ]);
+    setShowConversationMenu(false);
+  };
+
+  const handleEditUserMessage = (content: string) => {
+    setInputText(content);
+    inputRef.current?.focus();
+  };
+
   const handleVoiceInput = async () => {
     if (isListening) {
       speechSessionRef.current = false;
@@ -179,26 +224,23 @@ export default function ChatScreen() {
       >
       <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF' }]}> 
         {/* Header */}
-        <View style={[styles.header, { borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+        <View style={[styles.header, { paddingTop: Math.max(8, insets.top + 4), borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}> 
+          <TouchableOpacity style={styles.headerIconButton} onPress={() => router.push('/model-settings' as any)} accessibilityLabel="إعدادات النموذج النشط">
+            <MaterialIcons name="tune" size={20} color={state.activeModel ? '#34A853' : '#4285F4'} />
+          </TouchableOpacity>
           <View style={styles.headerContent}>
-              <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.title.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
-              {state.connectionMode === 'offline' ? 'محادثة مع النموذج المحلي' : 'محادثة أونلاين'}
+            <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.title.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]} numberOfLines={1}>
+              {state.currentConversation?.title || 'محادثة جديدة'}
             </Text>
-            {state.activeModel && (
-              <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.subtitle.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
-                {state.activeModel.name}
-              </Text>
-            )}
+            <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.subtitle.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]} numberOfLines={1}>
+              {state.activeModel?.name || (state.connectionMode === 'offline' ? 'اختر نموذجاً محلياً' : 'Gassar.AI')}
+            </Text>
           </View>
-          <TouchableOpacity
-            style={styles.modelButton}
-            onPress={() => setShowModelSelector(true)}
-          >
-            <MaterialIcons
-              name="settings"
-              size={20}
-              color={state.activeModel ? '#34A853' : '#4285F4'}
-            />
+          <TouchableOpacity style={styles.headerIconButton} onPress={handleNewConversation} accessibilityLabel="محادثة جديدة">
+            <MaterialIcons name="add-comment" size={20} color="#4285F4" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.headerIconButton} onPress={() => setShowConversationMenu(true)} accessibilityLabel="خيارات المحادثة">
+            <MaterialIcons name="more-vert" size={22} color={isDark ? '#E8EAED' : '#202124'} />
           </TouchableOpacity>
         </View>
 
@@ -218,18 +260,20 @@ export default function ChatScreen() {
                     <View style={styles.assistantAvatar}>
                       <MaterialIcons name="auto-awesome" size={13} color="#FFFFFF" />
                     </View>
-                    <Text style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>Gassar.AI</Text>
+                    <Text selectable style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>{message.modelName || state.activeModel?.name || 'Gassar.AI'}</Text>
                   </View>
                 )}
                 <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
                   backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
                   borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
                 }]}>
-                    <Text style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
+                    <Text selectable style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
                     {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
                   </Text>
                 </View>
-                {message.role === 'assistant' && (
+                {message.role === 'user' ? (
+                  <UserMessageActions content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message.content)} />
+                ) : (
                   <AssistantMessageActions
                     content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
                     feedback={message.feedback}
@@ -383,6 +427,48 @@ export default function ChatScreen() {
         onClose={() => setIsMediaMenuOpen(false)}
         onMediaSelected={handleMediaSelected}
       />
+      <Modal visible={showConversationMenu} transparent animationType="fade" onRequestClose={() => setShowConversationMenu(false)}>
+        <View style={styles.menuBackdrop}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowConversationMenu(false)} />
+          <View style={[styles.conversationMenu, { top: insets.top + 58, backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => void handleShareConversation()}>
+              <MaterialIcons name="share" size={19} color="#4285F4" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>مشاركة المحادثة بالكامل</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationPinned(conversationId); setShowConversationMenu(false); }}>
+              <MaterialIcons name={state.currentConversation?.pinned ? 'push-pin' : 'push-pin'} size={19} color="#7C4DFF" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{state.currentConversation?.pinned ? 'إلغاء التثبيت' : 'تثبيت المحادثة'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { setRenameText(state.currentConversation?.title || ''); setShowConversationMenu(false); setShowRenameDialog(true); }}>
+              <MaterialIcons name="edit" size={19} color="#00ACC1" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>إعادة تسمية</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationFavorite(conversationId); setShowConversationMenu(false); }}>
+              <MaterialIcons name={state.currentConversation?.favorite ? 'star' : 'star-border'} size={20} color="#FF9800" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{state.currentConversation?.favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={handleDeleteConversation}>
+              <MaterialIcons name="delete-outline" size={20} color="#EA4335" /><Text style={[styles.conversationMenuText, { color: '#EA4335' }]}>حذف المحادثة</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={showRenameDialog} transparent animationType="fade" onRequestClose={() => setShowRenameDialog(false)}>
+        <View style={styles.menuBackdrop}>
+          <View style={[styles.renameCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
+            <Text style={[styles.renameTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]}>إعادة تسمية المحادثة</Text>
+            <TextInput
+              value={renameText}
+              onChangeText={setRenameText}
+              autoFocus
+              selectTextOnFocus
+              style={[styles.renameInput, { color: isDark ? '#F1F5FF' : '#17233B', borderColor: isDark ? '#3A4B6A' : '#DCE5F2' }]}
+              placeholder="اسم المحادثة"
+              placeholderTextColor={isDark ? '#A7B0C0' : '#687076'}
+            />
+            <View style={styles.renameActions}>
+              <TouchableOpacity style={styles.cancelButton} onPress={() => setShowRenameDialog(false)}><Text style={styles.cancelButtonText}>إلغاء</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.confirmButton} onPress={() => void handleRename()}><Text style={styles.confirmButtonText}>حفظ</Text></TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       </KeyboardAvoidingView>
     </ScreenContainer>
   );
@@ -403,6 +489,58 @@ const styles = StyleSheet.create({
   headerContent: {
     flex: 1,
   },
+  headerIconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(9, 18, 35, 0.28)',
+  },
+  conversationMenu: {
+    position: 'absolute',
+    right: 12,
+    width: 250,
+    borderRadius: 18,
+    paddingVertical: 7,
+    shadowColor: '#15233B',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  conversationMenuItem: {
+    minHeight: 48,
+    paddingHorizontal: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  conversationMenuText: { flex: 1, fontSize: 14, fontWeight: '600' },
+  renameCard: {
+    width: '88%',
+    maxWidth: 420,
+    alignSelf: 'center',
+    marginTop: 'auto',
+    marginBottom: 'auto',
+    borderRadius: 22,
+    padding: 20,
+    shadowColor: '#15233B',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  renameTitle: { fontSize: 18, fontWeight: '800', textAlign: 'right', marginBottom: 14 },
+  renameInput: { minHeight: 48, borderWidth: 1, borderRadius: 13, paddingHorizontal: 13, fontSize: 15, textAlign: 'right' },
+  renameActions: { flexDirection: 'row', justifyContent: 'flex-start', gap: 10, marginTop: 16 },
+  cancelButton: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, backgroundColor: '#EEF2F7' },
+  cancelButtonText: { color: '#52627A', fontSize: 14, fontWeight: '700' },
+  confirmButton: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, backgroundColor: '#4285F4' },
+  confirmButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   title: {
     fontSize: 16,
     fontWeight: '600',
