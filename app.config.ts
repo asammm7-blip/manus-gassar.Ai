@@ -106,6 +106,14 @@ const config: ExpoConfig = {
     "expo-secure-store",
     "expo-web-browser",
     [
+      "expo-navigation-bar",
+      {
+        hidden: false,
+        style: "auto",
+        enforceContrast: false,
+      },
+    ],
+    [
       "expo-audio",
       {
         microphonePermission: "Allow $(PRODUCT_NAME) to access your microphone.",

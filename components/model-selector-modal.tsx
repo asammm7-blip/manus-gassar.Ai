@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { localModelManager, LocalModel, ModelLoadingState } from '@/lib/local-model-manager';
 import { useColors } from '@/hooks/use-colors';
@@ -25,6 +26,7 @@ interface ModelSelectorModalProps {
 export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelSelectorModalProps) {
   const colors = useColors();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const isDark = colors.background === '#0D0D1A';
   const [models, setModels] = useState<LocalModel[]>([]);
   const [loadingState, setLoadingState] = useState<ModelLoadingState>({
@@ -195,7 +197,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF' }]}>
+      <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF', paddingTop: insets.top + 12 }]}> 
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
           <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124' }]}>
@@ -348,7 +350,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
 
         {/* Close Button */}
         <TouchableOpacity
-          style={[styles.closeButton, { backgroundColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
+          style={[styles.closeButton, { backgroundColor: isDark ? '#2D2D44' : '#F1F3F4', marginBottom: insets.bottom + 12 }]}
           onPress={onClose}
         >
           <Text style={[styles.closeButtonText, { color: isDark ? '#E8EAED' : '#202124' }]}>

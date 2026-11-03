@@ -4,10 +4,7 @@ import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { cn } from "@/lib/utils";
 
 export interface ScreenContainerProps extends ViewProps {
-  /**
-   * SafeArea edges to apply. Defaults to ["top", "left", "right"].
-   * Bottom is typically handled by Tab Bar.
-   */
+  /** SafeArea edges to apply. Defaults to all device edges. */
   edges?: Edge[];
   /**
    * Tailwind className for the content area.
@@ -40,7 +37,7 @@ export interface ScreenContainerProps extends ViewProps {
  */
 export function ScreenContainer({
   children,
-  edges = ["top", "left", "right"],
+  edges = ["top", "bottom", "left", "right"],
   className,
   containerClassName,
   safeAreaClassName,

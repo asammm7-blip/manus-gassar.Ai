@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Platform, I18nManager } from "react-native";
+import { NavigationBar } from "expo-navigation-bar";
 import { AppProvider } from "@/lib/chat-context";
 import { AppSettingsProvider } from "@/lib/app-settings-context";
 import "@/lib/_core/nativewind-pressable";
@@ -97,6 +98,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="voice" options={{ animation: 'slide_from_bottom', presentation: 'modal' }} />
           </Stack>
+          {Platform.OS === "android" && <NavigationBar hidden={false} style="auto" />}
           <StatusBar style="auto" />
         </QueryClientProvider>
       </trpc.Provider>

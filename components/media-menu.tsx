@@ -16,6 +16,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { useColors } from '@/hooks/use-colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { validateAttachments, type ChatAttachment } from '@/lib/attachment-service';
 
 const { width } = Dimensions.get('window');
@@ -29,6 +30,7 @@ interface MediaMenuProps {
 export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
+  const insets = useSafeAreaInsets();
   const scaleAnim = React.useRef(new Animated.Value(0)).current;
   const opacityAnim = React.useRef(new Animated.Value(0)).current;
   const [showLinkModal, setShowLinkModal] = useState(false);
@@ -237,6 +239,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
             {
               backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF',
               borderColor: isDark ? '#2D2D44' : '#E8EAED',
+              bottom: insets.bottom + 8,
               transform: [{ scale: scaleAnim }],
               opacity: opacityAnim,
             },
