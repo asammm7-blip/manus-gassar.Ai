@@ -164,6 +164,23 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={[styles.menuItem, styles.localServerMenuItem, { backgroundColor: isDark ? '#1A1830' : '#F3F0FF' }]}
+            onPress={() => { onClose(); router.push('/local-server' as any); }}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="فتح خادم النموذج المحلي"
+          >
+            <View style={styles.localServerIcon}>
+              <MaterialIcons name="router" size={20} color="#7C4DFF" />
+            </View>
+            <View style={styles.localServerCopy}>
+              <Text style={[styles.menuItemText, { color: isDark ? '#E8EAED' : '#202124' }]}>الخادم المحلي</Text>
+              <Text style={[styles.localServerHint, { color: isDark ? '#B9A8FF' : '#6E56B3' }]}>تشغيل النموذج والربط</Text>
+            </View>
+            <MaterialIcons name="chevron-left" size={18} color="#7C4DFF" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={styles.menuItem}
             onPress={() => { onClose(); router.push('/settings' as any); }}
             activeOpacity={0.7}
@@ -301,6 +318,27 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 8,
     borderRadius: 12,
+  },
+  localServerMenuItem: {
+    borderWidth: 1,
+    borderColor: 'rgba(124, 77, 255, 0.24)',
+    paddingVertical: 10,
+  },
+  localServerIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(124, 77, 255, 0.14)',
+  },
+  localServerCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  localServerHint: {
+    fontSize: 11,
+    fontWeight: '500',
   },
   menuItemText: {
     fontSize: 15,

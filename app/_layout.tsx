@@ -96,6 +96,7 @@ export default function RootLayout() {
             <Stack.Screen name="chat/[id]" options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="models" options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="local-server" options={{ presentation: 'modal', animation: 'slide_from_bottom', headerShown: false }} />
             <Stack.Screen name="voice" options={{ animation: 'slide_from_bottom', presentation: 'modal' }} />
           </Stack>
           {Platform.OS === "android" && <NavigationBar hidden={false} style="auto" />}
