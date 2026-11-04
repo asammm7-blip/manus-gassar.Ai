@@ -27,6 +27,7 @@ export default function LocalServerScreen() {
   };
 
   const handleStop = () => localModelServer.stop();
+  const handlePauseResume = () => serverState.status === 'paused' ? localModelServer.resume() : localModelServer.pause();
   const copy = async (value: string, label: string) => {
     await Clipboard.setStringAsync(value);
     Alert.alert('تم النسخ', `تم نسخ ${label} إلى الحافظة.`);
@@ -44,27 +45,28 @@ export default function LocalServerScreen() {
 
           <View style={[styles.hero, { backgroundColor: isDark ? '#18233A' : '#EEF4FF', borderColor: isDark ? '#2A3B5D' : '#D8E5FF' }]}>
             <View style={styles.heroIcon}><MaterialIcons name="router" size={28} color="#4285F4" /></View>
-            <View style={styles.heroCopy}><Text style={[styles.heroTitle, { color: colors.foreground }]}>{serverState.status === 'running' ? 'الخادم يعمل' : 'الخادم متوقف'}</Text><Text style={[styles.heroText, { color: colors.muted }]}>يسمح لتطبيقات مثل Acode وواجهات الدردشة بالاتصال بنموذج GGUF النشط على هذا الهاتف.</Text></View>
+            <View style={styles.heroCopy}><Text style={[styles.heroTitle, { color: colors.foreground }]}>{serverState.status === 'running' ? 'الخادم يعمل' : serverState.status === 'paused' ? 'الخادم متوقف مؤقتاً' : 'الخادم متوقف'}</Text><Text style={[styles.heroText, { color: colors.muted }]}>يسمح لتطبيقات مثل Acode وواجهات الدردشة بالاتصال بنموذج GGUF النشط على هذا الهاتف.</Text></View>
           </View>
 
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>النموذج النشط</Text>
             <View style={styles.modelLine}><MaterialIcons name="memory" size={20} color="#7C4DFF" /><Text style={[styles.modelName, { color: colors.foreground }]} numberOfLines={1}>{state.activeModel?.name || 'لا يوجد نموذج نشط'}</Text></View>
-            {!state.activeModel || state.activeModel.source === 'cloud' ? <Text style={[styles.hint, { color: '#EA4335' }]}>فعّل نموذج GGUF محلياً من شاشة النماذج قبل تشغيل الخادم.</Text> : <Text style={[styles.hint, { color: colors.muted }]}>سيتم تمرير طلبات /v1/chat/completions إلى llama.cpp.</Text>}
+            {!state.activeModel || state.activeModel.source === 'cloud' ? <><Text style={[styles.hint, { color: '#EA4335' }]}>فعّل نموذج GGUF محلياً من شاشة النماذج قبل تشغيل الخادم.</Text><TouchableOpacity style={styles.modelButton} onPress={() => router.push('/models')}><MaterialIcons name="memory" size={17} color="#4285F4" /><Text style={styles.modelButtonText}>فتح نماذج GGUF</Text></TouchableOpacity></> : <Text style={[styles.hint, { color: colors.muted }]}>سيتم تمرير طلبات /v1/chat/completions إلى llama.cpp.</Text>}
           </View>
 
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إعدادات الاستماع</Text>
             <Text style={[styles.label, { color: colors.muted }]}>المنفذ المحلي (1024–65535)</Text>
             <TextInput value={port} onChangeText={setPort} editable={serverState.status !== 'running'} keyboardType="number-pad" style={[styles.portInput, { color: colors.foreground, borderColor: colors.border }]} />
-            <TouchableOpacity style={[styles.primaryButton, { backgroundColor: serverState.status === 'running' ? '#EA4335' : '#4285F4' }]} onPress={serverState.status === 'running' ? handleStop : () => void handleStart()} disabled={serverState.status === 'starting'}>
-              {serverState.status === 'starting' ? <ActivityIndicator color="#FFFFFF" /> : <MaterialIcons name={serverState.status === 'running' ? 'stop' : 'play-arrow'} size={21} color="#FFFFFF" />}
-              <Text style={styles.primaryText}>{serverState.status === 'running' ? 'إيقاف الخادم' : 'تشغيل الخادم'}</Text>
+            <TouchableOpacity style={[styles.primaryButton, { backgroundColor: serverState.status === 'running' || serverState.status === 'paused' ? '#EA4335' : '#4285F4' }]} onPress={serverState.status === 'running' || serverState.status === 'paused' ? handleStop : () => void handleStart()} disabled={serverState.status === 'starting'}>
+              {serverState.status === 'starting' ? <ActivityIndicator color="#FFFFFF" /> : <MaterialIcons name={serverState.status === 'running' || serverState.status === 'paused' ? 'stop' : 'play-arrow'} size={21} color="#FFFFFF" />}
+              <Text style={styles.primaryText}>{serverState.status === 'running' || serverState.status === 'paused' ? 'إيقاف الخادم' : 'تشغيل الخادم'}</Text>
             </TouchableOpacity>
+            {(serverState.status === 'running' || serverState.status === 'paused') && <TouchableOpacity style={styles.secondaryButton} onPress={handlePauseResume}><MaterialIcons name={serverState.status === 'paused' ? 'play-arrow' : 'pause'} size={20} color="#4285F4" /><Text style={styles.secondaryText}>{serverState.status === 'paused' ? 'استئناف استقبال الطلبات' : 'إيقاف استقبال الطلبات مؤقتاً'}</Text></TouchableOpacity>}
             {serverState.error && <Text style={[styles.error, { color: '#EA4335' }]}>{serverState.error}</Text>}
           </View>
 
-          {serverState.status === 'running' && <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {(serverState.status === 'running' || serverState.status === 'paused') && <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}> 
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>بيانات الاتصال</Text>
             <InfoRow label="العنوان" value={serverState.url} onCopy={() => void copy(serverState.url, 'العنوان')} colors={colors} />
             <InfoRow label="المسار" value="/v1/chat/completions" onCopy={() => void copy(`${serverState.url}/v1/chat/completions`, 'مسار المحادثة')} colors={colors} />
@@ -105,10 +107,14 @@ const styles = StyleSheet.create({
   modelLine: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   modelName: { flex: 1, fontSize: 14, fontWeight: '700', textAlign: 'right' },
   hint: { fontSize: 12, textAlign: 'right', lineHeight: 18 },
+  modelButton: { minHeight: 40, borderRadius: 12, backgroundColor: '#EEF4FF', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 },
+  modelButtonText: { color: '#4285F4', fontSize: 12, fontWeight: '800' },
   label: { fontSize: 12, textAlign: 'right' },
   portInput: { height: 46, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, fontSize: 16, textAlign: 'right' },
   primaryButton: { minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
   primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  secondaryButton: { minHeight: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, backgroundColor: '#EEF4FF' },
+  secondaryText: { color: '#4285F4', fontSize: 12, fontWeight: '800' },
   error: { fontSize: 12, textAlign: 'right', lineHeight: 18 },
   infoRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoCopy: { flex: 1, alignItems: 'flex-end' },

@@ -6,7 +6,7 @@ export { parseHttpRequest } from '@/lib/local-server-protocol';
 
 export const DEFAULT_LOCAL_SERVER_PORT = 8765;
 
-export type LocalServerStatus = 'stopped' | 'starting' | 'running' | 'error';
+export type LocalServerStatus = 'stopped' | 'starting' | 'running' | 'paused' | 'error';
 export type LocalServerState = {
   status: LocalServerStatus;
   port: number;
@@ -74,7 +74,7 @@ export class LocalModelServer {
 
   async start(port = DEFAULT_LOCAL_SERVER_PORT): Promise<LocalServerState> {
     if (Platform.OS === 'web') throw new Error('الخادم المحلي يعمل داخل Development Build على Android/iOS فقط.');
-    if (this.state.status === 'running') return this.state;
+    if (this.state.status === 'running' || this.state.status === 'paused') return this.state;
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('المنفذ يجب أن يكون بين 1024 و65535.');
     const active = localModelManager.getActiveModel();
     if (!active || active.source === 'cloud') throw new Error('فعّل نموذج GGUF محلياً قبل تشغيل الخادم.');
@@ -104,6 +104,14 @@ export class LocalModelServer {
     this.update({ ...initialState });
   }
 
+  pause() {
+    if (this.state.status === 'running') this.update({ status: 'paused' });
+  }
+
+  resume() {
+    if (this.state.status === 'paused') this.update({ status: 'running', error: undefined });
+  }
+
   private handleSocket(socket: TcpSocketLike, token: string) {
     let buffer = '';
     socket.on('data', async (chunk: string | Uint8Array) => {
@@ -114,6 +122,7 @@ export class LocalModelServer {
       try {
         if (request.method === 'OPTIONS') { socket.write(jsonResponse(200, { ok: true })); socket.destroy(); return; }
         if (request.headers.authorization !== `Bearer ${token}`) { socket.write(jsonResponse(401, { error: { message: 'Invalid local server token', type: 'authentication_error' } })); socket.destroy(); return; }
+        if (this.state.status === 'paused') { socket.write(jsonResponse(503, { error: { message: 'Local server is paused', type: 'server_paused' } })); socket.destroy(); return; }
         if (request.method === 'GET' && request.path === '/v1/models') {
           const model = localModelManager.getActiveModel();
           socket.write(jsonResponse(200, { object: 'list', data: model ? [{ id: model.name, object: 'model', owned_by: 'gassar-local' }] : [] }));

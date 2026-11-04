@@ -62,6 +62,7 @@ const config: ExpoConfig = {
       monochromeImage: "./assets/images/android-icon-monochrome.png",
     },
     predictiveBackGestureEnabled: false,
+    softwareKeyboardLayoutMode: "resize",
     package: env.androidPackage,
     permissions: ["POST_NOTIFICATIONS", "INTERNET"],
     intentFilters: [
@@ -106,6 +107,7 @@ const config: ExpoConfig = {
     "expo-image",
     "expo-secure-store",
     "expo-web-browser",
+    "expo-notifications",
     [
       "expo-navigation-bar",
       {
