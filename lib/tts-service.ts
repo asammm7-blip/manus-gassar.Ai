@@ -66,4 +66,12 @@ export async function stopSpeaking(): Promise<void> {
   await Speech.stop();
 }
 
+export async function pauseSpeaking(): Promise<void> {
+  await Speech.pause();
+}
+
+export async function resumeSpeaking(): Promise<void> {
+  await Speech.resume();
+}
+
 export { DEFAULT_TTS_SETTINGS };

@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { MaterialIcons } from '@expo/vector-icons';
-import { getTtsSettings, speakResponse, stopSpeaking } from '@/lib/tts-service';
+import { getTtsSettings, pauseSpeaking, resumeSpeaking, speakResponse, stopSpeaking } from '@/lib/tts-service';
 
 interface AssistantMessageActionsProps {
   content: string;
@@ -31,6 +31,8 @@ export function AssistantMessageActions({
   const active = '#4285F4';
   const surface = isDark ? '#20263A' : '#F1F5FA';
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [autoReadEnabled, setAutoReadEnabled] = useState(false);
   const lastAutoReadRef = useRef('');
 
   const handleSpeak = async () => {
@@ -40,24 +42,52 @@ export function AssistantMessageActions({
       return;
     }
     const settings = await getTtsSettings();
-    if (!settings.enabled) return;
+    if (!settings.enabled) {
+      Alert.alert('القراءة الصوتية متوقفة', 'فعّل القراءة بصوت عالٍ من إعدادات التطبيق أولاً.');
+      return;
+    }
     setIsSpeaking(true);
+    setIsPaused(false);
     try {
       await speakResponse(content, settings);
     } finally {
       setIsSpeaking(false);
+      setIsPaused(false);
     }
+  };
+
+  const handlePauseResume = async () => {
+    if (!isSpeaking) return;
+    if (isPaused) {
+      await resumeSpeaking();
+      setIsPaused(false);
+    } else {
+      await pauseSpeaking();
+      setIsPaused(true);
+    }
+  };
+
+  const handleMute = async () => {
+    await stopSpeaking();
+    setIsSpeaking(false);
+    setIsPaused(false);
   };
 
   useEffect(() => {
     if (!isLatest || !content.trim() || content === lastAutoReadRef.current) return;
     let cancelled = false;
     void getTtsSettings().then((settings) => {
-      if (cancelled || !settings.enabled || !settings.autoRead) return;
+      if (cancelled) return;
+      setAutoReadEnabled(settings.autoRead);
+      if (!settings.enabled || !settings.autoRead) return;
       lastAutoReadRef.current = content;
       setIsSpeaking(true);
+      setIsPaused(false);
       void speakResponse(content, settings).finally(() => {
-        if (!cancelled) setIsSpeaking(false);
+        if (!cancelled) {
+          setIsSpeaking(false);
+          setIsPaused(false);
+        }
       });
     });
     return () => { cancelled = true; };
@@ -67,6 +97,17 @@ export function AssistantMessageActions({
 
   return (
     <View style={styles.container}>
+      {isLatest && autoReadEnabled && isSpeaking && (
+        <View style={styles.floatingSpeechControls}>
+          <TouchableOpacity accessibilityLabel={isPaused ? 'استئناف القراءة' : 'إيقاف القراءة مؤقتاً'} style={styles.floatingButton} onPress={() => void handlePauseResume()}>
+            <MaterialIcons name={isPaused ? 'play-arrow' : 'pause'} size={16} color="#FFFFFF" />
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityLabel="كتم القراءة الصوتية" style={[styles.floatingButton, styles.muteButton]} onPress={() => void handleMute()}>
+            <MaterialIcons name="volume-off" size={16} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={styles.floatingLabel}>{isPaused ? 'متوقف مؤقتاً' : 'يُقرأ الآن'}</Text>
+        </View>
+      )}
       <View style={styles.actionsRow}>
         <TouchableOpacity accessibilityLabel="إعجاب" style={[styles.action, feedback === 'up' && { backgroundColor: `${active}22` }]} onPress={() => onFeedback(feedback === 'up' ? null : 'up')}>
           <MaterialIcons name={feedback === 'up' ? 'thumb-up' : 'thumb-up-off-alt'} size={18} color={feedback === 'up' ? active : muted} />
@@ -77,7 +118,7 @@ export function AssistantMessageActions({
         <TouchableOpacity accessibilityLabel="نسخ الرد" style={styles.action} onPress={() => void Clipboard.setStringAsync(content)}>
           <MaterialIcons name="content-copy" size={18} color={muted} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityLabel={isSpeaking ? 'إيقاف قراءة الرد' : 'قراءة الرد بصوت عال'} style={styles.action} onPress={() => void handleSpeak()}>
+        <TouchableOpacity accessibilityLabel={isSpeaking ? 'إيقاف قراءة الرد' : 'قراءة الرد بصوت عال'} style={styles.action} onPress={() => void (isSpeaking ? handleMute() : handleSpeak())}>
           <MaterialIcons name={isSpeaking ? 'stop' : 'volume-up'} size={18} color={isSpeaking ? active : muted} />
         </TouchableOpacity>
         <TouchableOpacity accessibilityLabel="مشاركة الرد" style={styles.action} onPress={() => void Share.share({ message: content })}>
@@ -103,7 +144,11 @@ export function AssistantMessageActions({
 }
 
 const styles = StyleSheet.create({
-  container: { marginTop: 8, gap: 8 },
+  container: { marginTop: 8, gap: 8, position: 'relative' },
+  floatingSpeechControls: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 7, paddingVertical: 5, borderRadius: 16, backgroundColor: '#233B70', shadowColor: '#15233B', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 5 },
+  floatingButton: { width: 27, height: 27, borderRadius: 13.5, alignItems: 'center', justifyContent: 'center', backgroundColor: '#4285F4' },
+  muteButton: { backgroundColor: '#7C4DFF' },
+  floatingLabel: { color: '#FFFFFF', fontSize: 10, fontWeight: '700', marginHorizontal: 3 },
   actionsRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   action: { width: 34, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   versionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

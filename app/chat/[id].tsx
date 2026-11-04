@@ -266,7 +266,20 @@ export default function ChatScreen() {
                 <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
                   backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
                   borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
-                }]}>
+                }]}> 
+                  {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
+                    <View style={styles.messageAttachments}>
+                      {message.attachments.map((attachment, attachmentIndex) => (
+                        <AttachmentPreview
+                          key={`${message.id}-attachment-${attachmentIndex}`}
+                          type={attachment.type}
+                          data={attachment.data}
+                          name={attachment.name || attachment.data?.name || attachment.data?.url || 'مرفق'}
+                          readonly
+                        />
+                      ))}
+                    </View>
+                  )}
                     <Text selectable style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
                     {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
                   </Text>
@@ -602,6 +615,11 @@ const styles = StyleSheet.create({
   assistantBubble: {
     alignSelf: 'flex-start',
     borderBottomLeftRadius: 6,
+  },
+  messageAttachments: {
+    width: '100%',
+    marginBottom: 4,
+    gap: 2,
   },
   messageContent: {
     fontSize: 15,

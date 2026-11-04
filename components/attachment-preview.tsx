@@ -17,9 +17,10 @@ interface AttachmentPreviewProps {
   name: string;
   onRemove?: () => void;
   isLoading?: boolean;
+  readonly?: boolean;
 }
 
-export function AttachmentPreview({ type, data, name, onRemove, isLoading }: AttachmentPreviewProps) {
+export function AttachmentPreview({ type, data, name, onRemove, isLoading, readonly = false }: AttachmentPreviewProps) {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -59,17 +60,13 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading }: Att
             <MaterialIcons name="image-not-supported" size={32} color={isDark ? '#5F6368' : '#BDBDBD'} />
           </View>
         )}
-        <TouchableOpacity
+        {!readonly && <TouchableOpacity
           style={[styles.removeButton, { backgroundColor: 'rgba(0,0,0,0.6)' }]}
           onPress={onRemove}
           disabled={isLoading}
         >
-          {isLoading ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <MaterialIcons name="close" size={18} color="#FFFFFF" />
-          )}
-        </TouchableOpacity>
+          {isLoading ? <ActivityIndicator size="small" color="#FFFFFF" /> : <MaterialIcons name="close" size={18} color="#FFFFFF" />}
+        </TouchableOpacity>}
       </View>
     );
   }
@@ -88,7 +85,7 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading }: Att
             {fileSize}
           </Text>
         </View>
-        {onRemove && (
+        {!readonly && onRemove && (
           <TouchableOpacity style={styles.removeIcon} onPress={onRemove} disabled={isLoading}>
             {isLoading ? (
               <ActivityIndicator size="small" color={isDark ? '#9AA0A6' : '#5F6368'} />
@@ -118,7 +115,7 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading }: Att
             اضغط لفتح الرابط
           </Text>
         </TouchableOpacity>
-        {onRemove && (
+        {!readonly && onRemove && (
           <TouchableOpacity style={styles.removeIcon} onPress={onRemove} disabled={isLoading}>
             {isLoading ? (
               <ActivityIndicator size="small" color={isDark ? '#9AA0A6' : '#5F6368'} />
