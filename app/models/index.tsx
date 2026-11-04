@@ -29,6 +29,7 @@ export default function ModelsScreen() {
   const [activeTab, setActiveTab] = useState<TabType>('installed');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [installedModels, setInstalledModels] = useState<LocalModel[]>([]);
+  const [configuredCloudIds, setConfiguredCloudIds] = useState<string[]>([]);
 
   const isDark = colors.background === '#0D0D1A';
 
@@ -48,13 +49,11 @@ export default function ModelsScreen() {
     type: 'language',
     displaySize: 'سحابي',
   }));
-  const availableModels = [
-    { id: 'gemma-3', name: 'Gemma 3', type: 'language', size: 'حسب الإصدار', description: 'نموذج Google مفتوح المصدر', downloadUrl: 'https://ai.google.dev/gemma' },
-    { id: 'gguf-custom', name: 'نموذج GGUF مخصص', type: 'language', size: 'ملف محلي', description: 'اختر نموذج GGUF لتشغيله عبر llama.cpp', downloadUrl: 'https://huggingface.co/models?search=gguf' },
-  ];
-
   const refreshModels = useCallback(() => {
     setInstalledModels(localModelManager.getAvailableModels());
+    void Promise.all(cloudModelService.getAvailableModels().map(async (model) => (
+      await cloudModelService.hasApiKey(model.provider) ? model.id : null
+    ))).then((ids) => setConfiguredCloudIds(ids.filter((id): id is string => Boolean(id))));
   }, []);
 
   useEffect(() => {
@@ -62,6 +61,25 @@ export default function ModelsScreen() {
     void localModelManager.ready.then(() => { if (mounted) refreshModels(); });
     return () => { mounted = false; };
   }, [refreshModels]);
+
+  const configuredCloudModels = cloudModels.filter((model) => configuredCloudIds.includes(model.id));
+  const availableModels = [
+    ...installedModels,
+    ...configuredCloudModels.map((model) => ({
+      ...model,
+      path: '',
+      size: 0,
+      isLoaded: false,
+      isActive: state.activeModel?.id === model.id,
+      version: 'cloud',
+      source: 'cloud' as const,
+      provider: model.provider,
+      remoteModel: model.remoteModel,
+      capabilities: model.capabilities,
+      type: 'language' as const,
+      displaySize: 'سحابي',
+    })),
+  ];
 
   const getTabData = () => {
     switch (activeTab) {
@@ -273,7 +291,7 @@ export default function ModelsScreen() {
                 fontWeight: activeTab === tab ? '600' : '400',
               }}
             >
-              {tab === 'installed' && 'المثبتة'}
+              {tab === 'installed' && 'المحلية'}
               {tab === 'cloud' && 'السحابية'}
               {tab === 'available' && 'المتاحة'}
             </Text>

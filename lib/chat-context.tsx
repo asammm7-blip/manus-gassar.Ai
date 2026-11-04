@@ -121,14 +121,18 @@ function chatReducer(state: ChatState, action: ChatAction): ChatState {
       const shouldNameConversation = action.payload.role === 'user'
         && (!state.currentConversation.messages.length || state.currentConversation.title.startsWith('محادثة جديدة'));
       const automaticTitle = action.payload.content.trim().replace(/\s+/g, ' ').slice(0, 56);
+      const updatedConversation = {
+        ...state.currentConversation,
+        title: shouldNameConversation && automaticTitle ? automaticTitle : state.currentConversation.title,
+        messages: [...state.currentConversation.messages, action.payload],
+        updatedAt: Date.now(),
+      };
       return {
         ...state,
-        currentConversation: {
-          ...state.currentConversation,
-          title: shouldNameConversation && automaticTitle ? automaticTitle : state.currentConversation.title,
-          messages: [...state.currentConversation.messages, action.payload],
-          updatedAt: Date.now(),
-        },
+        conversations: state.conversations.map((conversation) =>
+          conversation.id === updatedConversation.id ? updatedConversation : conversation,
+        ),
+        currentConversation: updatedConversation,
       };
     case 'SET_ACTIVE_MODEL':
       return { ...state, activeModel: action.payload };
@@ -186,7 +190,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     isLoading: false,
     error: null,
     userMessages: [],
-    connectionMode: 'online',
+    connectionMode: 'auto',
   });
 
   useEffect(() => {
@@ -237,7 +241,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const loadConnectionMode = async () => {
     try {
       const saved = await AsyncStorage.getItem('connectionMode');
-      const mode: ConnectionMode = saved === 'offline' ? 'offline' : saved === 'auto' ? 'auto' : 'online';
+      const mode: ConnectionMode = saved === 'offline' ? 'offline' : saved === 'online' ? 'online' : 'auto';
       dispatch({ type: 'SET_CONNECTION_MODE', payload: mode });
       await geminiService.setOnlineStatus(mode !== 'offline');
     } catch (error) {
@@ -310,7 +314,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         };
         dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
 
-        const response = state.connectionMode === 'offline'
+        const effectiveConnectionMode = state.connectionMode === 'auto'
+          ? (state.activeModel?.source === 'cloud' ? 'online' : 'offline')
+          : state.connectionMode;
+        const response = effectiveConnectionMode === 'offline'
           ? await localModelManager.generateResponseWithModel(modelPrompt, {
               systemInstructions: state.modelSettings.systemInstructions,
               temperature: state.modelSettings.temperature,

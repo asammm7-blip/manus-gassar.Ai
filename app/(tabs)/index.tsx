@@ -20,6 +20,7 @@ import { useChatContext } from '@/lib/chat-context';
 import { SidebarDrawer } from '@/components/sidebar-drawer';
 import { MediaMenu } from '@/components/media-menu';
 import { ModelDropdown } from '@/components/model-dropdown';
+import { ConnectionModeDropdown } from '@/components/connection-mode-dropdown';
 import { AttachmentPreview } from '@/components/attachment-preview';
 
 const { width } = Dimensions.get('window');
@@ -42,6 +43,7 @@ export default function HomeScreen() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
+  const [isConnectionDropdownOpen, setIsConnectionDropdownOpen] = useState(false);
   const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
   const inputRef = useRef<TextInput>(null);
 
@@ -139,11 +141,11 @@ export default function HomeScreen() {
         </View>
 
         <TouchableOpacity
-          style={styles.newChatButton}
+          style={[styles.newChatButton, { backgroundColor: isDark ? '#1C355B' : '#EEF4FF' }]}
           onPress={handleNewChat}
           activeOpacity={0.7}
         >
-          <MaterialIcons name="edit" size={22} color={isDark ? '#E8EAED' : '#202124'} />
+          <MaterialIcons name="add-comment" size={22} color="#4285F4" />
         </TouchableOpacity>
       </View>
 
@@ -235,22 +237,20 @@ export default function HomeScreen() {
           <View style={styles.modeRow}>
             <TouchableOpacity
               style={[styles.modeChip, {
-                backgroundColor: isOffline
-                  ? '#FF980020'
-                  : '#4285F420',
-                borderColor: isOffline ? '#FF9800' : '#4285F4',
+                backgroundColor: state.connectionMode === 'auto' ? '#7C4DFF20' : isOffline ? '#FF980020' : '#4285F420',
+                borderColor: state.connectionMode === 'auto' ? '#7C4DFF' : isOffline ? '#FF9800' : '#4285F4',
               }]}
-              onPress={() => void setConnectionMode(isOffline ? 'online' : 'offline')}
+              onPress={() => setIsConnectionDropdownOpen(true)}
             >
               <MaterialIcons
-                name={isOffline ? 'cloud-off' : 'wifi'}
+                name={state.connectionMode === 'auto' ? 'auto-awesome' : isOffline ? 'cloud-off' : 'wifi'}
                 size={14}
-                color={isOffline ? '#FF9800' : '#4285F4'}
+                color={state.connectionMode === 'auto' ? '#7C4DFF' : isOffline ? '#FF9800' : '#4285F4'}
               />
               <Text style={[styles.modeText, {
-                color: isOffline ? '#FF9800' : '#4285F4'
-              }]}>
-                {isOffline ? 'أوفلاين' : 'أونلاين'}
+                color: state.connectionMode === 'auto' ? '#7C4DFF' : isOffline ? '#FF9800' : '#4285F4'
+              }]}> 
+                {state.connectionMode === 'auto' ? 'تلقائي' : isOffline ? 'أوفلاين' : 'أونلاين'}
               </Text>
             </TouchableOpacity>
 
@@ -350,6 +350,15 @@ export default function HomeScreen() {
         activeModel={state.activeModel}
         onClose={() => setIsModelDropdownOpen(false)}
         onSelect={handleDropdownModel}
+      />
+      <ConnectionModeDropdown
+        visible={isConnectionDropdownOpen}
+        value={state.connectionMode}
+        onClose={() => setIsConnectionDropdownOpen(false)}
+        onSelect={async (mode) => {
+          await setConnectionMode(mode);
+          setIsConnectionDropdownOpen(false);
+        }}
       />
     </View>
   );
