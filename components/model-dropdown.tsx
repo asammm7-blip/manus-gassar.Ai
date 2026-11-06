@@ -12,11 +12,12 @@ type DropdownModel = LocalModel;
 interface ModelDropdownProps {
   visible: boolean;
   activeModel: LocalModel | null;
+  width?: number;
   onClose: () => void;
   onSelect: (model: DropdownModel) => Promise<void>;
 }
 
-export function ModelDropdown({ visible, activeModel, onClose, onSelect }: ModelDropdownProps) {
+export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSelect }: ModelDropdownProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const isDark = colors.background === '#0D0D1A';
@@ -71,7 +72,7 @@ export function ModelDropdown({ visible, activeModel, onClose, onSelect }: Model
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 12, backgroundColor: isDark ? '#111C31' : '#FFFFFF' }]}>
+        <View style={[styles.sheet, { width, marginBottom: insets.bottom + 8, paddingBottom: 12, backgroundColor: isDark ? '#111C31' : '#FFFFFF' }]}> 
           <View style={styles.handle} />
           <View style={styles.header}>
             <View>
@@ -120,8 +121,8 @@ function ModelRow({ model, active, isDark, cloud, onPress }: { model: LocalModel
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(9,18,35,0.3)' },
-  sheet: { maxHeight: '72%', borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10, paddingHorizontal: 16, shadowColor: '#15233B', shadowOffset: { width: 0, height: -6 }, shadowOpacity: 0.18, shadowRadius: 18, elevation: 12 },
+  backdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(9,18,35,0.3)' },
+  sheet: { maxWidth: '92%', maxHeight: '68%', borderRadius: 26, paddingTop: 10, paddingHorizontal: 14, shadowColor: '#15233B', shadowOffset: { width: 0, height: -6 }, shadowOpacity: 0.18, shadowRadius: 18, elevation: 12 },
   handle: { alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: '#AEBACC', marginBottom: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12 },
   title: { fontSize: 18, fontWeight: '800' },

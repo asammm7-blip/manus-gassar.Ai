@@ -348,12 +348,14 @@ export default function HomeScreen() {
       <ModelDropdown
         visible={isModelDropdownOpen}
         activeModel={state.activeModel}
+        width={160}
         onClose={() => setIsModelDropdownOpen(false)}
         onSelect={handleDropdownModel}
       />
       <ConnectionModeDropdown
         visible={isConnectionDropdownOpen}
         value={state.connectionMode}
+        width={124}
         onClose={() => setIsConnectionDropdownOpen(false)}
         onSelect={async (mode) => {
           await setConnectionMode(mode);
