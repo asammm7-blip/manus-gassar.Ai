@@ -10,10 +10,14 @@ import {
   Animated,
   Platform,
   KeyboardAvoidingView,
+  Modal,
+  Alert,
+  Share,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
@@ -38,13 +42,25 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, createNewConversation, setConnectionMode, selectModel } = useChatContext();
+  const {
+    state,
+    createNewConversation,
+    setConnectionMode,
+    selectModel,
+    deleteConversation,
+    renameConversation,
+    toggleConversationPinned,
+  } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [isConnectionDropdownOpen, setIsConnectionDropdownOpen] = useState(false);
   const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [showConversationMenu, setShowConversationMenu] = useState(false);
+  const [showRenameDialog, setShowRenameDialog] = useState(false);
+  const [renameText, setRenameText] = useState('');
   const inputRef = useRef<TextInput>(null);
 
   const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
@@ -65,8 +81,64 @@ export default function HomeScreen() {
   }, []);
 
   const handleSuggestionPress = useCallback((suggestion: string) => {
-    handleSendMessage(suggestion);
-  }, [handleSendMessage]);
+    setInputText(suggestion);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, []);
+
+  const selectedConversation = state.conversations.find((conversation) => conversation.id === selectedConversationId) || null;
+
+  const getConversationTranscript = useCallback((conversation: typeof state.conversations[0]) => (
+    conversation.messages
+      .map((message) => `${message.role === 'user' ? 'المستخدم' : (message.modelName || 'Gassar.AI')}: ${message.content}`)
+      .join('\n\n')
+  ), []);
+
+  const openConversationMenu = useCallback((conversationId: string) => {
+    setSelectedConversationId(conversationId);
+    setShowConversationMenu(true);
+  }, []);
+
+  const closeConversationMenu = useCallback(() => {
+    setShowConversationMenu(false);
+    setSelectedConversationId(null);
+  }, []);
+
+  const handleRenameConversation = useCallback(async () => {
+    if (!selectedConversationId || !renameText.trim()) return;
+    await renameConversation(selectedConversationId, renameText);
+    setShowRenameDialog(false);
+    setRenameText('');
+    setSelectedConversationId(null);
+  }, [renameConversation, renameText, selectedConversationId]);
+
+  const handleDeleteConversation = useCallback(() => {
+    if (!selectedConversationId || !selectedConversation) return;
+    const conversationId = selectedConversationId;
+    closeConversationMenu();
+    Alert.alert('حذف المحادثة', `هل تريد حذف «${selectedConversation.title || 'محادثة جديدة'}»؟`, [
+      { text: 'إلغاء', style: 'cancel' },
+      { text: 'حذف', style: 'destructive', onPress: () => deleteConversation(conversationId) },
+    ]);
+  }, [closeConversationMenu, deleteConversation, selectedConversation, selectedConversationId]);
+
+  const handleCopyConversation = useCallback(async () => {
+    if (!selectedConversation) return;
+    await Clipboard.setStringAsync(getConversationTranscript(selectedConversation));
+    closeConversationMenu();
+    Alert.alert('تم النسخ', 'تم نسخ محتوى المحادثة إلى الحافظة.');
+  }, [closeConversationMenu, getConversationTranscript, selectedConversation]);
+
+  const handleShareConversation = useCallback(async () => {
+    if (!selectedConversation) return;
+    await Share.share({ message: `${selectedConversation.title || 'محادثة Gassar.AI'}\n\n${getConversationTranscript(selectedConversation)}` });
+    closeConversationMenu();
+  }, [closeConversationMenu, getConversationTranscript, selectedConversation]);
+
+  const handlePinConversation = useCallback(async () => {
+    if (!selectedConversationId) return;
+    await toggleConversationPinned(selectedConversationId);
+    closeConversationMenu();
+  }, [closeConversationMenu, selectedConversationId, toggleConversationPinned]);
 
   const handleNewChat = useCallback(() => {
     const convId = createNewConversation();
@@ -202,6 +274,8 @@ export default function HomeScreen() {
                         key={conv.id}
                         style={[styles.convItem, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
                         onPress={() => router.push(`/chat/${conv.id}`)}
+                        onLongPress={() => openConversationMenu(conv.id)}
+                        delayLongPress={420}
                         activeOpacity={0.7}
                       >
                         <View style={[styles.convIcon, { backgroundColor: isDark ? '#16213E' : '#EEF2FF' }]}>
@@ -215,7 +289,17 @@ export default function HomeScreen() {
                             {new Date(conv.updatedAt).toLocaleDateString('ar-SA')}
                           </Text>
                         </View>
-                        <MaterialIcons name="chevron-right" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
+                        <View style={styles.convActions}>
+                          {conv.pinned && <MaterialIcons name="push-pin" size={16} color="#7C4DFF" />}
+                          <TouchableOpacity
+                            style={styles.convMenuButton}
+                            onPress={() => openConversationMenu(conv.id)}
+                            accessibilityLabel={`خيارات المحادثة ${conv.title || 'محادثة جديدة'}`}
+                            hitSlop={8}
+                          >
+                            <MaterialIcons name="more-vert" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
+                          </TouchableOpacity>
+                        </View>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -362,6 +446,66 @@ export default function HomeScreen() {
           setIsConnectionDropdownOpen(false);
         }}
       />
+      <Modal visible={showConversationMenu} transparent animationType="fade" onRequestClose={closeConversationMenu}>
+        <View style={styles.menuBackdrop}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={closeConversationMenu} />
+          <View style={[styles.historyMenu, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
+            <Text style={[styles.historyMenuTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]} numberOfLines={1}>
+              {selectedConversation?.title || 'خيارات المحادثة'}
+            </Text>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={() => {
+              setRenameText(selectedConversation?.title || '');
+              closeConversationMenu();
+              setShowRenameDialog(true);
+            }}>
+              <MaterialIcons name="edit" size={20} color="#00ACC1" />
+              <Text style={[styles.historyMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>إعادة تسمية</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={handlePinConversation}>
+              <MaterialIcons name="push-pin" size={20} color="#7C4DFF" />
+              <Text style={[styles.historyMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{selectedConversation?.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={() => void handleCopyConversation()}>
+              <MaterialIcons name="content-copy" size={20} color="#4285F4" />
+              <Text style={[styles.historyMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>نسخ</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={() => void handleShareConversation()}>
+              <MaterialIcons name="share" size={20} color="#34A853" />
+              <Text style={[styles.historyMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>مشاركة</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={handleDeleteConversation}>
+              <MaterialIcons name="delete-outline" size={20} color="#EA4335" />
+              <Text style={[styles.historyMenuText, { color: '#EA4335' }]}>حذف</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={showRenameDialog} transparent animationType="fade" onRequestClose={() => setShowRenameDialog(false)}>
+        <View style={styles.menuBackdrop}>
+          <View style={[styles.renameCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
+            <Text style={[styles.historyMenuTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]}>إعادة تسمية المحادثة</Text>
+            <TextInput
+              style={[styles.renameInput, { color: isDark ? '#F1F5FF' : '#17233B', borderColor: isDark ? '#334155' : '#DADCE0' }]}
+              value={renameText}
+              onChangeText={setRenameText}
+              autoFocus
+              selectTextOnFocus
+              maxLength={80}
+              textAlign="right"
+              placeholder="اسم المحادثة"
+              placeholderTextColor={isDark ? '#9AA0A6' : '#687076'}
+            />
+            <View style={styles.renameActions}>
+              <TouchableOpacity onPress={() => setShowRenameDialog(false)} style={styles.renameButton}>
+                <Text style={[styles.renameButtonText, { color: isDark ? '#B9C7E8' : '#5F6368' }]}>إلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => void handleRenameConversation()} style={[styles.renameButton, styles.renameConfirmButton]}>
+                <Text style={styles.renameConfirmText}>حفظ</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -515,6 +659,93 @@ const styles = StyleSheet.create({
   convTime: {
     fontSize: 12,
     marginTop: 2,
+  },
+  convActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  convMenuButton: {
+    width: 28,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  historyMenu: {
+    width: Math.min(width - 40, 330),
+    borderRadius: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 12,
+  },
+  historyMenuTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  historyMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 13,
+    borderRadius: 12,
+  },
+  historyMenuText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  renameCard: {
+    width: Math.min(width - 40, 360),
+    borderRadius: 18,
+    padding: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 12,
+  },
+  renameInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    marginTop: 8,
+  },
+  renameActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 14,
+  },
+  renameButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  renameConfirmButton: {
+    backgroundColor: '#4285F4',
+  },
+  renameButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  renameConfirmText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
   inputContainer: {
     paddingHorizontal: 16,
