@@ -42,14 +42,12 @@ export function AssistantMessageActions({
       return;
     }
     const settings = await getTtsSettings();
-    if (!settings.enabled) {
-      Alert.alert('القراءة الصوتية متوقفة', 'فعّل القراءة بصوت عالٍ من إعدادات التطبيق أولاً.');
-      return;
-    }
     setIsSpeaking(true);
     setIsPaused(false);
     try {
       await speakResponse(content, settings);
+    } catch (error) {
+      Alert.alert('تعذر تشغيل القراءة', `تحقق من محرك تحويل النص إلى كلام في Android.\n${String(error)}`);
     } finally {
       setIsSpeaking(false);
       setIsPaused(false);

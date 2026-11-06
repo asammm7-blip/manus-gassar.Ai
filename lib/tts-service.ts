@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Speech from 'expo-speech';
+import { Platform } from 'react-native';
 
 export const TTS_SETTINGS_KEYS = {
   enabled: 'gassar_tts_enabled',
@@ -46,20 +47,23 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
   if (!text.trim() || resolved.volume <= 0) return;
 
   await Speech.stop();
-  await new Promise<void>((resolve, reject) => {
-    const speechOptions: Speech.SpeechOptions = {
-      // ترك اللغة غير محددة يترك اختيار اللغة والصوت لمحرك Android الافتراضي.
-      ...(resolved.voice === 'default' ? {} : { language: resolved.voice }),
-      rate: resolved.rate,
-      volume: resolved.volume,
-      onDone: () => resolve(),
-      onStopped: () => resolve(),
-      onError: (error) => reject(error),
-    };
-    Speech.speak(text.trim(), {
-      ...speechOptions,
+  const maxLength = Math.max(500, Math.min(Speech.maxSpeechInputLength || 3500, 3500));
+  const chunks = splitForSpeech(text.trim(), maxLength);
+
+  for (const chunk of chunks) {
+    await new Promise<void>((resolve, reject) => {
+      const speechOptions: Speech.SpeechOptions = {
+        // ترك اللغة غير محددة يترك اختيار اللغة والصوت لمحرك Android الافتراضي.
+        ...(resolved.voice === 'default' ? {} : { language: resolved.voice }),
+        rate: resolved.rate,
+        volume: resolved.volume,
+        onDone: resolve,
+        onStopped: resolve,
+        onError: reject,
+      };
+      Speech.speak(chunk, speechOptions);
     });
-  });
+  }
 }
 
 export async function stopSpeaking(): Promise<void> {
@@ -67,11 +71,36 @@ export async function stopSpeaking(): Promise<void> {
 }
 
 export async function pauseSpeaking(): Promise<void> {
+  if (Platform.OS === 'android') return;
   await Speech.pause();
 }
 
 export async function resumeSpeaking(): Promise<void> {
+  if (Platform.OS === 'android') return;
   await Speech.resume();
+}
+
+function splitForSpeech(text: string, maxLength: number): string[] {
+  if (text.length <= maxLength) return [text];
+  const sentences = text.split(/(?<=[.!؟。！\n])\s+/u);
+  const chunks: string[] = [];
+  let current = '';
+  for (const sentence of sentences) {
+    if (!sentence) continue;
+    if (current && `${current} ${sentence}`.length > maxLength) {
+      chunks.push(current);
+      current = '';
+    }
+    if (sentence.length > maxLength) {
+      for (let index = 0; index < sentence.length; index += maxLength) {
+        chunks.push(sentence.slice(index, index + maxLength));
+      }
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.length > 0 ? chunks : [text.slice(0, maxLength)];
 }
 
 export { DEFAULT_TTS_SETTINGS };

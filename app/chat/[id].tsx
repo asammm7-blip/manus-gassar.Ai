@@ -185,25 +185,23 @@ export default function ChatScreen() {
       }
       Keyboard.dismiss();
       speechSessionRef.current = true;
-      const androidService = Platform.OS === 'android'
-        ? ExpoSpeechRecognitionModule.getDefaultRecognitionService()?.packageName
-        : undefined;
-      if (Platform.OS === 'android' && ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
+      let androidService: string | undefined;
+      if (Platform.OS === 'android') {
         try {
-          await ExpoSpeechRecognitionModule.androidTriggerOfflineModelDownload({ locale: 'ar-SA' });
+          androidService = ExpoSpeechRecognitionModule.getDefaultRecognitionService()?.packageName;
         } catch {
-          // يظل المحرك الافتراضي صالحاً؛ سيستخدم الشبكة عند عدم توفر الحزمة المحلية.
+          androidService = undefined;
         }
       }
       ExpoSpeechRecognitionModule.start({
         lang: 'ar-SA',
         interimResults: true,
         continuous: false,
-        addsPunctuation: true,
+        addsPunctuation: false,
         ...(Platform.OS === 'android' ? {
-          androidRecognitionServicePackage: androidService,
+          ...(androidService ? { androidRecognitionServicePackage: androidService } : {}),
           androidIntentOptions: {
-            EXTRA_PREFER_OFFLINE: true,
+            EXTRA_PREFER_OFFLINE: false,
             EXTRA_LANGUAGE_MODEL: 'free_form',
           },
         } : {}),
