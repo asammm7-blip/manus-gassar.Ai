@@ -5,8 +5,10 @@ vi.mock('expo-secure-store', () => ({
   setItemAsync: vi.fn(),
   deleteItemAsync: vi.fn(),
 }));
+vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 
 import { CloudModelService } from '../lib/cloud-model-service';
+import * as SecureStore from 'expo-secure-store';
 
 describe('CloudModelService', () => {
   it('exposes multiple supported cloud providers and models', () => {
@@ -26,5 +28,17 @@ describe('CloudModelService', () => {
     expect(service.getProviderLabel('openai')).toBe('OpenAI');
     expect(service.getProviderLabel('anthropic')).toBe('Anthropic Claude');
     expect(service.getProviderLabel('openrouter')).toBe('OpenRouter');
+  });
+
+  it('stores, checks, and removes provider keys through the platform storage adapter', async () => {
+    const service = new CloudModelService();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('test-key');
+
+    await service.saveApiKey('gemini', '  test-key  ');
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('gassar_cloud_api_key_gemini', 'test-key');
+    await expect(service.hasApiKey('gemini')).resolves.toBe(true);
+
+    await service.removeApiKey('gemini');
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('gassar_cloud_api_key_gemini');
   });
 });

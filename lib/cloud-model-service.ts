@@ -1,4 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import type { PreparedInlineAttachment } from './attachment-service';
 
 export type CloudProvider = 'gemini' | 'openai' | 'anthropic' | 'openrouter';
@@ -88,6 +90,29 @@ function keyName(provider: CloudProvider) {
   return `${CLOUD_KEY_PREFIX}${provider}`;
 }
 
+async function getStoredApiKey(key: string): Promise<string | null> {
+  if (Platform.OS !== 'web') {
+    return SecureStore.getItemAsync(key);
+  }
+  return AsyncStorage.getItem(key);
+}
+
+async function setStoredApiKey(key: string, value: string): Promise<void> {
+  if (Platform.OS !== 'web') {
+    await SecureStore.setItemAsync(key, value);
+    return;
+  }
+  await AsyncStorage.setItem(key, value);
+}
+
+async function deleteStoredApiKey(key: string): Promise<void> {
+  if (Platform.OS !== 'web') {
+    await SecureStore.deleteItemAsync(key);
+    return;
+  }
+  await AsyncStorage.removeItem(key);
+}
+
 async function parseError(response: Response, provider: CloudProvider): Promise<Error> {
   let detail = '';
   try {
@@ -110,22 +135,22 @@ export class CloudModelService {
   }
 
   async hasApiKey(provider: CloudProvider): Promise<boolean> {
-    const value = await SecureStore.getItemAsync(keyName(provider));
+    const value = await getStoredApiKey(keyName(provider));
     return Boolean(value?.trim());
   }
 
   async saveApiKey(provider: CloudProvider, apiKey: string): Promise<void> {
     const normalized = apiKey.trim();
     if (!normalized) throw new Error('مفتاح API لا يمكن أن يكون فارغاً');
-    await SecureStore.setItemAsync(keyName(provider), normalized);
+    await setStoredApiKey(keyName(provider), normalized);
   }
 
   async removeApiKey(provider: CloudProvider): Promise<void> {
-    await SecureStore.deleteItemAsync(keyName(provider));
+    await deleteStoredApiKey(keyName(provider));
   }
 
   async generateResponse(options: CloudGenerationOptions): Promise<string> {
-    const apiKey = await SecureStore.getItemAsync(keyName(options.provider));
+    const apiKey = await getStoredApiKey(keyName(options.provider));
     if (!apiKey) throw new Error(`لم يتم حفظ مفتاح ${providerLabels[options.provider]}`);
 
     switch (options.provider) {
