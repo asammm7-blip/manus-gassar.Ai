@@ -253,9 +253,18 @@ export default function ModelsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
       {/* Header */}
       <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-        <Text style={{ color: colors.foreground, fontSize: 24, fontWeight: 'bold' }}>
-          النماذج
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <TouchableOpacity
+            onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
+            accessibilityLabel="العودة إلى الشاشة السابقة"
+            style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}
+          >
+            <MaterialIcons name="arrow-back" size={22} color={colors.foreground} />
+          </TouchableOpacity>
+          <Text style={{ color: colors.foreground, fontSize: 24, fontWeight: 'bold' }}>
+            النماذج
+          </Text>
+        </View>
         <TouchableOpacity
           onPress={() => router.push('/cloud-model-settings' as any)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, alignSelf: 'flex-start' }}

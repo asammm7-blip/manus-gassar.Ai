@@ -225,6 +225,13 @@ export default function ChatScreen() {
       <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF' }]}> 
         {/* Header */}
         <View style={[styles.header, { paddingTop: Math.max(8, insets.top + 4), borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}> 
+          <TouchableOpacity
+            style={styles.headerIconButton}
+            onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
+            accessibilityLabel="العودة إلى الشاشة السابقة"
+          >
+            <MaterialIcons name="arrow-back" size={22} color={isDark ? '#E8EAED' : '#202124'} />
+          </TouchableOpacity>
           <TouchableOpacity style={styles.headerIconButton} onPress={() => router.push('/model-settings' as any)} accessibilityLabel="إعدادات النموذج النشط">
             <MaterialIcons name="tune" size={20} color={state.activeModel ? '#34A853' : '#4285F4'} />
           </TouchableOpacity>
