@@ -30,6 +30,7 @@ import { AssistantMessageActions } from '@/components/assistant-message-actions'
 import { UserMessageActions } from '@/components/user-message-actions';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useAppSettings } from '@/lib/app-settings-context';
+import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import type { AttachmentProgressCallback } from '@/lib/attachment-service';
 
 export default function ChatScreen() {
@@ -65,7 +66,14 @@ export default function ChatScreen() {
     speechSessionRef.current = false;
     setIsListening(false);
     if (event.error !== 'no-speech' && event.error !== 'aborted' && event.error !== 'speech-timeout') {
-      Alert.alert('تعذر الإدخال الصوتي', event.message || 'تحقق من محرك التعرف الصوتي وصلاحيات الميكروفون في Android.');
+      Alert.alert(
+        'التعرف الصوتي المحلي غير جاهز',
+        event.message || 'ثبّت حزمة التعرف العربية المحلية من إعدادات Google Speech ثم أعد المحاولة.',
+        [
+          { text: 'إلغاء', style: 'cancel' },
+          { text: 'إعدادات محرك الكلام', onPress: () => void openSpeechRecognitionSettings() },
+        ],
+      );
     }
   });
 
@@ -181,6 +189,14 @@ export default function ChatScreen() {
       }
       if (Platform.OS === 'android' && !ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
         Alert.alert('محرك التعرف غير متاح', 'فعّل Google Speech أو محرك التعرف الصوتي الافتراضي من إعدادات Android ثم حاول مرة أخرى.');
+        return;
+      }
+      if (Platform.OS === 'android' && !ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
+        Alert.alert(
+          'التعرف المحلي غير مدعوم',
+          'إصدار Android أو محرك الكلام الحالي لا يوفر التعرف دون اتصال. يمكنك تحديث Google Speech أو اختيار محرك يدعم حزمة العربية المحلية.',
+          [{ text: 'حسناً' }, { text: 'إعدادات محرك الكلام', onPress: () => void openSpeechRecognitionSettings() }],
+        );
         return;
       }
       Keyboard.dismiss();

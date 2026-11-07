@@ -18,6 +18,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 
 const { width, height } = Dimensions.get('window');
 
@@ -57,7 +58,14 @@ export default function VoiceScreen() {
     speechSessionRef.current = false;
     setVoiceState('idle');
     if (event.error !== 'aborted' && event.error !== 'no-speech') {
-      Alert.alert('تعذر الإدخال الصوتي', event.message || 'تحقق من محرك التعرف الصوتي وحزمة العربية في Android.');
+      Alert.alert(
+        'التعرف الصوتي المحلي غير جاهز',
+        event.message || 'ثبّت حزمة التعرف العربية المحلية من إعدادات Google Speech ثم أعد المحاولة.',
+        [
+          { text: 'إلغاء', style: 'cancel' },
+          { text: 'إعدادات محرك الكلام', onPress: () => void openSpeechRecognitionSettings() },
+        ],
+      );
     }
   });
 
@@ -121,6 +129,14 @@ export default function VoiceScreen() {
       }
       if (Platform.OS === 'android' && !ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
         Alert.alert('محرك التعرف غير متاح', 'فعّل Google Speech أو محرك التعرف الصوتي الافتراضي من إعدادات Android.');
+        return;
+      }
+      if (Platform.OS === 'android' && !ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
+        Alert.alert(
+          'التعرف المحلي غير مدعوم',
+          'إصدار Android أو محرك الكلام الحالي لا يوفر التعرف دون اتصال. حدّث Google Speech أو اختر محركاً يدعم حزمة العربية المحلية.',
+          [{ text: 'حسناً' }, { text: 'إعدادات محرك الكلام', onPress: () => void openSpeechRecognitionSettings() }],
+        );
         return;
       }
       speechSessionRef.current = true;
