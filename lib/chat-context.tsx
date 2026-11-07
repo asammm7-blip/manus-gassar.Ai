@@ -24,10 +24,19 @@ function makeController() {
     generate: async (request, signal) => {
       if (signal.aborted) throw new Error('cancelled');
       const s = request.settings;
-      if (request.route === 'local') return localModelManager.generateResponseWithModel(request.prompt, {
-        systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP, nPredict: s.nPredict,
-        history: request.history,
-      });
+      if (request.route === 'local') {
+        const makeContent = (text: string, attachments?: { type: 'image' | 'file'; mimeType: string; base64: string }[]) => {
+          const images = (attachments ?? []).filter((attachment) => attachment.type === 'image');
+          return images.length
+            ? [{ type: 'text' as const, text }, ...images.map((image) => ({ type: 'image_url' as const, image_url: { url: `data:${image.mimeType};base64,${image.base64}` } }))]
+            : text;
+        };
+        return localModelManager.generateResponseWithModel(request.prompt, {
+          systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP, nPredict: s.nPredict,
+          userContent: makeContent(request.prompt, request.attachments),
+          history: request.history.map((item) => ({ ...item, content: makeContent(item.content, item.attachments) })),
+        });
+      }
       return cloudModelService.generateResponse({ provider: request.model.provider!, model: request.model.remoteModel!,
         userMessage: request.prompt, systemPrompt: s.systemInstructions, history: request.history, attachments: request.attachments,
         temperature: s.temperature, topP: s.topP, maxOutputTokens: s.nPredict, signal });

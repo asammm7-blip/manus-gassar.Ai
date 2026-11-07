@@ -2,6 +2,7 @@ import { AppState, Platform } from "react-native";
 import * as Network from "expo-network";
 import * as Crypto from "expo-crypto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system/legacy";
 import { localModelManager } from "@/lib/local-model-manager";
 import {
   parseHttpRequest,
@@ -15,6 +16,7 @@ import {
   validateServerSettings,
   type LocalServerSettings,
 } from "@/lib/local-server-settings";
+import type { GgufContentPart } from "@/src/ml/gguf-runtime";
 export {
   DEFAULT_LOCAL_SERVER_PORT,
   type LocalServerSettings,
@@ -77,6 +79,24 @@ const freshMetrics = (): LocalServerMetrics => ({
   memory: { available: false },
   telemetrySource: "unavailable",
 });
+
+type IncomingMessage = {
+  role: "system" | "user" | "assistant";
+  content: string | Array<Record<string, any>>;
+};
+
+function textContent(content: string | Array<Record<string, any>>): string {
+  if (typeof content === "string") return content;
+  return content
+    .filter((part) => part.type === "text" && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("\n");
+}
+
+function dataUrlParts(url: string): { mimeType: string; base64: string } | null {
+  const match = url.match(/^data:((?:image|audio)\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i);
+  return match ? { mimeType: match[1].toLowerCase(), base64: match[2].replace(/\s/g, "") } : null;
+}
 
 export class LocalModelServer {
   readonly ready: Promise<void>;
@@ -323,6 +343,48 @@ export class LocalModelServer {
       /* The UI keeps unavailable measurements explicit. */
     }
   }
+  private async materializeContent(
+    content: string | Array<Record<string, any>>,
+  ): Promise<string | GgufContentPart[]> {
+    if (typeof content === "string") return content;
+    const result: GgufContentPart[] = [];
+    const root = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+    if (!root) throw new Error("تخزين الملفات المؤقتة غير متاح على الجهاز.");
+    const mediaRoot = `${root}gassar-server-media/`;
+    for (const part of content) {
+      if (part.type === "text" && typeof part.text === "string") {
+        result.push({ type: "text", text: part.text });
+        continue;
+      }
+      const isAudio = part.type === "input_audio";
+      const source = isAudio ? (part.input_audio?.url || (part.input_audio?.data ? `data:audio/${part.input_audio.format};base64,${part.input_audio.data}` : "")) : part.image_url?.url;
+      if ((!isAudio && part.type !== "image_url") || typeof source !== "string") {
+        throw new Error("نوع جزء المرفق غير مدعوم في الخادم المحلي.");
+      }
+      const encoded = dataUrlParts(source);
+      if (encoded) {
+        const estimatedBytes = Math.floor(encoded.base64.length * 0.75);
+        if (estimatedBytes > 12 * 1024 * 1024) throw new Error("الوسيط أكبر من الحد المحلي 12 MB.");
+        await FileSystem.makeDirectoryAsync(mediaRoot, { intermediates: true });
+        const extension = encoded.mimeType.split("/")[1].replace(/[^a-z0-9]/gi, "") || "bin";
+        const path = `${mediaRoot}${Crypto.randomUUID()}.${extension}`;
+        await FileSystem.writeAsStringAsync(path, encoded.base64, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        if (isAudio) result.push({ type: "input_audio", input_audio: { format: part.input_audio.format, url: `file://${path}` } });
+        else result.push({ type: "image_url", image_url: { url: `file://${path}` } });
+        continue;
+      }
+      if (/^file:\/\//i.test(source)) {
+        if (isAudio) result.push({ type: "input_audio", input_audio: { format: part.input_audio.format, url: source } });
+        else result.push({ type: "image_url", image_url: { url: source } });
+        continue;
+      }
+      throw new Error("الخادم المحلي لا يجلب وسائط من الإنترنت؛ أرسل Data URL أو ملفًا محليًا.");
+    }
+    return result.length ? result : "";
+  }
+
   private handleSocket(
     socket: Socket,
     token: string,
@@ -486,14 +548,6 @@ export class LocalModelServer {
     }
     const body = JSON.parse(request.body);
     if (!body || typeof body !== "object") throw new Error("Invalid JSON body");
-    if (
-      body.tools ||
-      body.images ||
-      body.messages?.some((message: any) => message.images)
-    )
-      throw new Error(
-        "هذه الواجهة تدعم النص فقط؛ الأدوات والصور غير مدعومة في الخادم حالياً.",
-      );
     const activeModel = localModelManager.getActiveModel();
     if (
       body.model &&
@@ -501,7 +555,10 @@ export class LocalModelServer {
       body.model !== activeModel?.id
     )
       throw new Error("Requested model is not the loaded model");
-    const messages = body.messages || [{ role: "user", content: body.prompt }];
+    const requestedTools = Array.isArray(body.tools) ? body.tools : undefined;
+    if (requestedTools?.length && activeModel?.capabilities?.tools === false)
+      throw new Error("النموذج المحلي الحالي لا يعلن دعم الأدوات.");
+    const messages = (body.messages || [{ role: "user", content: body.prompt }]) as IncomingMessage[];
     if (
       !Array.isArray(messages) ||
       !messages.length ||
@@ -511,16 +568,43 @@ export class LocalModelServer {
     )
       throw new Error("Invalid messages");
     const latest = messages.at(-1);
+    if (!latest) throw new Error("At least one message is required");
     if (latest.role !== "user")
       throw new Error("The last message must be user");
-    const prompt = textContent(latest.content);
-    const history = messages
+    let latestContent: string | Array<Record<string, any>> = latest.content;
+    if (Array.isArray(body.images) && body.images.length) {
+      const existing = typeof latestContent === "string"
+        ? [{ type: "text", text: latestContent }]
+        : latestContent;
+      latestContent = [
+        ...existing,
+        ...body.images.map((image: unknown) => ({
+          type: "image_url",
+          image_url: {
+            url: typeof image === "string" && image.startsWith("data:")
+              ? image
+              : `data:image/jpeg;base64,${String(image)}`,
+          },
+        })),
+      ];
+    }
+    const hasImages = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === "image_url")) || Array.isArray(body.images) && body.images.length > 0;
+    if (hasImages && (!activeModel?.capabilities?.vision || !activeModel.multimodalProjector)) {
+      throw new Error("النموذج الحالي لا يملك Projector Vision مفعلاً. اربط ملف mmproj بنموذج Vision أولاً.");
+    }
+    const hasAudio = messages.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type === "input_audio"));
+    if (hasAudio && (!activeModel?.capabilities?.audioInput || !activeModel.multimodalProjector)) {
+      throw new Error("النموذج الحالي لا يعلن دعم الصوت المدخل مع Projector فعّال.");
+    }
+    const prompt = textContent(latestContent);
+    const history = await Promise.all(messages
       .slice(0, -1)
       .filter((message) => message.role !== "system")
-      .map((message) => ({
-        role: message.role,
-        content: textContent(message.content),
-      }));
+      .map(async (message) => ({
+        role: message.role as "user" | "assistant",
+        content: await this.materializeContent(message.content),
+      })));
+    const userContent = await this.materializeContent(latestContent);
     const system =
       body.system ||
       messages
@@ -577,12 +661,16 @@ export class LocalModelServer {
       }
     });
     let tokens: number | undefined;
+    let toolCalls: Array<{ type: "function"; function: { name: string; arguments: string }; id?: string }> = [];
     try {
       const text = await localModelManager.generateResponseWithModel(prompt, {
         history,
+        userContent,
         systemInstructions: system,
         nPredict: maxTokens,
         temperature,
+        tools: requestedTools,
+        onToolCalls: (calls) => { toolCalls = calls; },
         onToken: (tokenText) => {
           if (!stream || finished || epoch !== this.epoch) return;
           const value = openai
@@ -627,7 +715,7 @@ export class LocalModelServer {
               id,
               object: "chat.completion.chunk",
               model: modelName,
-              choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+              choices: [{ index: 0, delta: toolCalls.length ? { tool_calls: toolCalls } : {}, finish_reason: toolCalls.length ? "tool_calls" : "stop" }],
             }
           : {
               model: modelName,
@@ -648,8 +736,8 @@ export class LocalModelServer {
                 choices: [
                   {
                     index: 0,
-                    message: { role: "assistant", content: text },
-                    finish_reason: "stop",
+                    message: { role: "assistant", content: toolCalls.length ? null : text, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) },
+                    finish_reason: toolCalls.length ? "tool_calls" : "stop",
                   },
                 ],
               }
@@ -678,17 +766,6 @@ export class LocalModelServer {
       }
     }
   }
-}
-function textContent(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (
-    Array.isArray(content) &&
-    content.every(
-      (part) => part?.type === "text" && typeof part.text === "string",
-    )
-  )
-    return content.map((part) => part.text).join("\n");
-  throw new Error("Only text content is supported");
 }
 function dashboardHtml(): string {
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gassar.AI Dashboard</title><style>body{background:#101729;color:#edf2ff;font:16px system-ui;max-width:700px;margin:auto;padding:28px}main{border:1px solid #394a71;border-radius:24px;padding:24px}input,button{padding:12px;border-radius:12px;margin:4px;max-width:90%}button{background:#4285f4;color:white;border:0}pre{white-space:pre-wrap;direction:ltr;background:#17213b;padding:16px;border-radius:16px}</style><main><h1>Gassar.AI</h1><p>لوحة مراقبة الخادم المحلي · أدخل رمز API من التطبيق. لا تشارك الرمز خارج شبكتك الموثوقة.</p><input id="key" type="password" placeholder="API Key"><button id="connect">اتصال</button><pre id="stats">بانتظار الاتصال</pre></main><script>let key='';document.getElementById('connect').onclick=()=>{key=document.getElementById('key').value;load()};async function load(){try{let r=await fetch('/server/status',{headers:{Authorization:'Bearer '+key}});document.getElementById('stats').textContent=JSON.stringify(await r.json(),null,2)}catch(e){document.getElementById('stats').textContent='تعذر الاتصال'}}setInterval(()=>{if(key)load()},2000)</script></html>`;

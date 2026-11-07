@@ -6,10 +6,17 @@ import { LocalModelServer } from '../lib/local-model-server';
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: { currentState: 'active' } }));
 vi.mock('expo-network', () => ({ getIpAddressAsync: async () => '127.0.0.1' }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => randomUUID() }));
+vi.mock('expo-file-system/legacy', () => ({
+  cacheDirectory: 'file:///tmp/',
+  documentDirectory: 'file:///tmp/',
+  EncodingType: { Base64: 'base64', UTF8: 'utf8' },
+  makeDirectoryAsync: async () => undefined,
+  writeAsStringAsync: async () => undefined,
+}));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: async () => null, setItem: async () => undefined } }));
 vi.mock('react-native-tcp-socket', () => ({ default: { createServer: (callback: any) => createServer(callback) } }));
 vi.mock('@/lib/local-model-manager', () => ({ localModelManager: {
-  getActiveModel: () => ({ name: 'test.gguf', isLoaded: true, size: 512 }),
+  getActiveModel: () => ({ name: 'test.gguf', isLoaded: true, size: 512, multimodalProjector: 'file:///tmp/mmproj.gguf', capabilities: { vision: true, thinking: false, tools: true, embeddings: false, audioInput: false } }),
   isGenerating: () => false,
   stopGeneration: async () => undefined,
   generateResponseWithModel: async (_prompt: string, options: any) => {
@@ -77,8 +84,12 @@ describe('local server HTTP integration with mocked GGUF', () => {
     expect((await fetch(`${server.getState().url}/v1/models`, { headers: auth() })).status).toBe(200);
     server.resume(); expect(server.getState().status).toBe('running');
   });
-  it('rejects unsupported image input instead of discarding it', async () => {
-    const result = await fetch(`${server.getState().url}/api/chat`, { method: 'POST', headers: auth(), body: JSON.stringify({ images: ['image'], messages: [{ role: 'user', content: 'hi' }] }) });
+  it('accepts a Base64 image when Vision and mmproj are active', async () => {
+    const result = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'text', text: 'ما هذه؟' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,aGVsbG8=' } }] }] }) });
+    expect(result.status).toBe(200);
+  });
+  it('rejects remote image input instead of silently fetching it', async () => {
+    const result = await fetch(`${server.getState().url}/api/chat`, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://example.com/image.png' } }] }] }) });
     expect(result.status).toBe(400);
   });
   it('rejects changing settings while serving', async () => {

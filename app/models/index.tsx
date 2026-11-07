@@ -6,6 +6,7 @@ import {
   FlatList,
   Alert,
   Linking,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,6 +28,7 @@ export default function ModelsScreen() {
   const [activeTab, setActiveTab] = useState<TabType>('installed');
   const [installedModels, setInstalledModels] = useState<LocalModel[]>([]);
   const [configuredCloudIds, setConfiguredCloudIds] = useState<string[]>([]);
+  const [loadingState, setLoadingState] = useState(localModelManager.getState());
 
   const cloudModels = cloudModelService.getAvailableModels().map((model) => ({
     id: model.id,
@@ -56,6 +58,8 @@ export default function ModelsScreen() {
     void localModelManager.ready.then(() => { if (mounted) refreshModels(); });
     return () => { mounted = false; };
   }, [refreshModels]);
+
+  useEffect(() => localModelManager.subscribe(setLoadingState), []);
 
   const configuredCloudModels = cloudModels.filter((model) => configuredCloudIds.includes(model.id));
   const availableModels = [
@@ -126,6 +130,23 @@ export default function ModelsScreen() {
       }
     } catch {
       Alert.alert('خطأ', 'فشل في تحميل الملف. يرجى المحاولة مرة أخرى.');
+    }
+  }, [refreshModels]);
+
+  const handleLoadProjector = useCallback(async (model: LocalModel) => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+      if (result.canceled || !result.assets?.length) return;
+      const file = result.assets[0];
+      await localModelManager.selectProjector(model.id, file.uri, file.name);
+      if (model.isActive) {
+        await localModelManager.deactivateModel();
+        await localModelManager.activateModel(model.id);
+      }
+      refreshModels();
+      Alert.alert('تم ربط Projector', `تم ربط ${file.name} بنموذج ${model.name} فعلياً.`);
+    } catch (error) {
+      Alert.alert('تعذر ربط Projector', String(error));
     }
   }, [refreshModels]);
 
@@ -236,6 +257,23 @@ export default function ModelsScreen() {
             </Text>
           </TouchableOpacity>
         </View>
+        {item.source !== 'cloud' && item.capabilities?.vision ? (
+          <TouchableOpacity
+            style={{
+              marginTop: 8,
+              paddingVertical: 8,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: colors.primary,
+              backgroundColor: colors.background,
+            }}
+            onPress={() => handleLoadProjector(item as LocalModel)}
+          >
+            <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
+              {item.multimodalProjector ? 'تغيير ملف mmproj' : 'ربط ملف mmproj للصور'}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </LinearGradient>
     </View>
   );
@@ -273,6 +311,20 @@ export default function ModelsScreen() {
           <Text style={{ color: '#7C4DFF', fontSize: 13, fontWeight: '700' }}>تشغيل النموذج كخادم محلي</Text>
         </TouchableOpacity>
       </View>
+
+      {loadingState.status !== 'idle' && loadingState.status !== 'active' ? (
+        <View style={{ marginHorizontal: 16, marginBottom: 12, padding: 14, borderRadius: 14, backgroundColor: loadingState.status === 'error' ? `${colors.error}20` : `${colors.primary}18`, borderWidth: 1, borderColor: loadingState.status === 'error' ? colors.error : colors.primary }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            {loadingState.status !== 'error' ? <ActivityIndicator color={colors.primary} /> : <MaterialIcons name="error-outline" size={22} color={colors.error} />}
+            <Text style={{ flex: 1, color: colors.foreground, fontWeight: '600' }}>{loadingState.message || 'جارٍ تنفيذ العملية'}</Text>
+            <Text style={{ color: loadingState.status === 'error' ? colors.error : colors.primary, fontWeight: '700' }}>{Math.round(loadingState.progress)}%</Text>
+          </View>
+          <View style={{ height: 6, marginTop: 10, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.surface }}>
+            <View style={{ width: `${Math.max(0, Math.min(100, loadingState.progress))}%`, height: '100%', backgroundColor: loadingState.status === 'error' ? colors.error : colors.primary }} />
+          </View>
+          {loadingState.error ? <Text style={{ color: colors.error, fontSize: 12, marginTop: 8 }}>{loadingState.error}</Text> : null}
+        </View>
+      ) : null}
 
       {/* Tabs */}
       <View style={{ flexDirection: 'row', paddingHorizontal: 16, marginBottom: 12, gap: 8 }}>

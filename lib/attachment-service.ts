@@ -106,6 +106,10 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
   return `\n\n[مرفقات الرسالة — استخدمها في الإجابة إن كان النموذج يدعمها]\n${lines.join('\n')}`;
 }
 
+export function isTextExtractableMime(mimeType: string): boolean {
+  return mimeType.startsWith('text/') || ['application/json', 'application/rtf', 'application/xml'].includes(mimeType);
+}
+
 export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<PreparedInlineAttachment[]> {
   const prepared: PreparedInlineAttachment[] = [];
   for (const [index, attachment] of attachments.entries()) {
@@ -132,7 +136,7 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
 
 export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<ExtractedAttachmentText[]> {
   const extracted: ExtractedAttachmentText[] = [];
-  const textAttachments = attachments.filter((attachment) => (attachment.data.mimeType || '').startsWith('text/'));
+  const textAttachments = attachments.filter((attachment) => isTextExtractableMime(attachment.data.mimeType || ''));
   for (const [index, attachment] of textAttachments.entries()) {
     const name = attachment.name || attachment.data.name || 'مرفق';
     onProgress?.({ current: index, total: textAttachments.length, name, stage: 'reading' });

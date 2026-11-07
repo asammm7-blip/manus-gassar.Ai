@@ -12,6 +12,7 @@ import {
   sanitizeModelFileName,
   validateModelMetadata,
 } from '@/src/ml/model-safety';
+import type { GgufContentPart } from '@/src/ml/gguf-runtime';
 import type { CloudProvider } from './cloud-model-service';
 
 export interface LocalModel {
@@ -32,8 +33,10 @@ export interface LocalModel {
     thinking: boolean;
     tools: boolean;
     embeddings: boolean;
+    audioInput?: boolean;
     multimodalProjector?: string;
   };
+  multimodalProjector?: string;
 }
 
 export interface ModelLoadingState {
@@ -50,7 +53,10 @@ export interface LocalGenerationOptions {
   topK?: number;
   topP?: number;
   nPredict?: number;
-  history?: { role: 'user' | 'assistant'; content: string }[];
+  history?: { role: 'user' | 'assistant'; content: string | GgufContentPart[] }[];
+  userContent?: string | GgufContentPart[];
+  tools?: unknown[];
+  onToolCalls?: (calls: Array<{ type: 'function'; function: { name: string; arguments: string }; id?: string }>) => void;
   onToken?: (token: string) => void;
   onStats?: (stats: { tokens: number; tokensPerSecond: number }) => void;
 }
@@ -171,6 +177,30 @@ export class LocalModelManager {
     }
   }
 
+  async selectProjector(modelId: string, projectorPath: string, originalName?: string): Promise<void> {
+    await this.ready;
+    const model = this.models.get(modelId);
+    if (!model) throw new Error('نموذج GGUF غير موجود');
+    const info = await FileSystem.getInfoAsync(projectorPath);
+    if (!info.exists || info.isDirectory) throw new Error('ملف mmproj غير موجود أو المسار مجلد');
+    const sourceName = originalName || projectorPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'mmproj.gguf';
+    if (getModelExtension(sourceName) !== 'gguf') throw new Error('يجب اختيار ملف Projector بصيغة GGUF');
+    const stablePath = await this.copyToPersistentStorage(
+      projectorPath,
+      `mmproj-${model.id}-${sanitizeModelFileName(sourceName)}`,
+    );
+    model.multimodalProjector = stablePath;
+    model.capabilities = {
+      vision: true,
+      thinking: model.capabilities?.thinking ?? false,
+      tools: model.capabilities?.tools ?? false,
+      embeddings: model.capabilities?.embeddings ?? false,
+      audioInput: model.capabilities?.audioInput ?? false,
+      multimodalProjector: stablePath,
+    };
+    await this.saveModelsToStorage();
+  }
+
   async activateModel(modelId: string): Promise<void> {
     const activation = this.activationQueue.then(() => this.activateModelInternal(modelId));
     this.activationQueue = activation.catch(() => undefined);
@@ -249,6 +279,33 @@ export class LocalModelManager {
       console.warn('تم تشغيل GGUF على CPU بعد فشل GPU:', gpuError);
     }
 
+    if (model.multimodalProjector) {
+      const projectorInfo = await FileSystem.getInfoAsync(model.multimodalProjector);
+      if (!projectorInfo.exists || projectorInfo.isDirectory) {
+        throw new Error('ملف mmproj المرتبط غير موجود؛ أعد ربط Projector بالنموذج.');
+      }
+      if (!context.initMultimodal) {
+        throw new Error('إصدار llama.rn الحالي لا يوفّر واجهة Multimodal المطلوبة.');
+      }
+      this.updateState({ status: 'initializing', message: 'جاري تهيئة Projector للصور والصوت', progress: 84 });
+      const enabled = await context.initMultimodal({
+        path: model.multimodalProjector,
+        use_gpu: true,
+        image_min_tokens: 256,
+        image_max_tokens: 1024,
+      });
+      if (!enabled) throw new Error('تعذر تفعيل Projector متعدد الوسائط لهذا النموذج.');
+      const support = await context.getMultimodalSupport?.();
+      model.capabilities = {
+        thinking: model.capabilities?.thinking ?? false,
+        tools: model.capabilities?.tools ?? false,
+        embeddings: model.capabilities?.embeddings ?? false,
+        audioInput: Boolean(support?.audio ?? model.capabilities?.audioInput ?? false),
+        vision: Boolean(support?.vision ?? true),
+        multimodalProjector: model.multimodalProjector,
+      };
+    }
+
     this.modelCache.set(model.id, {
       context,
       info,
@@ -294,7 +351,7 @@ export class LocalModelManager {
     const messages = [
       ...(options.systemInstructions ? [{ role: 'system' as const, content: options.systemInstructions }] : []),
       ...(options.history ?? []),
-      { role: 'user' as const, content: userMessage },
+      { role: 'user' as const, content: options.userContent ?? userMessage },
     ];
     if (this.generating) throw new Error('النموذج مشغول بطلب آخر.');
     this.generating = true;
@@ -307,11 +364,13 @@ export class LocalModelManager {
         top_p: Math.max(0, Math.min(options.topP ?? 0.95, 1)),
         stop: STOP_WORDS,
         jinja: true,
+        tools: options.tools,
       }, (data) => options.onToken?.(data.token ?? data.content ?? ''));
       const count = Number(result.timings?.predicted_n);
       const speed = Number(result.timings?.predicted_per_second);
+      if (result.tool_calls?.length) options.onToolCalls?.(result.tool_calls);
       if (Number.isFinite(count) && count >= 0) options.onStats?.({ tokens: count, tokensPerSecond: Number.isFinite(speed) ? speed : 0 });
-      return result.text.trim();
+      return (result.content ?? result.text).trim();
     } catch (error) {
       throw new Error(`فشل توليد GGUF عبر llama.cpp: ${String(error)}`);
     } finally {

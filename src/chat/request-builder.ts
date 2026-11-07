@@ -1,4 +1,4 @@
-import { buildAttachmentContext, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentProgressCallback, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
+import { buildAttachmentContext, extractTextAttachments, isTextExtractableMime, prepareInlineAttachments, validateAttachments, type AttachmentProgressCallback, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
 import { displayedContent, type AttachmentSnapshot, type Message, type ModelSettings } from './chat-data';
@@ -23,19 +23,21 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   for (const a of validated) {
     const mime = a.data.mimeType ?? '';
     if (a.type === 'link') continue; // Explicitly a URL reference, not fetched page content.
-    if (mime.startsWith('text/')) {
+    if (isTextExtractableMime(mime)) {
       if ((a.data.size ?? 0) > 5 * 1024 * 1024) throw new Error('استخراج هذا النص الكبير غير متاح حالياً؛ لم يُرسل الملف.');
-    } else if (route === 'local') throw new Error('هذا المسار المحلي نصي؛ معالجة الصورة/المستند غير متاحة حتى تهيئة القدرة الأصلية.');
-    else if (mime.startsWith('image/')) { if (!model.capabilities?.vision) throw new Error('لم تُفعّل قدرة الصور لهذا النموذج.'); }
+    } else if (mime.startsWith('image/')) {
+      if (!model.capabilities?.vision || !model.multimodalProjector) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
+    } else if (route === 'local') throw new Error('هذا النوع من المستندات يحتاج استخراج نص محلياً قبل إرساله؛ لم يُرسل الملف.');
     else if (mime !== 'application/pdf' || model.provider !== 'gemini') throw new Error('محتوى هذا المرفق غير مدعوم في المزود المختار؛ لم يُرسل.');
     if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('المرفق أكبر من ميزانية الطلب المضمن؛ لم يُرسل.');
   }
   let skipped = false;
   const onProgress: AttachmentProgressCallback = p => { if (p.stage === 'skipped') skipped = true; progress?.(p); };
   const extracted = await reader.extract(validated, onProgress);
-  const binary = validated.filter(a => a.type !== 'link' && !(a.data.mimeType ?? '').startsWith('text/'));
-  const inline = route === 'cloud' ? await reader.inline(binary, onProgress) : [];
-  if (skipped || extracted.length !== validated.filter(a => (a.data.mimeType ?? '').startsWith('text/')).length || inline.length !== (route === 'cloud' ? binary.length : 0))
+  const binary = validated.filter(a => a.type !== 'link' && !isTextExtractableMime(a.data.mimeType ?? ''));
+  const inlineCandidates = route === 'local' ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/')) : binary;
+  const inline = await reader.inline(inlineCandidates, onProgress);
+  if (skipped || extracted.length !== validated.filter(a => isTextExtractableMime(a.data.mimeType ?? '')).length || inline.length !== inlineCandidates.length)
     throw new Error('تعذر تجهيز جميع مصادر الرسالة؛ أعد اختيار المرفق.');
   return { version: 1, context: buildAttachmentContext(validated, extracted), inline };
 }

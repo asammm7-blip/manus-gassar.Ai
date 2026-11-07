@@ -10,14 +10,28 @@ export interface GgufModelInfo {
 
 export interface GgufCompletionResult {
   text: string;
+  content?: string;
+  reasoning_content?: string;
+  tool_calls?: { type: 'function'; function: { name: string; arguments: string }; id?: string }[];
+  audio_tokens?: number[];
   timings?: Record<string, unknown>;
 }
+
+export type GgufContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+  | { type: 'input_audio'; input_audio: { format: 'wav' | 'mp3'; url?: string; data?: string } };
+
+export type GgufMessage = {
+  role: 'system' | 'user' | 'assistant';
+  content: string | GgufContentPart[];
+};
 
 export interface GgufContext {
   model?: GgufModelInfo;
   completion: (
     params: {
-      messages?: { role: 'system' | 'user' | 'assistant'; content: string }[];
+      messages?: GgufMessage[];
       prompt?: string;
       n_predict?: number;
       temperature?: number;
@@ -25,9 +39,19 @@ export interface GgufContext {
       top_k?: number;
       stop?: string[];
       jinja?: boolean;
+      tools?: unknown[];
     },
     onToken?: (data: { token?: string; content?: string }) => void,
   ) => Promise<GgufCompletionResult>;
+  initMultimodal?: (options: {
+    path: string;
+    use_gpu?: boolean;
+    image_min_tokens?: number;
+    image_max_tokens?: number;
+  }) => Promise<boolean>;
+  isMultimodalEnabled?: () => Promise<boolean>;
+  getMultimodalSupport?: () => Promise<{ vision: boolean; audio: boolean }>;
+  releaseMultimodal?: () => Promise<void>;
   stopCompletion?: () => Promise<void>;
   release: () => Promise<void>;
 }

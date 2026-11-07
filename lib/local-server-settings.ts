@@ -17,7 +17,7 @@ export const DEFAULT_SERVER_SETTINGS: LocalServerSettings = {
   bindHost: "127.0.0.1",
   requireAuth: true,
   overlayEnabled: false,
-  maxBodyBytes: 2 * 1024 * 1024,
+  maxBodyBytes: 16 * 1024 * 1024,
   requestTimeoutMs: 180000,
   maxOutputTokens: 1024,
   temperature: 0.7,
@@ -44,9 +44,9 @@ export function validateServerSettings(
   if (
     !Number.isInteger(value.maxBodyBytes) ||
     value.maxBodyBytes < 1024 ||
-    value.maxBodyBytes > 8 * 1024 * 1024
+    value.maxBodyBytes > 32 * 1024 * 1024
   )
-    throw new Error("حجم الطلب يجب أن يكون بين 1 KB و8 MB.");
+    throw new Error("حجم الطلب يجب أن يكون بين 1 KB و32 MB.");
   if (
     !Number.isInteger(value.requestTimeoutMs) ||
     value.requestTimeoutMs < 10000 ||
