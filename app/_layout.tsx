@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { Platform, I18nManager } from "react-native";
+import { Platform } from "react-native";
 import { NavigationBar } from "expo-navigation-bar";
 import { AppProvider } from "@/lib/chat-context";
 import { AppSettingsProvider } from "@/lib/app-settings-context";

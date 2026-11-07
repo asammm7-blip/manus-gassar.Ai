@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,23 +21,22 @@ export function StartupWelcome() {
   const isDark = colors.background === '#0D0D1A';
   const [ready, setReady] = useState(false);
   const [visible, setVisible] = useState(false);
-  const [firstLaunch, setFirstLaunch] = useState(false);
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<'onboarding' | 'auto'>('auto');
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(24)).current;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const animateIn = () => {
+  const animateIn = useCallback(() => {
     opacity.setValue(0);
     translateY.setValue(24);
     Animated.parallel([
       Animated.timing(opacity, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       Animated.timing(translateY, { toValue: 0, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
     ]).start();
-  };
+  }, [opacity, translateY]);
 
-  const dismiss = (persist = false) => {
+  const dismiss = useCallback((persist = false) => {
     if (timerRef.current) clearTimeout(timerRef.current);
     Animated.parallel([
       Animated.timing(opacity, { toValue: 0, duration: 220, useNativeDriver: true }),
@@ -46,14 +45,13 @@ export function StartupWelcome() {
       if (finished) setVisible(false);
     });
     if (persist) void AsyncStorage.setItem(HAS_OPENED_KEY, 'true');
-  };
+  }, [opacity, translateY]);
 
   useEffect(() => {
     let mounted = true;
     void AsyncStorage.getItem(HAS_OPENED_KEY).then((value) => {
       if (!mounted) return;
       const isFirst = value !== 'true';
-      setFirstLaunch(isFirst);
       setMode(isFirst ? 'onboarding' : 'auto');
       setReady(true);
       setVisible(true);
@@ -63,7 +61,7 @@ export function StartupWelcome() {
       if (mounted) { setReady(true); setVisible(true); setMode('auto'); requestAnimationFrame(animateIn); timerRef.current = setTimeout(() => dismiss(), 5000); }
     });
     return () => { mounted = false; if (timerRef.current) clearTimeout(timerRef.current); };
-  }, []);
+  }, [animateIn, dismiss]);
 
   const finishOnboarding = () => dismiss(true);
   const next = () => {

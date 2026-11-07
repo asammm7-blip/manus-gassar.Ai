@@ -4,10 +4,8 @@ import {
   Text,
   TouchableOpacity,
   FlatList,
-  StyleSheet,
   Alert,
   Linking,
-  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,11 +25,8 @@ export default function ModelsScreen() {
   const colors = useColors();
   const { state, selectModel } = useChatContext();
   const [activeTab, setActiveTab] = useState<TabType>('installed');
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [installedModels, setInstalledModels] = useState<LocalModel[]>([]);
   const [configuredCloudIds, setConfiguredCloudIds] = useState<string[]>([]);
-
-  const isDark = colors.background === '#0D0D1A';
 
   const cloudModels = cloudModelService.getAvailableModels().map((model) => ({
     id: model.id,
@@ -129,14 +124,12 @@ export default function ModelsScreen() {
         refreshModels();
         Alert.alert('تم التحميل', `تم تحميل نموذج ${file.name} بنجاح! يمكنك تفعيله من القائمة.`);
       }
-    } catch (error) {
+    } catch {
       Alert.alert('خطأ', 'فشل في تحميل الملف. يرجى المحاولة مرة أخرى.');
     }
   }, [refreshModels]);
 
   const handleAvailableDownload = useCallback(async (model: any) => {
-    if (downloadingId) return;
-    
     Alert.alert(
       'تحميل النموذج',
       `هل تريد تحميل ${model.name} (${model.size || 'غير معروف'})؟`,
@@ -152,7 +145,7 @@ export default function ModelsScreen() {
         },
       ]
     );
-  }, [downloadingId, handleLoadFromFile]);
+  }, [handleLoadFromFile]);
 
   const handleDeleteModel = useCallback((model: LocalModel) => {
     Alert.alert(

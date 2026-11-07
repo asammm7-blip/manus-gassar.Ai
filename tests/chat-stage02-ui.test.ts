@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { DEFAULT_MODEL_SETTINGS } from '@/src/chat/chat-data';
+import ChatScreen from '@/app/chat/[id]';
+import ModelSettingsScreen from '@/app/model-settings/index';
 const m = vi.hoisted(() => ({ context: {} as any, params: { id: 'B' } as any, alert: vi.fn(), share: vi.fn(),
   effects: [] as (() => unknown)[], slots: [] as any[], index: 0, setters: [] as any[] }));
 vi.mock('react', async original => {
@@ -29,8 +31,6 @@ vi.mock('@/components/media-menu', () => ({ MediaMenu: 'MediaMenu' }));
 vi.mock('@/components/attachment-preview', () => ({ AttachmentPreview: 'AttachmentPreview' }));
 vi.mock('@/components/assistant-message-actions', () => ({ AssistantMessageActions: 'AssistantMessageActions' }));
 vi.mock('@/components/user-message-actions', () => ({ UserMessageActions: 'UserMessageActions' }));
-import ChatScreen from '@/app/chat/[id]';
-import ModelSettingsScreen from '@/app/model-settings/index';
 function nodes(tree: any): ReactElement<any>[] {
   if (!tree || typeof tree !== 'object') return [];
   if (Array.isArray(tree)) return tree.flatMap(nodes);

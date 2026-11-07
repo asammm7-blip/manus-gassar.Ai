@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { requestLocalServerNotificationPermission, getLocalServerNotificationPermission, openLocalServerNotificationSettings } from '../lib/local-server-notifications';
 const mocks = vi.hoisted(() => ({
   store: new Map<string, string>(), granted: false, importance: 4, request: vi.fn(), open: vi.fn(),
 }));
@@ -15,7 +16,6 @@ vi.mock('expo-notifications', () => ({
 }));
 vi.mock('@/lib/local-model-server', () => ({ localModelServer: {} }));
 vi.mock('gassar-device-telemetry', () => ({ hasNativeServerService: () => true, isNotificationChannelEnabled: () => mocks.importance !== 0 }));
-import { requestLocalServerNotificationPermission, getLocalServerNotificationPermission, openLocalServerNotificationSettings } from '../lib/local-server-notifications';
 beforeEach(() => { mocks.store.clear(); mocks.granted = false; mocks.importance = 4; mocks.request.mockReset(); mocks.open.mockClear(); });
 describe('notification consent', () => {
   it('does not repeat the system prompt after denial', async () => {

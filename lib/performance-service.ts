@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 
 /**
  * خدمة تحسينات الأداء والأمان
@@ -184,16 +184,12 @@ export const performanceService = new PerformanceService();
 
 // Hook لتحسين الأداء
 export function usePerformance(label: string) {
-  const mounted = useRef(true);
-
   useEffect(() => {
     performanceService.startMeasure(label);
 
     return () => {
-      if (mounted.current) {
-        const duration = performanceService.endMeasure(label);
-        console.log(`${label} took ${duration}ms`);
-      }
+      const duration = performanceService.endMeasure(label);
+      console.log(`${label} took ${duration}ms`);
     };
   }, [label]);
 

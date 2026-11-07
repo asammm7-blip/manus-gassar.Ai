@@ -50,7 +50,7 @@ export interface LocalGenerationOptions {
   topK?: number;
   topP?: number;
   nPredict?: number;
-  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  history?: { role: 'user' | 'assistant'; content: string }[];
   onToken?: (token: string) => void;
   onStats?: (stats: { tokens: number; tokensPerSecond: number }) => void;
 }

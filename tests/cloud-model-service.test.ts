@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CloudModelService } from '../lib/cloud-model-service';
+import * as SecureStore from 'expo-secure-store';
+
 vi.mock('expo-secure-store', () => ({
   getItemAsync: vi.fn(),
   setItemAsync: vi.fn(),
   deleteItemAsync: vi.fn(),
 }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
-
-import { CloudModelService } from '../lib/cloud-model-service';
-import * as SecureStore from 'expo-secure-store';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 

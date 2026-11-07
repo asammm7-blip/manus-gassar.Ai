@@ -6,7 +6,7 @@ describe('local server safety', () => {
   it('uses distinct API/dashboard ports with LAN authentication', () => {
     expect(validateServerSettings({})).toMatchObject({ port: 11434, dashboardPort: 8080, bindHost: '127.0.0.1', requireAuth: true });
   });
-  const unsafeSettings: Array<Partial<LocalServerSettings>> = [{ port: 10 }, { port: 8080 }, { dashboardPort: 11434 }, { requestTimeoutMs: 1 }, { maxBodyBytes: 999999999 }, { temperature: 5 }, { maxOutputTokens: -1 }, { bindHost: '0.0.0.0', requireAuth: false }];
+  const unsafeSettings: Partial<LocalServerSettings>[] = [{ port: 10 }, { port: 8080 }, { dashboardPort: 11434 }, { requestTimeoutMs: 1 }, { maxBodyBytes: 999999999 }, { temperature: 5 }, { maxOutputTokens: -1 }, { bindHost: '0.0.0.0', requireAuth: false }];
   it.each(unsafeSettings)('rejects unsafe settings %j', input => {
     expect(() => validateServerSettings(input)).toThrow();
   });

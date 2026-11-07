@@ -8,7 +8,6 @@ import {
   Dimensions,
   TouchableWithoutFeedback,
   FlatList,
-  Platform,
   TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -68,7 +67,7 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
         }),
       ]).start();
     }
-  }, [isOpen]);
+  }, [isOpen, opacity, translateX]);
 
   if (!isOpen && !translateX) return null;
 

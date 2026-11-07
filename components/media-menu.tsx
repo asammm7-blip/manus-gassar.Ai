@@ -5,9 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Animated,
-  Dimensions,
   TouchableWithoutFeedback,
-  Platform,
   Alert,
   Modal,
   TextInput,
@@ -18,8 +16,6 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useColors } from '@/hooks/use-colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { validateAttachments, type ChatAttachment } from '@/lib/attachment-service';
-
-const { width } = Dimensions.get('window');
 
 interface MediaMenuProps {
   isOpen: boolean;
@@ -64,7 +60,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
         }),
       ]).start();
     }
-  }, [isOpen]);
+  }, [isOpen, opacityAnim, scaleAnim]);
 
   const handleCamera = async () => {
     try {
@@ -85,7 +81,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
         onMediaSelected('camera', result.assets[0]);
         onClose();
       }
-    } catch (error) {
+    } catch {
       Alert.alert('خطأ', 'فشل في فتح الكاميرا');
     }
   };
@@ -103,7 +99,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
         onMediaSelected('image', result.assets[0]);
         onClose();
       }
-    } catch (error) {
+    } catch {
       Alert.alert('خطأ', 'فشل في اختيار الصورة');
     }
   };
@@ -131,7 +127,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
         }
         onClose();
       }
-    } catch (error) {
+    } catch {
       Alert.alert('خطأ', 'فشل في اختيار الملف');
     }
   };

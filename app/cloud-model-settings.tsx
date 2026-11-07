@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { cloudModelService, type CloudProvider } from '@/lib/cloud-model-service';
 
-const PROVIDERS: Array<{ id: CloudProvider; label: string; hint: string; icon: keyof typeof MaterialIcons.glyphMap; color: string }> = [
+const PROVIDERS: { id: CloudProvider; label: string; hint: string; icon: keyof typeof MaterialIcons.glyphMap; color: string }[] = [
   { id: 'gemini', label: 'Google Gemini', hint: 'AIza...', icon: 'auto-awesome', color: '#4285F4' },
   { id: 'openai', label: 'OpenAI', hint: 'sk-...', icon: 'smart-toy', color: '#10A37F' },
   { id: 'anthropic', label: 'Anthropic Claude', hint: 'sk-ant-...', icon: 'psychology', color: '#D97757' },

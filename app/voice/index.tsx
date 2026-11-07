@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   Animated,
-  Dimensions,
   Platform,
   ScrollView,
   Alert,
@@ -20,8 +19,6 @@ import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
-
-const { width, height } = Dimensions.get('window');
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
 
@@ -111,7 +108,7 @@ export default function VoiceScreen() {
       wave4.stopAnimation(); wave4.setValue(0.4);
       wave5.stopAnimation(); wave5.setValue(0.6);
     }
-  }, [voiceState]);
+  }, [voiceState, pulseAnim, wave1, wave2, wave3, wave4, wave5]);
 
   const toggleRecording = useCallback(async () => {
     if (voiceState === 'listening') {

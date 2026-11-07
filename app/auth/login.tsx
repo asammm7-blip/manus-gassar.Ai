@@ -68,7 +68,7 @@ export default function LoginScreen() {
       // Guest has its own data namespace, not a password-backed pseudo-account.
       await authService.logout();
       router.replace('/(tabs)' as any);
-    } catch (error) {
+    } catch {
       Alert.alert('خطأ', 'فشل الدخول كضيف');
     }
   };

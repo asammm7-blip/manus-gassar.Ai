@@ -17,7 +17,7 @@ export interface GgufContext {
   model?: GgufModelInfo;
   completion: (
     params: {
-      messages?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      messages?: { role: 'system' | 'user' | 'assistant'; content: string }[];
       prompt?: string;
       n_predict?: number;
       temperature?: number;

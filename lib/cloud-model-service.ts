@@ -19,7 +19,7 @@ export interface CloudGenerationOptions {
   model: string;
   userMessage: string;
   systemPrompt?: string;
-  history?: Array<{ role: 'user' | 'assistant'; content: string; attachments?: PreparedInlineAttachment[] }>;
+  history?: { role: 'user' | 'assistant'; content: string; attachments?: PreparedInlineAttachment[] }[];
   signal?: AbortSignal;
   temperature?: number;
   topP?: number;
@@ -208,7 +208,7 @@ export class CloudModelService {
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'gemini');
-    const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+    const data = await response.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
     if (!text) throw new Error('لم يرجع Gemini نصاً صالحاً');
     return text;
@@ -246,7 +246,7 @@ export class CloudModelService {
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, options.provider);
-    const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+    const data = await response.json() as { choices?: { message?: { content?: string } }[] };
     const text = data.choices?.[0]?.message?.content?.trim();
     if (!text) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
     return text;
@@ -283,7 +283,7 @@ export class CloudModelService {
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'anthropic');
-    const data = await response.json() as { content?: Array<{ type?: string; text?: string }> };
+    const data = await response.json() as { content?: { type?: string; text?: string }[] };
     const text = data.content?.filter((part) => part.type === 'text').map((part) => part.text || '').join('').trim();
     if (!text) throw new Error('لم يرجع Claude نصاً صالحاً');
     return text;

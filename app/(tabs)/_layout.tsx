@@ -1,9 +1,6 @@
 import { Tabs } from "expo-router";
-import { useColors } from "@/hooks/use-colors";
 
 export default function TabLayout() {
-  const colors = useColors();
-
   return (
     <Tabs
       screenOptions={{

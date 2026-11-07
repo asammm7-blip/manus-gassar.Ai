@@ -7,7 +7,6 @@ import {
   FlatList,
   StyleSheet,
   Dimensions,
-  Animated,
   Platform,
   KeyboardAvoidingView,
   Modal,
@@ -20,7 +19,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
-import { useChatContext } from '@/lib/chat-context';
+import { useChatContext, type Conversation } from '@/lib/chat-context';
 import { SidebarDrawer } from '@/components/sidebar-drawer';
 import { MediaMenu } from '@/components/media-menu';
 import { ModelDropdown } from '@/components/model-dropdown';
@@ -93,7 +92,7 @@ export default function HomeScreen() {
 
   const selectedConversation = state.conversations.find((conversation) => conversation.id === selectedConversationId) || null;
 
-  const getConversationTranscript = useCallback((conversation: typeof state.conversations[0]) => (
+  const getConversationTranscript = useCallback((conversation: Conversation) => (
     conversation.messages
       .map((message) => `${message.role === 'user' ? 'المستخدم' : (message.modelName || 'Gassar.AI')}: ${message.content}`)
       .join('\n\n')
@@ -157,7 +156,7 @@ export default function HomeScreen() {
 
   const handleDropdownModel = useCallback(async (model: NonNullable<typeof state.activeModel>) => {
     await selectModel(model);
-  }, [selectModel]);
+  }, [selectModel, state]);
 
   const isDark = colors.background === '#0D0D1A';
   const isOffline = state.connectionMode === 'offline';
@@ -174,27 +173,6 @@ export default function HomeScreen() {
       <Text style={[styles.suggestionText, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={2}>
         {item.text}
       </Text>
-    </TouchableOpacity>
-  );
-
-  const renderConversationItem = ({ item }: { item: typeof state.conversations[0] }) => (
-    <TouchableOpacity
-      style={[styles.convItem, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
-      onPress={() => router.push(`/chat/${item.id}`)}
-      activeOpacity={0.7}
-    >
-      <View style={[styles.convIcon, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF' }]}>
-        <MaterialIcons name="chat-bubble-outline" size={18} color="#4285F4" />
-      </View>
-      <View style={styles.convContent}>
-        <Text style={[styles.convTitle, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={1}>
-          {item.title || 'محادثة جديدة'}
-        </Text>
-        <Text style={[styles.convTime, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
-          {new Date(item.updatedAt).toLocaleDateString('ar-SA')}
-        </Text>
-      </View>
-      <MaterialIcons name="chevron-right" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
     </TouchableOpacity>
   );
 

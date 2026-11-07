@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createServer, type Server as NodeServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
+import { LocalModelServer } from '../lib/local-model-server';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: { currentState: 'active' } }));
 vi.mock('expo-network', () => ({ getIpAddressAsync: async () => '127.0.0.1' }));
@@ -17,7 +18,6 @@ vi.mock('@/lib/local-model-manager', () => ({ localModelManager: {
     return 'مرحباً';
   },
 } }));
-import { LocalModelServer } from '../lib/local-model-server';
 let server: LocalModelServer;
 async function port(): Promise<number> {
   const listener = createServer();
