@@ -1,81 +1,141 @@
-import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
-import { localModelServer, type LocalServerState } from '@/lib/local-model-server';
+import { AppState, Linking, Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Notifications from "expo-notifications";
+import * as IntentLauncher from "expo-intent-launcher";
+import * as Application from "expo-application";
+import { localModelServer } from "@/lib/local-model-server";
 
-const CHANNEL_ID = 'gassar-local-server';
-const CATEGORY_ID = 'gassar-local-server-controls';
-let notificationId: string | null = null;
+export const SERVER_NOTIFICATION_CHANNEL = "gassar-server-service-v1";
+const PERMISSION_REQUESTED_KEY = "gassar_server_notifications_requested_v1";
 let configured = false;
-let notificationsAllowed = false;
+let pendingRequest: Promise<boolean> | null = null;
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-  }),
-});
-
-export async function setupLocalServerNotifications(): Promise<() => void> {
-  if (Platform.OS === 'web') return () => undefined;
-
-  if (!configured) {
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-      name: 'خادم النموذج المحلي',
-      importance: Notifications.AndroidImportance.HIGH,
-      sound: null,
-      vibrationPattern: [0, 0],
-      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    });
-    await Notifications.setNotificationCategoryAsync(CATEGORY_ID, [
-      { identifier: 'pause', buttonTitle: 'إيقاف مؤقت', options: { opensAppToForeground: false } },
-      { identifier: 'resume', buttonTitle: 'استئناف', options: { opensAppToForeground: false } },
-      { identifier: 'stop', buttonTitle: 'إيقاف', options: { isDestructive: true, opensAppToForeground: false } },
-    ]);
-    configured = true;
-  }
-
-  const permission = await Notifications.getPermissionsAsync();
-  const granted = permission.granted || permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
-  notificationsAllowed = granted || (await Notifications.requestPermissionsAsync()).granted;
-
-  const actionSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    if (response.notification.request.content.categoryIdentifier !== CATEGORY_ID) return;
-    if (response.actionIdentifier === 'pause') localModelServer.pause();
-    if (response.actionIdentifier === 'resume') localModelServer.resume();
-    if (response.actionIdentifier === 'stop') localModelServer.stop();
+if (Platform.OS !== "web")
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    }),
   });
-  const serverSubscription = localModelServer.subscribe((state) => { void syncServerNotification(state); });
-  return () => {
-    actionSubscription.remove();
-    serverSubscription();
-    if (notificationId) void Notifications.dismissNotificationAsync(notificationId);
-    notificationId = null;
-  };
+
+async function configure(): Promise<void> {
+  if (Platform.OS !== "android" || configured) return;
+  await Notifications.setNotificationChannelAsync(SERVER_NOTIFICATION_CHANNEL, {
+    name: "خادم Gassar.AI المحلي",
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: null,
+    vibrationPattern: [0, 0],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+  });
+  configured = true;
 }
 
-async function syncServerNotification(state: LocalServerState): Promise<void> {
-  if (Platform.OS === 'web') return;
-  if (state.status === 'stopped' || state.status === 'error') {
-    if (notificationId) await Notifications.dismissNotificationAsync(notificationId);
-    notificationId = null;
+export async function getLocalServerNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === "web") return false;
+  const permission = await Notifications.getPermissionsAsync();
+  if (
+    !(
+      permission.granted ||
+      permission.ios?.status ===
+        Notifications.IosAuthorizationStatus.PROVISIONAL
+    )
+  )
+    return false;
+  if (Platform.OS === "android") {
+    const channel = await Notifications.getNotificationChannelAsync(
+      SERVER_NOTIFICATION_CHANNEL,
+    );
+    if (channel?.importance === Notifications.AndroidImportance.NONE)
+      return false;
+    const native = await import("gassar-device-telemetry");
+    if (
+      native.hasNativeServerService() &&
+      !native.isNotificationChannelEnabled()
+    )
+      return false;
+  }
+  return true;
+}
+
+export function requestLocalServerNotificationPermission(): Promise<boolean> {
+  if (pendingRequest) return pendingRequest;
+  pendingRequest = requestOnce().finally(() => {
+    pendingRequest = null;
+  });
+  return pendingRequest;
+}
+async function requestOnce(): Promise<boolean> {
+  if (Platform.OS === "web") return false;
+  await configure();
+  if (await getLocalServerNotificationPermission()) return true;
+  const permission = await Notifications.getPermissionsAsync();
+  if (
+    (await AsyncStorage.getItem(PERMISSION_REQUESTED_KEY)) === "1" ||
+    !permission.canAskAgain
+  )
+    return false;
+  await AsyncStorage.setItem(PERMISSION_REQUESTED_KEY, "1");
+  await Notifications.requestPermissionsAsync();
+  return getLocalServerNotificationPermission();
+}
+
+export async function openLocalServerNotificationSettings(): Promise<void> {
+  if (Platform.OS === "web") return;
+  if (Platform.OS !== "android") {
+    await Linking.openSettings();
     return;
   }
-  if (!notificationsAllowed) return;
-  if (notificationId) await Notifications.dismissNotificationAsync(notificationId);
-  const paused = state.status === 'paused';
-  notificationId = await Notifications.scheduleNotificationAsync({
-    content: {
-      title: paused ? 'خادم Gassar.AI متوقف مؤقتاً' : 'خادم Gassar.AI المحلي يعمل',
-      body: paused ? 'لن تُقبل طلبات جديدة حتى تستأنف الخادم.' : `${state.url} · النموذج المحلي جاهز للاتصال`,
-      channelId: CHANNEL_ID,
-      categoryIdentifier: CATEGORY_ID,
-      priority: Notifications.AndroidNotificationPriority.HIGH,
-      sticky: true,
-      autoDismiss: false,
-      data: { screen: 'local-server', status: state.status },
-    } as Notifications.NotificationContentInput & { channelId: string },
-    trigger: null,
+  const packageName = Application.applicationId;
+  if (!packageName) {
+    await Linking.openSettings();
+    return;
+  }
+  try {
+    await IntentLauncher.startActivityAsync(
+      IntentLauncher.ActivityAction.APP_NOTIFICATION_SETTINGS,
+      {
+        extra: { "android.provider.extra.APP_PACKAGE": packageName },
+      },
+    );
+  } catch {
+    await Linking.openSettings();
+  }
+}
+export async function canShowServerOverlay(): Promise<boolean> {
+  if (Platform.OS !== "android") return false;
+  const native = await import("gassar-device-telemetry");
+  return native.canDrawOverlays();
+}
+export async function openServerOverlaySettings(): Promise<void> {
+  if (Platform.OS !== "android" || !Application.applicationId) return;
+  try {
+    await IntentLauncher.startActivityAsync(
+      "android.settings.action.MANAGE_OVERLAY_PERMISSION",
+      { data: `package:${Application.applicationId}` },
+    );
+  } catch {
+    await Linking.openSettings();
+  }
+}
+export async function setupLocalServerNotifications(): Promise<() => void> {
+  if (Platform.OS !== "android") return () => undefined;
+  await configure();
+  const native = await import("gassar-device-telemetry");
+  const dispose = native.subscribeServerActions(({ action }) => {
+    if (action === "pause") localModelServer.pause();
+    if (action === "resume") localModelServer.resume();
+    if (action === "stop" && localModelServer.getState().status !== "stopped")
+      localModelServer.stop();
   });
+  // Re-check consent in the UI on return; never re-prompt or recreate an ongoing notification for metric updates.
+  const subscription = AppState.addEventListener("change", (state) => {
+    if (state === "active")
+      void getLocalServerNotificationPermission().catch(() => false);
+  });
+  return () => {
+    dispose();
+    subscription.remove();
+  };
 }

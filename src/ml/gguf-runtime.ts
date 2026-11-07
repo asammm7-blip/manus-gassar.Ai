@@ -28,6 +28,7 @@ export interface GgufContext {
     },
     onToken?: (data: { token?: string; content?: string }) => void,
   ) => Promise<GgufCompletionResult>;
+  stopCompletion?: () => Promise<void>;
   release: () => Promise<void>;
 }
 

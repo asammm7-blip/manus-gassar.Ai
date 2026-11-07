@@ -52,6 +52,7 @@ export interface LocalGenerationOptions {
   nPredict?: number;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>;
   onToken?: (token: string) => void;
+  onStats?: (stats: { tokens: number; tokensPerSecond: number }) => void;
 }
 
 interface CachedModel {
@@ -77,6 +78,7 @@ export class LocalModelManager {
   private listeners: Set<(state: ModelLoadingState) => void> = new Set();
   private activeModel: LocalModel | null = null;
   private modelCache: Map<string, CachedModel> = new Map();
+  private generating = false;
 
   constructor() {
     // Expo Router renders routes on the server during web export; AsyncStorage
@@ -169,6 +171,7 @@ export class LocalModelManager {
   }
 
   async activateModel(modelId: string): Promise<void> {
+    if (this.generating) throw new Error('النموذج مشغول بالتوليد؛ أوقف الطلب قبل تبديل النموذج.');
     try {
       await this.ready;
       const model = this.models.get(modelId);
@@ -273,6 +276,7 @@ export class LocalModelManager {
 
   async generateResponseWithModel(userMessage: string, options: LocalGenerationOptions = {}): Promise<string> {
     await this.ready;
+    if (this.generating) throw new Error('النموذج مشغول بطلب آخر. حاول بعد انتهاء التوليد.');
     if (!this.activeModel) this.activeModel = Array.from(this.models.values()).find((model) => model.isActive) || null;
     if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
     if (!this.modelCache.has(this.activeModel.id)) await this.activateModel(this.activeModel.id);
@@ -284,6 +288,8 @@ export class LocalModelManager {
       ...(options.history ?? []),
       { role: 'user' as const, content: userMessage },
     ];
+    if (this.generating) throw new Error('النموذج مشغول بطلب آخر.');
+    this.generating = true;
     try {
       const result = await cached.context.completion({
         messages,
@@ -294,10 +300,21 @@ export class LocalModelManager {
         stop: STOP_WORDS,
         jinja: true,
       }, (data) => options.onToken?.(data.token ?? data.content ?? ''));
+      const count = Number(result.timings?.predicted_n);
+      const speed = Number(result.timings?.predicted_per_second);
+      if (Number.isFinite(count) && count >= 0) options.onStats?.({ tokens: count, tokensPerSecond: Number.isFinite(speed) ? speed : 0 });
       return result.text.trim();
     } catch (error) {
       throw new Error(`فشل توليد GGUF عبر llama.cpp: ${String(error)}`);
+    } finally {
+      this.generating = false;
     }
+  }
+
+  isGenerating(): boolean { return this.generating; }
+  async stopGeneration(): Promise<void> {
+    if (!this.activeModel || !this.generating) return;
+    await this.modelCache.get(this.activeModel.id)?.context.stopCompletion?.();
   }
 
   private detectModelType(modelName: string): LocalModel['type'] {
@@ -332,6 +349,7 @@ export class LocalModelManager {
   getActiveSessionInfo(): GgufModelInfo | null { return this.activeModel ? this.modelCache.get(this.activeModel.id)?.info ?? null : null; }
 
   async deactivateModel(): Promise<void> {
+    if (this.generating) throw new Error('أوقف التوليد الجاري قبل تفريغ النموذج من الذاكرة.');
     if (!this.activeModel) return;
     const modelId = this.activeModel.id;
     const cached = this.modelCache.get(modelId);

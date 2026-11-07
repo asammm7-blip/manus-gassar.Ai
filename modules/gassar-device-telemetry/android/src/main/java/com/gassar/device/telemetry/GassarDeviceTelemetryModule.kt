@@ -1,87 +1,79 @@
 package com.gassar.device.telemetry
 
 import android.app.ActivityManager
-import android.os.Debug
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
-import java.io.RandomAccessFile
 import java.util.Locale
 
 class GassarDeviceTelemetryModule : Module() {
   private var previousCpuTotal = 0L
   private var previousCpuIdle = 0L
-
   override fun definition() = ModuleDefinition {
     Name("GassarDeviceTelemetry")
-
-    Function("getDeviceTelemetry") {
-      val memoryManager = appContext.reactContext?.getSystemService(ActivityManager::class.java)
-      val memoryInfo = ActivityManager.MemoryInfo()
-      memoryManager?.getMemoryInfo(memoryInfo)
-      val totalMemory = memoryInfo.totalMem
-      val availableMemory = memoryInfo.availMem
-      val usedMemory = (totalMemory - availableMemory).coerceAtLeast(0L)
-      val swap = readSwap()
-      val cpu = readCpuUsage()
-      val temperature = readTemperature()
-
+    Events("onServerAction")
+    OnCreate { GassarServerService.onAction = { action -> sendEvent("onServerAction", mapOf("action" to action)) } }
+    OnDestroy { GassarServerService.onAction = null }
+    Function("canDrawOverlays") { appContext.reactContext?.let { Settings.canDrawOverlays(it) } ?: false }
+    Function("isNotificationChannelEnabled") {
+      val manager = appContext.reactContext?.getSystemService(NotificationManager::class.java)
+      manager?.areNotificationsEnabled() == true && (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel(GassarServerService.CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
+    }
+    AsyncFunction("updateServerService") { url: String, paused: Boolean, overlay: Boolean ->
+      val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
+      val intent = Intent(context, GassarServerService::class.java).putExtra("url", url).putExtra("paused", paused).putExtra("overlay", overlay)
+      if (Build.VERSION.SDK_INT >= 26 && !GassarServerService.active) context.startForegroundService(intent) else context.startService(intent)
+    }
+    AsyncFunction("stopServerService") {
+      appContext.reactContext?.let { it.stopService(Intent(it, GassarServerService::class.java)) }
+    }
+    AsyncFunction("getDeviceTelemetry") {
+      val manager = appContext.reactContext?.getSystemService(ActivityManager::class.java)
+      val info = ActivityManager.MemoryInfo()
+      manager?.getMemoryInfo(info)
       mapOf(
-        "memory" to mapOf(
-          "usedBytes" to usedMemory,
-          "totalBytes" to totalMemory,
-          "swapUsedBytes" to swap,
-        ),
-        "cpuUsage" to cpu,
-        "temperatureC" to temperature,
+        "memory" to mapOf("usedBytes" to if (manager != null) (info.totalMem - info.availMem).coerceAtLeast(0L) else null,
+          "totalBytes" to if (manager != null) info.totalMem else null, "swapUsedBytes" to readSwap()),
+        "cpuUsage" to readCpuUsage(), "temperatureC" to readTemperature()
       )
     }
   }
 
-  private fun readSwap(): Long {
-    return try {
-      val values = File("/proc/meminfo").readLines()
-        .filter { it.startsWith("SwapTotal:") || it.startsWith("SwapFree:") }
-        .associate { line ->
-          val parts = line.trim().split(Regex("\\s+"))
-          parts[0].removeSuffix(":") to (parts.getOrNull(1)?.toLongOrNull() ?: 0L) * 1024L
-        }
-      ((values["SwapTotal"] ?: 0L) - (values["SwapFree"] ?: 0L)).coerceAtLeast(0L)
-    } catch (_: Exception) {
-      0L
+  private fun readSwap(): Long? = try {
+    val values = File("/proc/meminfo").readLines().filter { it.startsWith("SwapTotal:") || it.startsWith("SwapFree:") }.associate { line ->
+      val parts = line.trim().split(Regex("\\s+"))
+      parts[0].removeSuffix(":") to (parts[1].toLong() * 1024L)
     }
-  }
+    if (values.size < 2) null else (values.getValue("SwapTotal") - values.getValue("SwapFree")).coerceAtLeast(0L)
+  } catch (_: Exception) { null }
 
-  private fun readCpuUsage(): Double {
-    return try {
-      val line = File("/proc/stat").useLines { lines -> lines.firstOrNull { it.startsWith("cpu ") } } ?: return 0.0
-      val values = line.trim().split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
-      if (values.size < 4) return 0.0
+  private fun readCpuUsage(): Double? = try {
+    val line = File("/proc/stat").useLines { it.firstOrNull { line -> line.startsWith("cpu ") } }
+    val values = line?.trim()?.split(Regex("\\s+"))?.drop(1)?.mapNotNull { it.toLongOrNull() }
+    if (values == null || values.size < 4) null else {
       val idle = values[3] + (values.getOrNull(4) ?: 0L)
-      val total = values.sum()
+      val total = values.take(8).sum()
+      val hadPrevious = previousCpuTotal > 0L
       val deltaTotal = total - previousCpuTotal
       val deltaIdle = idle - previousCpuIdle
       previousCpuTotal = total
       previousCpuIdle = idle
-      if (deltaTotal <= 0L) 0.0 else ((deltaTotal - deltaIdle).toDouble() / deltaTotal.toDouble()).coerceIn(0.0, 1.0)
-    } catch (_: Exception) {
-      0.0
+      if (!hadPrevious || deltaTotal <= 0) null else ((deltaTotal - deltaIdle).toDouble() / deltaTotal).coerceIn(0.0, 1.0)
     }
-  }
+  } catch (_: Exception) { null }
 
-  private fun readTemperature(): Double? {
-    return try {
-      val thermalRoot = File("/sys/class/thermal")
-      val candidates = thermalRoot.listFiles { file -> file.name.startsWith("thermal_zone") } ?: return null
-      candidates.mapNotNull { zone ->
-        val type = File(zone, "type").takeIf { it.exists() }?.readText()?.trim()?.lowercase(Locale.US) ?: ""
-        val raw = File(zone, "temp").takeIf { it.exists() }?.readText()?.trim()?.toDoubleOrNull() ?: return@mapNotNull null
-        if (raw <= 0.0) return@mapNotNull null
+  private fun readTemperature(): Double? = try {
+    File("/sys/class/thermal").listFiles { file -> file.name.startsWith("thermal_zone") }?.mapNotNull { zone ->
+      try {
+        val type = File(zone, "type").readText().trim().lowercase(Locale.US)
+        val raw = File(zone, "temp").readText().trim().toDoubleOrNull() ?: return@mapNotNull null
         val celsius = if (raw > 200.0) raw / 1000.0 else raw
-        if (type.contains("cpu") || type.contains("soc") || type.contains("skin") || type.contains("battery")) celsius else null
-      }.maxOrNull()?.let { String.format(Locale.US, "%.1f", it).toDouble() }
-    } catch (_: Exception) {
-      null
-    }
-  }
+        if ((type.contains("cpu") || type.contains("soc")) && celsius in 1.0..150.0) celsius else null
+      } catch (_: Exception) { null }
+    }?.maxOrNull()
+  } catch (_: Exception) { null }
 }

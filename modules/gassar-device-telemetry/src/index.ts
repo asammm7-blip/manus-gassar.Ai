@@ -1,19 +1,56 @@
-import { requireNativeModule } from 'expo-modules-core';
+import { requireOptionalNativeModule } from "expo-modules-core";
 
 export type DeviceTelemetry = {
-  memory: { usedBytes: number; totalBytes: number; swapUsedBytes: number };
-  cpuUsage: number;
+  memory: {
+    usedBytes: number | null;
+    totalBytes: number | null;
+    swapUsedBytes: number | null;
+  };
+  cpuUsage: number | null;
   temperatureC: number | null;
 };
 
-let nativeModule: { getDeviceTelemetry: () => DeviceTelemetry } | null = null;
-
-try {
-  nativeModule = requireNativeModule<{ getDeviceTelemetry: () => DeviceTelemetry }>('GassarDeviceTelemetry');
-} catch {
-  nativeModule = null;
+interface GassarNative {
+  addListener(
+    event: "onServerAction",
+    listener: (event: { action: string }) => void,
+  ): { remove(): void };
+  getDeviceTelemetry(): Promise<DeviceTelemetry>;
+  canDrawOverlays(): boolean;
+  isNotificationChannelEnabled(): boolean;
+  updateServerService(
+    url: string,
+    paused: boolean,
+    overlay: boolean,
+  ): Promise<void>;
+  stopServerService(): Promise<void>;
 }
-
-export function getDeviceTelemetry(): DeviceTelemetry | null {
-  return nativeModule?.getDeviceTelemetry() ?? null;
+const native = requireOptionalNativeModule<GassarNative>(
+  "GassarDeviceTelemetry",
+);
+export const hasNativeServerService = () => native != null;
+export const getDeviceTelemetry = async (): Promise<DeviceTelemetry | null> =>
+  native ? native.getDeviceTelemetry() : null;
+export const canDrawOverlays = () => native?.canDrawOverlays() ?? false;
+export const isNotificationChannelEnabled = () =>
+  native?.isNotificationChannelEnabled() ?? false;
+export async function updateServerService(
+  url: string,
+  paused: boolean,
+  overlay: boolean,
+): Promise<void> {
+  if (!native)
+    throw new Error(
+      "تحتاج خدمة الخادم إلى بناء Android جديد عبر EAS/Prebuild.",
+    );
+  await native.updateServerService(url, paused, overlay);
+}
+export async function stopServerService(): Promise<void> {
+  await native?.stopServerService();
+}
+export function subscribeServerActions(
+  listener: (event: { action: string }) => void,
+): () => void {
+  const subscription = native?.addListener("onServerAction", listener);
+  return () => subscription?.remove();
 }
