@@ -8,7 +8,7 @@ import { getModelSettings, saveModelSettings } from './model-settings-storage';
 import { clearChatDrafts } from './chat-drafts';
 import { ChatRepository, type DataIdentity } from '@/src/chat/chat-repository';
 import { ChatController } from '@/src/chat/chat-controller';
-import { modelSchema, selectConversations } from '@/src/chat/chat-data';
+import { selectConversations } from '@/src/chat/chat-data';
 import { exportBackup, parseBackup, previewBackup } from '@/src/chat/backup';
 import type { ConnectionMode } from '@/src/chat/connection-mode';
 export type { Message, Conversation, ModelSettings } from '@/src/chat/chat-data';
@@ -82,11 +82,11 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       await authService.initialize(); if (!mounted) return;
       await applyIdentity(authService.getDataIdentity());
-      const [raw, mode] = await Promise.all([AsyncStorage.getItem('activeModel'), AsyncStorage.getItem('connectionMode')]);
+      const mode = await AsyncStorage.getItem('connectionMode');
       if (!mounted) return;
-      const parsed = raw ? modelSchema.safeParse(JSON.parse(raw)) : null;
-      controller.restoreModel(parsed?.success ? parsed.data : null, mode === 'offline' || mode === 'online' ? mode : 'auto');
-      if (parsed?.success) await controller.selectModel(parsed.data);
+      // Restore only the connection mode. A persisted model is a preference,
+      // not permission to allocate a GGUF/Projector session on app startup.
+      controller.restoreModel(null, mode === 'offline' || mode === 'online' ? mode : 'auto');
     })().catch(() => controller.showUserMessage('تعذر استعادة النموذج/الإعدادات؛ اختر النموذج مرة أخرى.'));
     return () => { mounted = false; unsubscribe(); unsubscribeDeletion(); void controller.cancelGeneration().catch(() => undefined); };
   }, [controller]);

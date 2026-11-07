@@ -56,9 +56,9 @@ export function StartupWelcome() {
       setReady(true);
       setVisible(true);
       requestAnimationFrame(animateIn);
-      if (!isFirst) timerRef.current = setTimeout(() => dismiss(), 5000);
+      if (!isFirst) timerRef.current = setTimeout(() => dismiss(), 4000);
     }).catch(() => {
-      if (mounted) { setReady(true); setVisible(true); setMode('auto'); requestAnimationFrame(animateIn); timerRef.current = setTimeout(() => dismiss(), 5000); }
+      if (mounted) { setReady(true); setVisible(true); setMode('auto'); requestAnimationFrame(animateIn); timerRef.current = setTimeout(() => dismiss(), 4000); }
     });
     return () => { mounted = false; if (timerRef.current) clearTimeout(timerRef.current); };
   }, [animateIn, dismiss]);
@@ -83,6 +83,7 @@ export function StartupWelcome() {
   return (
     <Modal visible transparent animationType="none" onRequestClose={() => dismiss(mode === 'onboarding')}>
       <View style={[styles.backdrop, autoCard ? styles.autoBackdrop : styles.onboardingBackdrop, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 14 }]}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => dismiss(mode === 'onboarding')} accessibilityLabel="إغلاق الترحيب" />
         <Animated.View style={{ opacity, transform: [{ translateY }] }}>
           {autoCard ? (
             <View style={[styles.autoCard, { backgroundColor: isDark ? '#151D35' : '#FFFFFF', borderColor: isDark ? '#33456E' : '#DCE6FF' }]}>

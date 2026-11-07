@@ -52,7 +52,9 @@ export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment 
     data: {
       ...data,
       name: attachment.name || data.name || 'مرفق',
-      mimeType: data.mimeType || inferMimeType(data.name || attachment.name || ''),
+      mimeType: !data.mimeType || data.mimeType === 'application/octet-stream'
+        ? inferMimeType(data.name || attachment.name || '')
+        : data.mimeType,
     },
   };
 }

@@ -26,7 +26,7 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
     if (isTextExtractableMime(mime)) {
       if ((a.data.size ?? 0) > 5 * 1024 * 1024) throw new Error('استخراج هذا النص الكبير غير متاح حالياً؛ لم يُرسل الملف.');
     } else if (mime.startsWith('image/')) {
-      if (!model.capabilities?.vision || !model.multimodalProjector) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
+      if (!model.capabilities?.vision || !(model.multimodalProjector || model.capabilities.multimodalProjector)) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
     } else if (route === 'local') throw new Error('هذا النوع من المستندات يحتاج استخراج نص محلياً قبل إرساله؛ لم يُرسل الملف.');
     else if (mime !== 'application/pdf' || model.provider !== 'gemini') throw new Error('محتوى هذا المرفق غير مدعوم في المزود المختار؛ لم يُرسل.');
     if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('المرفق أكبر من ميزانية الطلب المضمن؛ لم يُرسل.');
@@ -45,9 +45,9 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
   const materialize = async (m: Message): Promise<AttachmentSnapshot> => {
     if (m.attachmentSnapshot) {
-      if (route === 'local' && m.attachmentSnapshot.inline.length) throw new Error('المصدر المتعدد الوسائط لا يمكن إسقاطه في طلب محلي نصي.');
+      if (route === 'local' && m.attachmentSnapshot.inline.some(a => a.type === 'file')) throw new Error('المستند الأصلي يحتاج مزوداً سحابياً داعماً أو استخراج نص محلياً.');
       if (route === 'cloud' && m.attachmentSnapshot.inline.some(a => a.type === 'file' && model.provider !== 'gemini')) throw new Error('المزود لا يدعم مصدر الملف الأصلي؛ اختر مزوداً داعماً.');
-      if (m.attachmentSnapshot.inline.some(a => a.type === 'image') && !model.capabilities?.vision) throw new Error('النموذج لا يدعم مصدر الصورة الأصلي.');
+      if (m.attachmentSnapshot.inline.some(a => a.type === 'image') && (!model.capabilities?.vision || (route === 'local' && !(model.multimodalProjector || model.capabilities.multimodalProjector)))) throw new Error('النموذج لا يدعم مصدر الصورة الأصلي؛ سيتم إسقاطه؛ اربط mmproj أولاً.');
       return m.attachmentSnapshot;
     }
     return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress);

@@ -161,11 +161,12 @@ export class ChatController {
       this.reduce({ type: 'append', id: c.id, message }); await this.save();
       if (!owns()) return { status: 'cancelled', accepted: true, reason: 'انتهى ملك الطلب؛ لم تُعرض النتيجة في النطاق الجديد.', requestId: op.requestId, conversationId: c.id, userMessageId: target.id };
       return { status: 'complete', accepted: true, requestId: op.requestId, conversationId: c.id, userMessageId: target.id, message };
-    } catch {
+    } catch (error) {
       const cancelled = op.abort.signal.aborted || op.epoch !== this.epoch;
+      const detail = error instanceof Error ? error.message : String(error);
       if (op.epoch === this.epoch && this.state.store.byId[c.id]) {
         if (accepted) this.reduce({ type: 'patchMessage', id: c.id, messageId: target.id, patch: { generationStatus: cancelled ? 'cancelled' : 'failed' } });
-        if (this.state.store.currentId === c.id) this.set({ error: cancelled ? null : 'تعذر إرسال الرسالة أو حفظها. المسودة/السؤال محفوظ لإعادة المحاولة دون تكراره.' });
+        if (this.state.store.currentId === c.id) this.set({ error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
         if (accepted) await this.save().catch(() => undefined);
       }
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };

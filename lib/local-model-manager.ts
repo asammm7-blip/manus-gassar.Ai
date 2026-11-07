@@ -100,7 +100,7 @@ export class LocalModelManager {
       const modelsArray = JSON.parse(saved) as LocalModel[];
       modelsArray
         .filter((model) => getModelExtension(model.name) === 'gguf')
-        .forEach((model) => this.models.set(model.id, model));
+        .forEach((model) => this.models.set(model.id, { ...model, isActive: false, isLoaded: false }));
     } catch (error) {
       console.error('خطأ في تحميل نماذج GGUF المحفوظة:', error);
     }
@@ -342,9 +342,7 @@ export class LocalModelManager {
   async generateResponseWithModel(userMessage: string, options: LocalGenerationOptions = {}): Promise<string> {
     await this.ready;
     if (this.generating) throw new Error('النموذج مشغول بطلب آخر. حاول بعد انتهاء التوليد.');
-    if (!this.activeModel) this.activeModel = Array.from(this.models.values()).find((model) => model.isActive) || null;
     if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
-    if (!this.modelCache.has(this.activeModel.id)) await this.activateModel(this.activeModel.id);
     const cached = this.modelCache.get(this.activeModel.id);
     if (!cached) throw new Error('جلسة GGUF غير محمّلة في الذاكرة');
 

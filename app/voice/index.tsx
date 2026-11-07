@@ -31,6 +31,7 @@ export default function VoiceScreen() {
   const [transcript, setTranscript] = useState('');
   const [aiResponse, setAiResponse] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
   const speechSessionRef = useRef(false);
 
   // Animations
@@ -111,6 +112,12 @@ export default function VoiceScreen() {
   }, [voiceState, pulseAnim, wave1, wave2, wave3, wave4, wave5]);
 
   const toggleRecording = useCallback(async () => {
+    if (voiceState === 'speaking') {
+      if (Platform.OS !== 'web') void Speech.stop();
+      setVoiceState('idle');
+      return;
+    }
+    if (voiceState === 'processing') return;
     if (voiceState === 'listening') {
       speechSessionRef.current = false;
       ExpoSpeechRecognitionModule.stop();
@@ -181,16 +188,38 @@ export default function VoiceScreen() {
       if (!convId) return;
       selectConversation(convId);
       setVoiceState('processing');
+      let startedSpeaking = false;
       try {
         const result = await sendMessage(transcript);
-        if (result.status === 'complete') { setTranscript(''); setAiResponse(result.message.content); }
+        if (result.status === 'complete') {
+          setTranscript('');
+          setAiResponse(result.message.content);
+          startedSpeaking = true;
+          setVoiceState('speaking');
+          if (Platform.OS !== 'web') Speech.speak(result.message.content, { language: 'ar-SA', onDone: () => setVoiceState('idle'), onStopped: () => setVoiceState('idle'), onError: () => setVoiceState('idle') });
+          else setVoiceState('idle');
+        }
         else Alert.alert('لم يكتمل الطلب', result.reason);
       } catch { Alert.alert('خطأ', 'تعذر إرسال النص؛ أعد المحاولة.'); }
-      finally { setVoiceState('idle'); }
+      finally { if (!startedSpeaking) setVoiceState('idle'); }
     } else {
       Alert.alert('تنبيه', 'يرجى التحدث أولاً');
     }
   }, [conversationId, createNewConversation, selectConversation, sendMessage, transcript]);
+
+  const toggleMute = useCallback(() => {
+    if (isMuted) { setIsMuted(false); return; }
+    if (voiceState === 'listening') { speechSessionRef.current = false; ExpoSpeechRecognitionModule.stop(); }
+    setIsMuted(true);
+    setVoiceState('idle');
+  }, [isMuted, voiceState]);
+
+  const endSession = useCallback(() => {
+    speechSessionRef.current = false;
+    if (Platform.OS !== 'web') { ExpoSpeechRecognitionModule.abort(); void Speech.stop(); }
+    setVoiceState('idle');
+    router.back();
+  }, [router]);
 
   const getStateLabel = () => {
     switch (voiceState) {
@@ -214,7 +243,7 @@ export default function VoiceScreen() {
     <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <TouchableOpacity style={styles.closeButton} onPress={() => router.back()} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.closeButton} onPress={endSession} activeOpacity={0.7}>
           <MaterialIcons name="keyboard-arrow-down" size={28} color={isDark ? '#E8EAED' : '#202124'} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>
@@ -281,6 +310,20 @@ export default function VoiceScreen() {
             ))}
           </View>
         )}
+
+        <View style={styles.voiceControls}>
+          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={toggleMute} accessibilityLabel={isMuted ? 'إلغاء كتم الميكروفون' : 'كتم الميكروفون'}>
+            <MaterialIcons name={isMuted ? 'mic-off' : 'mic'} size={22} color={isMuted ? '#EA4335' : '#4285F4'} />
+            <Text style={[styles.voiceControlText, { color: isDark ? '#E8EAED' : '#202124' }]}>{isMuted ? 'مكتوم' : 'كتم'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.endControl} onPress={endSession} accessibilityLabel="إنهاء المحادثة الصوتية">
+            <MaterialIcons name="call-end" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => { if (Platform.OS !== 'web' && aiResponse) Speech.speak(aiResponse, { language: 'ar-SA' }); }} accessibilityLabel="إعادة تشغيل الرد الصوتي">
+            <MaterialIcons name="volume-up" size={22} color="#7C4DFF" />
+            <Text style={[styles.voiceControlText, { color: isDark ? '#E8EAED' : '#202124' }]}>إعادة الرد</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Transcript */}
         {transcript ? (
@@ -443,6 +486,38 @@ const styles = StyleSheet.create({
     width: 4,
     height: 40,
     borderRadius: 2,
+  },
+  voiceControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    marginBottom: 20,
+  },
+  voiceControl: {
+    minWidth: 76,
+    height: 50,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    shadowColor: '#000000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  voiceControlText: { fontSize: 10, fontWeight: '600' },
+  endControl: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#EA4335',
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    elevation: 5,
   },
   transcriptCard: {
     width: '100%',

@@ -331,7 +331,7 @@ export default function HomeScreen() {
               onPress={() => setIsModelDropdownOpen(true)}
             >
               <MaterialIcons name="memory" size={14} color="#7C4DFF" />
-              <Text style={[styles.modelText, { color: '#7C4DFF' }]} numberOfLines={1}>
+              <Text style={[styles.modelText, { color: '#7C4DFF' }]} numberOfLines={1} ellipsizeMode="middle">
                 {state.activeModel?.name || 'اختر نموذج'}
               </Text>
               <MaterialIcons name="keyboard-arrow-down" size={14} color="#7C4DFF" />
@@ -420,7 +420,7 @@ export default function HomeScreen() {
       <ModelDropdown
         visible={isModelDropdownOpen}
         activeModel={state.activeModel}
-        width={160}
+        width={Math.min(width - 24, 380)}
         onClose={() => setIsModelDropdownOpen(false)}
         onSelect={handleDropdownModel}
       />
@@ -768,7 +768,8 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 20,
     borderWidth: 1,
-    maxWidth: 160,
+    minWidth: 120,
+    maxWidth: Math.min(width * 0.68, 280),
   },
   modelText: {
     fontSize: 12,
