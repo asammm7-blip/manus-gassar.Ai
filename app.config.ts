@@ -40,6 +40,7 @@ const env = {
 
 const config: ExpoConfig = {
   name: env.appName,
+  owner: "asam_ali",
   slug: env.appSlug,
   version: "1.0.0",
   orientation: "portrait",
@@ -83,6 +84,11 @@ const config: ExpoConfig = {
     bundler: "metro",
     output: "static",
     favicon: "./assets/images/favicon.png",
+  },
+  extra: {
+    eas: {
+      projectId: "1f955304-7a4e-48d5-81a8-12c7d6beddd0",
+    },
   },
   plugins: [
     "expo-router",
