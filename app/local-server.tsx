@@ -21,7 +21,6 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { useChatContext } from "@/lib/chat-context";
 import { localModelManager } from "@/lib/local-model-manager";
 import {
   DEFAULT_LOCAL_SERVER_PORT,
@@ -44,7 +43,6 @@ const red = "#EA4335";
 export default function LocalServerScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { state } = useChatContext();
   const [serverState, setServerState] = useState<LocalServerState>(
     localModelServer.getState(),
   );
@@ -199,6 +197,7 @@ export default function LocalServerScreen() {
 
   const enableNotifications = async () => {
     try {
+      if (notificationAllowed) { await openLocalServerNotificationSettings(); return; }
       const granted = await requestLocalServerNotificationPermission();
       setNotificationAllowed(granted);
       if (!granted) await openLocalServerNotificationSettings();

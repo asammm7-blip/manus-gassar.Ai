@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { parseHttpRequest, httpResponse } from '../lib/local-server-protocol';
+import { validateServerSettings } from '../lib/local-server-settings';
+
+describe('local server safety', () => {
+  it('uses distinct API/dashboard ports with LAN authentication', () => {
+    expect(validateServerSettings({})).toMatchObject({ port: 11434, dashboardPort: 8080, requireAuth: true });
+  });
+  it.each([{ port: 10 }, { port: 8080 }, { dashboardPort: 11434 }, { requestTimeoutMs: 1 }, { maxBodyBytes: 999999999 }, { temperature: 5 }, { maxOutputTokens: -1 }, { requireAuth: false }])('rejects unsafe settings %j', input => {
+    expect(() => validateServerSettings(input)).toThrow();
+  });
+  it('allows no-auth only on loopback', () => {
+    expect(validateServerSettings({ bindHost: '127.0.0.1', requireAuth: false }).requireAuth).toBe(false);
+  });
+  it('truncates UTF-8 bodies by bytes rather than characters', () => {
+    const body = '{"سؤال":"مرحبا"}';
+    const length = new TextEncoder().encode(body).length;
+    const result = parseHttpRequest(`POST /api/chat HTTP/1.1\r\nContent-Length: ${length}\r\n\r\n${body}NEXT`);
+    expect(result?.body).toBe(body);
+  });
+  it.each(['Content-Length: -1', 'Content-Length: abc', 'Transfer-Encoding: chunked', 'Content-Length: 999999999', 'Content-Length: 2\r\nContent-Length: 2'])('rejects ambiguous or huge headers %s', header => {
+    expect(() => parseHttpRequest(`POST /api/chat HTTP/1.1\r\n${header}\r\n\r\n{}`)).toThrow();
+  });
+  it('includes authorization preflight headers', () => {
+    expect(httpResponse(200, { ok: true })).toContain('Access-Control-Allow-Headers: Authorization, Content-Type');
+  });
+  it('rejects oversized headers', () => {
+    expect(() => parseHttpRequest('x'.repeat(17000))).toThrow();
+  });
+});

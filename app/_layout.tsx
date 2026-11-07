@@ -45,8 +45,11 @@ export default function RootLayout() {
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
-    void setupLocalServerNotifications().then((dispose) => { cleanup = dispose; });
-    return () => cleanup?.();
+    let disposed = false;
+    void setupLocalServerNotifications().then((dispose) => {
+      if (disposed) dispose(); else cleanup = dispose;
+    }).catch((error) => console.warn('تعذر تهيئة إشعار الخادم المحلي:', error));
+    return () => { disposed = true; cleanup?.(); };
   }, []);
 
   const handleSafeAreaUpdate = useCallback((metrics: Metrics) => {
