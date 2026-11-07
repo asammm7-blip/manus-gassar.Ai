@@ -40,9 +40,18 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading, reado
     return 'attachment';
   }, [data?.mimeType]);
 
+  const openAttachment = async (uri?: string) => {
+    if (!uri) return;
+    try {
+      if (await Linking.canOpenURL(uri)) await Linking.openURL(uri);
+    } catch (error) {
+      console.warn('تعذر فتح المرفق:', error);
+    }
+  };
+
   if (type === 'camera' || type === 'image') {
     return (
-      <View style={styles.imageContainer}>
+      <TouchableOpacity style={styles.imageContainer} onPress={() => void openAttachment(data?.uri)} activeOpacity={0.85}>
         {!imageLoaded && !previewError && (
           <View style={styles.loadingOverlay}>
             <ActivityIndicator size="small" color={colors.primary} />
@@ -56,7 +65,7 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading, reado
             onError={() => setPreviewError(true)}
           />
         ) : (
-          <View style={[styles.image, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', alignItems: 'center', justifyContent: 'center' }]}>
+          <View style={[styles.image, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', alignItems: 'center', justifyContent: 'center' }]}> 
             <MaterialIcons name="image-not-supported" size={32} color={isDark ? '#5F6368' : '#BDBDBD'} />
           </View>
         )}
@@ -67,13 +76,17 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading, reado
         >
           {isLoading ? <ActivityIndicator size="small" color="#FFFFFF" /> : <MaterialIcons name="close" size={18} color="#FFFFFF" />}
         </TouchableOpacity>}
-      </View>
+      </TouchableOpacity>
     );
   }
 
   if (type === 'file') {
     return (
-      <View style={[styles.fileContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+      <TouchableOpacity
+        style={[styles.fileContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}
+        onPress={() => void openAttachment(data?.uri)}
+        activeOpacity={0.8}
+      >
         <View style={[styles.fileIcon, { backgroundColor: colors.primary }]}>
           <MaterialIcons name={fileIcon as any} size={20} color="#FFFFFF" />
         </View>
@@ -94,19 +107,19 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading, reado
             )}
           </TouchableOpacity>
         )}
-      </View>
+      </TouchableOpacity>
     );
   }
 
   if (type === 'link') {
     return (
-      <View style={[styles.linkContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+      <View style={[styles.linkContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}> 
         <View style={[styles.linkIcon, { backgroundColor: colors.primary }]}>
           <MaterialIcons name="link" size={20} color="#FFFFFF" />
         </View>
         <TouchableOpacity
           style={styles.linkInfo}
-          onPress={() => Linking.openURL(data.url)}
+          onPress={() => void openAttachment(data?.url)}
         >
           <Text style={[styles.linkText, { color: colors.primary }]} numberOfLines={1}>
             {data.url}
@@ -152,10 +165,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.3)',
     zIndex: 1,
   },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
+  image: { width: '100%', height: '100%' },
   removeButton: {
     position: 'absolute',
     top: 4,
@@ -183,23 +193,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fileInfo: {
-    flex: 1,
-  },
-  fileName: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  fileSize: {
-    fontSize: 12,
-  },
-  removeIcon: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  fileInfo: { flex: 1 },
+  fileName: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
+  fileSize: { fontSize: 12 },
+  removeIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   linkContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -217,15 +214,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  linkInfo: {
-    flex: 1,
-  },
-  linkText: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  linkLabel: {
-    fontSize: 11,
-  },
+  linkInfo: { flex: 1 },
+  linkText: { fontSize: 13, fontWeight: '600', marginBottom: 2 },
+  linkLabel: { fontSize: 11 },
 });

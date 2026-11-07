@@ -21,3 +21,9 @@ BE-09 وBE-10 مغلقان على مستوى المصدر المختبر؛ BE-11
 التقرير `docs/implementation/02-chat-data.md` كتب قبل التسليم. SHA السابق المثبت للبنود القديمة استبدل بـ`f800747990d0263be55a484177a93d391ad03ff1`؛ البنود الجديدة تستخدم `containing-commit` فقط. `releaseEvidence.checkpointTool=parent-handled`؛ لم ينفذ العامل add/commit/push أو يستكشف checkpoint MCP. الشجرة غير الملتزمة متوقعة وجاهزة لحفظ الأب ومزامنته فوراً. لا يُعد غياب أداة العامل مانع هذه المرحلة.
 
 باقي العقود: sampler المتقدم معطل حتى mapping backend03؛ قفل lifecycle لجميع GGUF/server وتوقف native وstream/result/tokenize للمرحلة03؛ history12 ليس token budget؛ مرفقات app-owned bytes/IDs/hash/real size/aggregate/platform readers/OCR/RAG للمرحلة04 دون حذف originals؛ سجل Gemini القديم غير المنسوب محفوظ إلى قرار Data Center صريح؛ secure keys/deadlines/SSE/usage للمرحلة05؛ STT/TTS نصف مزدوجة للمرحلة06؛ OAuth/session الحقيقي للمرحلة08؛ مركز البيانات/تشفير/RTL/Markdown والوصول للمرحلة09؛ APK/JSI/ABI/16KB/جهاز وCI/checkpoint SHA للمرحلة10. Android SDK57 native مطلوب، وليس Expo Go. لا فشل حاجب للمصدر؛ status=completed-with-validation-gaps.
+
+## 2026-11-07 — 03-release-prep: فتح المرفقات من المحادثة
+
+أضيف فتح الصور والملفات المحلية من معاينة المرفق داخل المحادثة، مع فحص `Linking.canOpenURL` قبل فتح الروابط أو URI الملف، مع إبقاء زر إزالة المرفق ومسار المعاينة الحاليين. طُبّق التغيير على النسخة الأحدث من `main` بعد التحقق من أنها تحتوي إصلاحات مرحلة 02 الحديثة، ولم تُستبدل بتعديلات الأرشيف الأقدم.
+
+تبقى صلاحية بناء APK/اختبار جهاز Android خارج بيئة Sandbox الحالية لغياب Android SDK/جهاز؛ تسليم المصدر والاختبارات لا يثبت artifact native.
