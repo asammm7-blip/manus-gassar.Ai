@@ -21,6 +21,10 @@
     "build:android:dev": "eas build --platform android --profile development",
     "build:android:preview": "eas build --platform android --profile preview",
     "build:android:production": "eas build --platform android --profile production",
+    "github:sync": "python3 scripts/github-sync.py",
+    "github:sync:dry-run": "python3 scripts/github-sync.py --dry-run",
+    "github:sync:enable": "node scripts/install-github-sync.mjs",
+    "test:sync": "python3 -m unittest discover -s tests -p github_sync_test.py",
     "qr": "node scripts/generate_qr.mjs"
   },
   "dependencies": {
@@ -39,6 +43,7 @@
     "dotenv": "^16.6.1",
     "drizzle-orm": "^0.44.7",
     "expo": "~57.0.24",
+    "expo-application": "~57.0.3",
     "expo-audio": "~57.0.5",
     "expo-build-properties": "^57.0.21",
     "expo-clipboard": "~57.0.2",
@@ -67,8 +72,8 @@
     "expo-system-ui": "~57.0.4",
     "expo-video": "~57.0.4",
     "expo-web-browser": "~57.0.3",
-    "gassar-device-telemetry": "file:./modules/gassar-device-telemetry",
     "express": "^4.22.1",
+    "gassar-device-telemetry": "file:./modules/gassar-device-telemetry",
     "jose": "6.1.0",
     "llama.rn": "0.13.0-rc.6",
     "mysql2": "^3.16.0",

@@ -95,6 +95,7 @@ export class LocalModelServer {
   private listeners = new Set<(state: LocalServerState) => void>();
   private telemetryTimer: ReturnType<typeof setInterval> | null = null;
   private starting: Promise<LocalServerState> | null = null;
+  private nativeStopping: Promise<void> = Promise.resolve();
   private epoch = 0;
   private ownsGeneration = false;
   constructor() {
@@ -151,6 +152,7 @@ export class LocalModelServer {
   }
   private async startInternal(port?: number): Promise<LocalServerState> {
     await this.ready;
+    await this.nativeStopping;
     if (Platform.OS === "web")
       throw new Error(
         "الخادم يعمل داخل بناء Android/iOS أصلي، وليس Expo Go أو Web.",
@@ -262,7 +264,7 @@ export class LocalModelServer {
     });
     this.servers = [];
     if (Platform.OS === "android")
-      void import("gassar-device-telemetry")
+      this.nativeStopping = import("gassar-device-telemetry")
         .then((native) => native.stopServerService())
         .catch(() => undefined);
     this.update({

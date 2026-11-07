@@ -32,6 +32,17 @@ yarn-error.*
 
 # local env files
 .env*.local
+.env
+.env.*
+!.env.example
+!.env.sample
+.manus-logs/
+*.gguf
+*.apk
+*.aab
+*.keystore
+__pycache__/
+*.pyc
 
 # typescript
 *.tsbuildinfo

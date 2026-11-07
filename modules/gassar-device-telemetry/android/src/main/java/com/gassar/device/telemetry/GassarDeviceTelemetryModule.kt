@@ -27,6 +27,7 @@ class GassarDeviceTelemetryModule : Module() {
       val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
       val intent = Intent(context, GassarServerService::class.java).putExtra("url", url).putExtra("paused", paused).putExtra("overlay", overlay)
       if (Build.VERSION.SDK_INT >= 26 && !GassarServerService.active) context.startForegroundService(intent) else context.startService(intent)
+      Unit
     }
     AsyncFunction("stopServerService") {
       appContext.reactContext?.let { it.stopService(Intent(it, GassarServerService::class.java)) }

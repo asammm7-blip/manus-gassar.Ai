@@ -117,7 +117,6 @@ class GassarServerService : Service() {
     if (wakeLock?.isHeld == true) wakeLock?.release()
     wakeLock = null
     stopForeground(STOP_FOREGROUND_REMOVE)
-    onAction?.invoke("stop")
     super.onDestroy()
   }
 }

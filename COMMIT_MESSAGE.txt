@@ -1,0 +1,12 @@
+feat: harden local inference server and enable verified GitHub sync
+
+- Add Android foreground service with stable notification controls and optional overlay.
+- Request notification consent once and link app-specific system settings.
+- Separate API and dashboard ports and validate saved server settings.
+- Support textual OpenAI SSE and Ollama NDJSON chat/generate endpoints.
+- Guard GGUF generation, model release, request limits, CORS, and UTF-8 framing.
+- Read native system telemetry, reporting blocked measurements as unavailable.
+- Add HTTP integration, permission, settings, and safe Git synchronization tests.
+- Synchronize saved main commits/checkpoints to the authorized private repository.
+
+Native runtime notification/overlay and physical device testing remain required.
