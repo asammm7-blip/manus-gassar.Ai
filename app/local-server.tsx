@@ -1,126 +1,218 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { ScreenContainer } from '@/components/screen-container';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
-import { DEFAULT_LOCAL_SERVER_PORT, localModelServer, type LocalServerState } from '@/lib/local-model-server';
+import { localModelManager } from '@/lib/local-model-manager';
+import {
+  DEFAULT_LOCAL_SERVER_PORT,
+  localModelServer,
+  type LocalServerState,
+} from '@/lib/local-model-server';
+
+const blue = '#4285F4';
+const purple = '#7C4DFF';
+const green = '#34A853';
+const red = '#EA4335';
 
 export default function LocalServerScreen() {
   const colors = useColors();
   const router = useRouter();
   const { state } = useChatContext();
   const [serverState, setServerState] = useState<LocalServerState>(localModelServer.getState());
-  const [port, setPort] = useState(String(DEFAULT_LOCAL_SERVER_PORT));
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPort, setSettingsPort] = useState(String(localModelServer.getSettings().port || DEFAULT_LOCAL_SERVER_PORT));
+  const [requireAuth, setRequireAuth] = useState(localModelServer.getSettings().requireAuth);
+  const [savingSettings, setSavingSettings] = useState(false);
   const isDark = colors.background === '#0D0D1A';
+  const running = serverState.status === 'running' || serverState.status === 'paused';
+  const model = state.activeModel;
+  const modelStatus = model?.isLoaded ? 'محمّل وجاهز' : model?.isActive ? 'نشط' : 'غير محمّل';
+  const apiBase = serverState.url ? `${serverState.url}/v1` : 'سيظهر بعد التشغيل';
+  const ollamaBase = serverState.url ? `${serverState.url}/api` : 'سيظهر بعد التشغيل';
 
   useEffect(() => localModelServer.subscribe(setServerState), []);
 
+  const statusLabel = useMemo(() => {
+    if (serverState.status === 'starting') return 'جاري التشغيل';
+    if (serverState.status === 'running') return 'مفعل ويعمل';
+    if (serverState.status === 'paused') return 'متوقف مؤقتاً';
+    if (serverState.status === 'error') return 'حدث خطأ';
+    return 'متوقف';
+  }, [serverState.status]);
+
+  const copy = async (value: string, label: string) => {
+    if (!value || value === 'سيظهر بعد التشغيل') return;
+    await Clipboard.setStringAsync(value);
+    Alert.alert('تم النسخ', `تم نسخ ${label} إلى الحافظة.`);
+  };
+
   const handleStart = async () => {
     try {
-      await localModelServer.start(Number(port));
+      await localModelServer.start(Number(settingsPort));
     } catch (error) {
       Alert.alert('تعذر تشغيل الخادم', String(error));
     }
   };
 
-  const handleStop = () => localModelServer.stop();
+  const handleStopServer = () => localModelServer.stop();
   const handlePauseResume = () => serverState.status === 'paused' ? localModelServer.resume() : localModelServer.pause();
-  const copy = async (value: string, label: string) => {
-    await Clipboard.setStringAsync(value);
-    Alert.alert('تم النسخ', `تم نسخ ${label} إلى الحافظة.`);
+
+  const handleStopModel = async () => {
+    try {
+      if (running) localModelServer.stop();
+      await localModelManager.deactivateModel();
+    } catch (error) {
+      Alert.alert('تعذر إيقاف النموذج', String(error));
+    }
+  };
+
+  const handleSaveSettings = async () => {
+    setSavingSettings(true);
+    try {
+      await localModelServer.updateSettings({ port: Number(settingsPort), requireAuth });
+      setSettingsOpen(false);
+      if (running) {
+        localModelServer.stop();
+        Alert.alert('تم حفظ الإعدادات', 'أعد تشغيل الخادم لتطبيق المنفذ والإعدادات الجديدة.');
+      }
+    } catch (error) {
+      Alert.alert('إعدادات غير صحيحة', String(error));
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const openDashboard = async () => {
+    if (!serverState.url) {
+      Alert.alert('الخادم متوقف', 'شغّل الخادم أولاً لفتح لوحة التحكم.');
+      return;
+    }
+    await Linking.openURL(serverState.url);
   };
 
   return (
     <ScreenContainer containerClassName="bg-background" safeAreaClassName="bg-background">
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.topBar}>
-            <TouchableOpacity style={styles.iconButton} onPress={() => router.back()} accessibilityLabel="رجوع"><MaterialIcons name="arrow-forward" size={22} color={colors.foreground} /></TouchableOpacity>
-            <View style={styles.topTitle}><Text style={[styles.title, { color: colors.foreground }]}>خادم النموذج المحلي</Text><Text style={[styles.subtitle, { color: colors.muted }]}>OpenAI-compatible API داخل الشبكة المحلية</Text></View>
-            <View style={[styles.statusDot, { backgroundColor: serverState.status === 'running' ? '#34A853' : serverState.status === 'error' ? '#EA4335' : '#A7B0C0' }]} />
+            <TouchableOpacity style={[styles.iconButton, { backgroundColor: isDark ? '#20263A' : '#EEF4FF' }]} onPress={() => router.back()} accessibilityLabel="رجوع">
+              <MaterialIcons name="arrow-forward" size={22} color={colors.foreground} />
+            </TouchableOpacity>
+            <View style={styles.topTitle}>
+              <Text style={[styles.title, { color: colors.foreground }]}>الخادم المحلي</Text>
+              <Text style={[styles.subtitle, { color: colors.muted }]}>Local Inference API · OpenAI · Ollama</Text>
+            </View>
+            <TouchableOpacity style={[styles.iconButton, { backgroundColor: isDark ? '#20263A' : '#EEF4FF' }]} onPress={() => setSettingsOpen(true)} accessibilityLabel="إعدادات الخادم المحلي">
+              <MaterialIcons name="settings" size={22} color={blue} />
+            </TouchableOpacity>
           </View>
 
           <View style={[styles.hero, { backgroundColor: isDark ? '#18233A' : '#EEF4FF', borderColor: isDark ? '#2A3B5D' : '#D8E5FF' }]}>
-            <View style={styles.heroIcon}><MaterialIcons name="router" size={28} color="#4285F4" /></View>
-            <View style={styles.heroCopy}><Text style={[styles.heroTitle, { color: colors.foreground }]}>{serverState.status === 'running' ? 'الخادم يعمل' : serverState.status === 'paused' ? 'الخادم متوقف مؤقتاً' : 'الخادم متوقف'}</Text><Text style={[styles.heroText, { color: colors.muted }]}>يسمح لتطبيقات مثل Acode وواجهات الدردشة بالاتصال بنموذج GGUF النشط على هذا الهاتف.</Text></View>
+            <View style={[styles.heroIcon, { backgroundColor: running ? '#E7F6EC' : '#FFFFFF' }]}><MaterialIcons name="router" size={30} color={running ? green : blue} /></View>
+            <View style={styles.heroCopy}>
+              <View style={styles.statusRow}><View style={[styles.statusDot, { backgroundColor: running ? green : serverState.status === 'error' ? red : '#A7B0C0' }]} /><Text style={[styles.heroTitle, { color: colors.foreground }]}>{statusLabel}</Text></View>
+              <Text style={[styles.heroText, { color: colors.muted }]}>حوّل الهاتف إلى خادم ذكاء اصطناعي محلي خفيف الوزن للتطبيقات المصرح لها داخل الشبكة.</Text>
+            </View>
           </View>
 
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>النموذج النشط</Text>
-            <View style={styles.modelLine}><MaterialIcons name="memory" size={20} color="#7C4DFF" /><Text style={[styles.modelName, { color: colors.foreground }]} numberOfLines={1}>{state.activeModel?.name || 'لا يوجد نموذج نشط'}</Text></View>
-            {!state.activeModel || state.activeModel.source === 'cloud' ? <><Text style={[styles.hint, { color: '#EA4335' }]}>فعّل نموذج GGUF محلياً من شاشة النماذج قبل تشغيل الخادم.</Text><TouchableOpacity style={styles.modelButton} onPress={() => router.push('/models')}><MaterialIcons name="memory" size={17} color="#4285F4" /><Text style={styles.modelButtonText}>فتح نماذج GGUF</Text></TouchableOpacity></> : <Text style={[styles.hint, { color: colors.muted }]}>سيتم تمرير طلبات /v1/chat/completions إلى llama.cpp.</Text>}
-          </View>
+          <Section title="اختيار النموذج" icon="memory" colors={colors}>
+            <View style={styles.modelHeader}>
+              <View style={[styles.modelIcon, { backgroundColor: isDark ? '#2A2148' : '#F1EAFE' }]}><MaterialIcons name="memory" size={24} color={purple} /></View>
+              <View style={styles.modelCopy}><Text style={[styles.modelName, { color: colors.foreground }]} numberOfLines={1}>{model?.name || 'لا يوجد نموذج GGUF نشط'}</Text><Text style={[styles.modelStatus, { color: model?.isLoaded ? green : colors.muted }]}>{model ? `الحالة: ${modelStatus}` : 'فعّل نموذجاً محلياً قبل التشغيل'}</Text></View>
+              {model && <TouchableOpacity style={styles.stopModelButton} onPress={() => void handleStopModel()}><MaterialIcons name="stop-circle" size={19} color={red} /><Text style={styles.stopModelText}>إيقاف النموذج</Text></TouchableOpacity>}
+            </View>
+            {!model || model.source === 'cloud' ? <TouchableOpacity style={styles.outlineButton} onPress={() => router.push('/models' as any)}><MaterialIcons name="open-in-new" size={18} color={blue} /><Text style={styles.outlineText}>فتح نماذج GGUF</Text></TouchableOpacity> : <Text style={[styles.hint, { color: colors.muted }]}>سيتم تمرير الطلبات إلى llama.cpp عبر النموذج النشط.</Text>}
+          </Section>
 
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إعدادات الاستماع</Text>
-            <Text style={[styles.label, { color: colors.muted }]}>المنفذ المحلي (1024–65535)</Text>
-            <TextInput value={port} onChangeText={setPort} editable={serverState.status !== 'running'} keyboardType="number-pad" style={[styles.portInput, { color: colors.foreground, borderColor: colors.border }]} />
-            <TouchableOpacity style={[styles.primaryButton, { backgroundColor: serverState.status === 'running' || serverState.status === 'paused' ? '#EA4335' : '#4285F4' }]} onPress={serverState.status === 'running' || serverState.status === 'paused' ? handleStop : () => void handleStart()} disabled={serverState.status === 'starting'}>
-              {serverState.status === 'starting' ? <ActivityIndicator color="#FFFFFF" /> : <MaterialIcons name={serverState.status === 'running' || serverState.status === 'paused' ? 'stop' : 'play-arrow'} size={21} color="#FFFFFF" />}
-              <Text style={styles.primaryText}>{serverState.status === 'running' || serverState.status === 'paused' ? 'إيقاف الخادم' : 'تشغيل الخادم'}</Text>
-            </TouchableOpacity>
-            {(serverState.status === 'running' || serverState.status === 'paused') && <TouchableOpacity style={styles.secondaryButton} onPress={handlePauseResume}><MaterialIcons name={serverState.status === 'paused' ? 'play-arrow' : 'pause'} size={20} color="#4285F4" /><Text style={styles.secondaryText}>{serverState.status === 'paused' ? 'استئناف استقبال الطلبات' : 'إيقاف استقبال الطلبات مؤقتاً'}</Text></TouchableOpacity>}
-            {serverState.error && <Text style={[styles.error, { color: '#EA4335' }]}>{serverState.error}</Text>}
-          </View>
+          <Section title="مراقبة الأداء" icon="speed" colors={colors}>
+            <View style={styles.metricsGrid}>
+              <Metric label="RAM" value={formatBytes(serverState.metrics.memory.usedBytes)} icon="memory" colors={colors} />
+              <Metric label="SWAP" value={formatBytes(serverState.metrics.memory.swapUsedBytes)} icon="storage" colors={colors} />
+              <Metric label="CPU" value={formatPercent(serverState.metrics.cpuUsage)} icon="developer-board" colors={colors} />
+              <Metric label="Temp." value={serverState.metrics.temperatureC == null ? 'غير متاح' : `${serverState.metrics.temperatureC}°C`} icon="thermostat" colors={colors} />
+            </View>
+            <Text style={[styles.telemetryNote, { color: colors.muted }]}>{serverState.metrics.telemetrySource === 'native-android' ? 'القياسات من وحدة Android الأصلية.' : 'قياسات RAM/CPU/الحرارة تحتاج وحدة Native Telemetry في Development Build؛ لن يتم عرض أرقام وهمية.'}</Text>
+          </Section>
 
-          {(serverState.status === 'running' || serverState.status === 'paused') && <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}> 
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>بيانات الاتصال</Text>
-            <InfoRow label="العنوان" value={serverState.url} onCopy={() => void copy(serverState.url, 'العنوان')} colors={colors} />
-            <InfoRow label="المسار" value="/v1/chat/completions" onCopy={() => void copy(`${serverState.url}/v1/chat/completions`, 'مسار المحادثة')} colors={colors} />
-            <InfoRow label="الرمز" value={serverState.token} onCopy={() => void copy(serverState.token, 'رمز الوصول')} colors={colors} secret />
-            <Text style={[styles.securityNote, { color: colors.muted }]}>لا تشارك رمز الوصول. الخادم يستمع على شبكة Wi‑Fi المحلية فقط ويتوقف عند ضغط زر الإيقاف.</Text>
-          </View>}
+          <Section title="إحصائيات الاستدلال" icon="analytics" colors={colors}>
+            <View style={styles.statsRow}>
+              <Stat label="الجلسات النشطة" value={String(serverState.metrics.activeSessions)} colors={colors} />
+              <Stat label="Token/s" value={String(serverState.metrics.tokensPerSecond)} colors={colors} />
+              <Stat label="إجمالي الرموز" value={String(serverState.metrics.totalTokens)} colors={colors} />
+            </View>
+            <Text style={[styles.latency, { color: colors.muted }]}>آخر زمن استجابة: {serverState.metrics.lastLatencyMs ? `${serverState.metrics.lastLatencyMs} ms` : 'لا توجد طلبات بعد'} · إجمالي الطلبات: {serverState.metrics.totalRequests}</Text>
+          </Section>
 
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>إعداد سريع لـ Acode أو عميل OpenAI</Text>
-            <Text selectable style={[styles.code, { color: isDark ? '#D9E5FF' : '#244A82', backgroundColor: isDark ? '#111C31' : '#F4F7FB' }]}>{`Base URL: ${serverState.url || 'http://عنوان-الهاتف:8765'}/v1\nModel: ${state.activeModel?.name || 'اسم نموذج GGUF'}\nAPI Key: ${serverState.token || 'الرمز الظاهر بعد التشغيل'}`}</Text>
-          </View>
+          <Section title="خادم واجهة برمجة التطبيقات المحلي" icon="api" colors={colors}>
+            <View style={styles.serverStatusRow}><View style={[styles.runningBadge, { backgroundColor: running ? '#E7F6EC' : isDark ? '#2D2D44' : '#F1F3F4' }]}><View style={[styles.smallDot, { backgroundColor: running ? green : '#9AA0A6' }]} /><Text style={[styles.runningText, { color: running ? green : colors.muted }]}>{running ? 'Running' : 'Stopped'}</Text></View><Text style={[styles.serverStatusLabel, { color: colors.muted }]}>حالة الخادم</Text></View>
+            <LinkRow label="Dashboard" value={serverState.url || 'سيظهر بعد التشغيل'} onCopy={() => void copy(serverState.url, 'رابط لوحة التحكم')} onOpen={openDashboard} colors={colors} />
+            <LinkRow label="OpenAI API" value={apiBase} onCopy={() => void copy(apiBase, 'رابط OpenAI API')} colors={colors} />
+            <LinkRow label="Ollama API" value={ollamaBase} onCopy={() => void copy(ollamaBase, 'رابط Ollama API')} colors={colors} />
+            <Text style={[styles.securityNote, { color: colors.muted }]}>تستخدم واجهات API رمز Bearer عند تفعيل المصادقة. لا تشارك الرمز خارج شبكة Wi‑Fi الموثوقة.</Text>
+            <View style={styles.buttonRow}>
+              <TouchableOpacity style={[styles.primaryButton, { backgroundColor: running ? red : blue }]} onPress={running ? handleStopServer : () => void handleStart()} disabled={serverState.status === 'starting'}>{serverState.status === 'starting' ? <ActivityIndicator color="#FFFFFF" /> : <MaterialIcons name={running ? 'stop' : 'play-arrow'} size={21} color="#FFFFFF" />}<Text style={styles.primaryText}>{running ? 'إيقاف الخادم' : 'تفعيل الخادم'}</Text></TouchableOpacity>
+              {running && <TouchableOpacity style={styles.pauseButton} onPress={handlePauseResume}><MaterialIcons name={serverState.status === 'paused' ? 'play-arrow' : 'pause'} size={20} color={blue} /><Text style={styles.pauseText}>{serverState.status === 'paused' ? 'استئناف' : 'إيقاف مؤقت'}</Text></TouchableOpacity>}
+            </View>
+            {serverState.error && <Text style={styles.error}>{serverState.error}</Text>}
+          </Section>
+
+          <Section title="إعداد سريع للتطبيقات" icon="integration-instructions" colors={colors}>
+            <Text selectable style={[styles.code, { color: isDark ? '#D9E5FF' : '#244A82', backgroundColor: isDark ? '#111C31' : '#F4F7FB' }]}>{`OpenAI Base URL: ${apiBase}\nOllama Host: ${ollamaBase}\nModel: ${model?.name || 'اسم نموذج GGUF'}\nAPI Key: ${serverState.token || 'الرمز الظاهر بعد التشغيل'}`}</Text>
+          </Section>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal visible={settingsOpen} transparent animationType="slide" onRequestClose={() => setSettingsOpen(false)}>
+        <View style={styles.modalBackdrop}><View style={[styles.modalCard, { backgroundColor: colors.surface }]}>
+          <View style={styles.modalHeader}><TouchableOpacity onPress={() => setSettingsOpen(false)}><MaterialIcons name="close" size={24} color={colors.muted} /></TouchableOpacity><Text style={[styles.modalTitle, { color: colors.foreground }]}>إعدادات الخادم المحلي</Text><View style={{ width: 24 }} /></View>
+          <Text style={[styles.label, { color: colors.muted }]}>منفذ الاستماع (1024–65535)</Text>
+          <TextInput value={settingsPort} onChangeText={setSettingsPort} keyboardType="number-pad" style={[styles.portInput, { color: colors.foreground, borderColor: colors.border }]} />
+          <View style={styles.settingRow}><View style={styles.settingCopy}><Text style={[styles.settingTitle, { color: colors.foreground }]}>مصادقة Bearer</Text><Text style={[styles.settingHint, { color: colors.muted }]}>يطلب رمز API لكل طلب شبكي</Text></View><Switch value={requireAuth} onValueChange={setRequireAuth} trackColor={{ false: '#CBD5E1', true: blue }} thumbColor="#FFFFFF" /></View>
+          <Text style={[styles.settingHint, { color: colors.muted }]}>الروابط الحالية تُبنى تلقائياً من عنوان IP المحلي للجهاز. تغيير المنفذ يتطلب إعادة تشغيل الخادم.</Text>
+          <TouchableOpacity style={[styles.primaryButton, { backgroundColor: blue }]} onPress={() => void handleSaveSettings()} disabled={savingSettings}>{savingSettings ? <ActivityIndicator color="#FFFFFF" /> : <MaterialIcons name="save" size={20} color="#FFFFFF" />}<Text style={styles.primaryText}>حفظ الإعدادات</Text></TouchableOpacity>
+        </View></View>
+      </Modal>
     </ScreenContainer>
   );
 }
 
-function InfoRow({ label, value, onCopy, colors, secret }: { label: string; value: string; onCopy: () => void; colors: ReturnType<typeof useColors>; secret?: boolean }) {
-  return <View style={styles.infoRow}><View style={styles.infoCopy}><Text style={[styles.infoLabel, { color: colors.muted }]}>{label}</Text><Text selectable style={[styles.infoValue, { color: colors.foreground }]} numberOfLines={1}>{secret ? `${value.slice(0, 9)}••••••` : value}</Text></View><TouchableOpacity style={styles.copyButton} onPress={onCopy} accessibilityLabel={`نسخ ${label}`}><MaterialIcons name="content-copy" size={18} color="#4285F4" /></TouchableOpacity></View>;
+function Section({ title, icon, colors, children }: { title: string; icon: string; colors: ReturnType<typeof useColors>; children: React.ReactNode }) {
+  return <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}><View style={styles.sectionHeader}><MaterialIcons name={icon as any} size={20} color={blue} /><Text style={[styles.sectionTitle, { color: colors.foreground }]}>{title}</Text></View>{children}</View>;
 }
 
+function Metric({ label, value, icon, colors }: { label: string; value: string; icon: string; colors: ReturnType<typeof useColors> }) {
+  return <View style={[styles.metric, { backgroundColor: colors.background, borderColor: colors.border }]}><MaterialIcons name={icon as any} size={18} color={blue} /><Text style={[styles.metricValue, { color: colors.foreground }]}>{value}</Text><Text style={[styles.metricLabel, { color: colors.muted }]}>{label}</Text></View>;
+}
+
+function Stat({ label, value, colors }: { label: string; value: string; colors: ReturnType<typeof useColors> }) {
+  return <View style={styles.stat}><Text style={[styles.statValue, { color: colors.foreground }]}>{value}</Text><Text style={[styles.statLabel, { color: colors.muted }]}>{label}</Text></View>;
+}
+
+function LinkRow({ label, value, onCopy, onOpen, colors }: { label: string; value: string; onCopy: () => void; onOpen?: () => void; colors: ReturnType<typeof useColors> }) {
+  return <View style={styles.linkRow}><View style={styles.linkCopy}><Text style={[styles.infoLabel, { color: colors.muted }]}>{label}</Text><Text selectable style={[styles.infoValue, { color: colors.foreground }]} numberOfLines={1}>{value}</Text></View>{onOpen && <TouchableOpacity style={styles.copyButton} onPress={onOpen} accessibilityLabel={`فتح ${label}`}><MaterialIcons name="open-in-new" size={18} color={blue} /></TouchableOpacity>}<TouchableOpacity style={styles.copyButton} onPress={onCopy} accessibilityLabel={`نسخ ${label}`}><MaterialIcons name="content-copy" size={18} color={blue} /></TouchableOpacity></View>;
+}
+
+function formatBytes(value?: number): string { if (value == null) return 'غير متاح'; if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`; return `${(value / 1024 / 1024).toFixed(1)} MB`; }
+function formatPercent(value?: number): string { return value == null ? 'غير متاح' : `${Math.round(value * 100)}%`; }
+
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 8, gap: 14 },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54 },
-  iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(100,130,180,0.12)' },
-  topTitle: { flex: 1, alignItems: 'flex-end' },
-  title: { fontSize: 20, fontWeight: '800' },
-  subtitle: { fontSize: 11, marginTop: 3, textAlign: 'right' },
-  statusDot: { width: 10, height: 10, borderRadius: 5 },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 20, padding: 16 },
-  heroIcon: { width: 52, height: 52, borderRadius: 17, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  heroCopy: { flex: 1, alignItems: 'flex-end' },
-  heroTitle: { fontSize: 16, fontWeight: '800', textAlign: 'right' },
-  heroText: { fontSize: 12, lineHeight: 19, textAlign: 'right', marginTop: 4 },
-  card: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 11 },
-  sectionTitle: { fontSize: 16, fontWeight: '800', textAlign: 'right' },
-  modelLine: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  modelName: { flex: 1, fontSize: 14, fontWeight: '700', textAlign: 'right' },
-  hint: { fontSize: 12, textAlign: 'right', lineHeight: 18 },
-  modelButton: { minHeight: 40, borderRadius: 12, backgroundColor: '#EEF4FF', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 },
-  modelButtonText: { color: '#4285F4', fontSize: 12, fontWeight: '800' },
-  label: { fontSize: 12, textAlign: 'right' },
-  portInput: { height: 46, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, fontSize: 16, textAlign: 'right' },
-  primaryButton: { minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
-  primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  secondaryButton: { minHeight: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, backgroundColor: '#EEF4FF' },
-  secondaryText: { color: '#4285F4', fontSize: 12, fontWeight: '800' },
-  error: { fontSize: 12, textAlign: 'right', lineHeight: 18 },
-  infoRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  infoCopy: { flex: 1, alignItems: 'flex-end' },
-  infoLabel: { fontSize: 11 },
-  infoValue: { maxWidth: '100%', fontSize: 13, fontWeight: '700', marginTop: 3 },
-  copyButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#EEF4FF', alignItems: 'center', justifyContent: 'center' },
-  securityNote: { fontSize: 11, lineHeight: 17, textAlign: 'right' },
-  code: { padding: 12, borderRadius: 12, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 12, lineHeight: 20, textAlign: 'left' },
+  flex: { flex: 1 }, content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 30, gap: 14 }, topBar: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54 }, iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }, topTitle: { flex: 1, alignItems: 'flex-end' }, title: { fontSize: 20, fontWeight: '800' }, subtitle: { fontSize: 11, marginTop: 3, textAlign: 'right' }, hero: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 20, padding: 16 }, heroIcon: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }, heroCopy: { flex: 1, alignItems: 'flex-end' }, statusRow: { flexDirection: 'row', alignItems: 'center', gap: 7 }, statusDot: { width: 10, height: 10, borderRadius: 5 }, heroTitle: { fontSize: 16, fontWeight: '800', textAlign: 'right' }, heroText: { fontSize: 12, lineHeight: 19, textAlign: 'right', marginTop: 4 }, card: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 12 }, sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }, sectionTitle: { fontSize: 16, fontWeight: '800', textAlign: 'right' }, modelHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 }, modelIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, modelCopy: { flex: 1, alignItems: 'flex-end' }, modelName: { fontSize: 14, fontWeight: '800', textAlign: 'right' }, modelStatus: { fontSize: 11, marginTop: 4 }, stopModelButton: { alignItems: 'center', gap: 3 }, stopModelText: { color: red, fontSize: 10, fontWeight: '700' }, hint: { fontSize: 12, lineHeight: 18, textAlign: 'right' }, outlineButton: { minHeight: 42, borderRadius: 13, borderWidth: 1, borderColor: '#BFD4FF', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7 }, outlineText: { color: blue, fontSize: 12, fontWeight: '800' }, metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, metric: { width: '48%', minHeight: 78, borderWidth: 1, borderRadius: 14, padding: 11, alignItems: 'flex-end', justifyContent: 'space-between' }, metricValue: { fontSize: 16, fontWeight: '800', marginTop: 4 }, metricLabel: { fontSize: 11 }, telemetryNote: { fontSize: 11, textAlign: 'right', lineHeight: 17 }, statsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 }, stat: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 14, backgroundColor: 'rgba(66,133,244,0.08)' }, statValue: { fontSize: 19, fontWeight: '900' }, statLabel: { fontSize: 10, marginTop: 4, textAlign: 'center' }, latency: { fontSize: 11, textAlign: 'right' }, serverStatusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, runningBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 }, smallDot: { width: 7, height: 7, borderRadius: 4 }, runningText: { fontSize: 12, fontWeight: '800' }, serverStatusLabel: { fontSize: 12 }, linkRow: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 48 }, linkCopy: { flex: 1, alignItems: 'flex-end' }, infoLabel: { fontSize: 11 }, infoValue: { maxWidth: '100%', fontSize: 12, fontWeight: '700', marginTop: 3, textAlign: 'right' }, copyButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#EEF4FF', alignItems: 'center', justifyContent: 'center' }, securityNote: { fontSize: 11, lineHeight: 17, textAlign: 'right' }, buttonRow: { flexDirection: 'row', gap: 8 }, primaryButton: { flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }, primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' }, pauseButton: { minHeight: 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: '#EEF4FF', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 }, pauseText: { color: blue, fontSize: 12, fontWeight: '800' }, error: { color: red, fontSize: 12, lineHeight: 18, textAlign: 'right' }, code: { padding: 12, borderRadius: 12, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 12, lineHeight: 20, textAlign: 'left' }, modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(5,10,24,0.55)' }, modalCard: { borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, gap: 14 }, modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, modalTitle: { fontSize: 18, fontWeight: '900' }, label: { fontSize: 12, textAlign: 'right' }, portInput: { height: 48, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, fontSize: 16, textAlign: 'right' }, settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, settingCopy: { flex: 1, alignItems: 'flex-end' }, settingTitle: { fontSize: 14, fontWeight: '800' }, settingHint: { fontSize: 11, lineHeight: 17, textAlign: 'right' },
 });
