@@ -1,5 +1,4 @@
 import * as SecureStore from 'expo-secure-store';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type { PreparedInlineAttachment } from './attachment-service';
 
@@ -89,6 +88,9 @@ const providerLabels: Record<CloudProvider, string> = {
 };
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
+// Web storage is not a secure secret store. Keep browser keys in memory only;
+// the user must re-enter them after a page reload instead of persisting plaintext.
+const webApiKeys = new Map<string, string>();
 
 function keyName(provider: CloudProvider) {
   return `${CLOUD_KEY_PREFIX}${provider}`;
@@ -98,7 +100,7 @@ async function getStoredApiKey(key: string): Promise<string | null> {
   if (Platform.OS !== 'web') {
     return SecureStore.getItemAsync(key);
   }
-  return AsyncStorage.getItem(key);
+  return webApiKeys.get(key) ?? null;
 }
 
 async function setStoredApiKey(key: string, value: string): Promise<void> {
@@ -106,7 +108,7 @@ async function setStoredApiKey(key: string, value: string): Promise<void> {
     await SecureStore.setItemAsync(key, value);
     return;
   }
-  await AsyncStorage.setItem(key, value);
+  webApiKeys.set(key, value);
 }
 
 async function deleteStoredApiKey(key: string): Promise<void> {
@@ -114,7 +116,7 @@ async function deleteStoredApiKey(key: string): Promise<void> {
     await SecureStore.deleteItemAsync(key);
     return;
   }
-  await AsyncStorage.removeItem(key);
+  webApiKeys.delete(key);
 }
 
 async function parseError(response: Response, provider: CloudProvider): Promise<Error> {
