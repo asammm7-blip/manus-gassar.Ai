@@ -369,6 +369,10 @@ export class LocalModelManager {
     const cached = this.modelCache.get(modelId);
     if (cached) await cached.context.release();
     this.modelCache.delete(modelId);
+    const documentDirectory = FileSystem.documentDirectory;
+    if (documentDirectory && model.path.startsWith(`${documentDirectory}${MODEL_ROOT}`)) {
+      await FileSystem.deleteAsync(model.path, { idempotent: true });
+    }
     this.models.delete(modelId);
     await this.saveModelsToStorage();
   }

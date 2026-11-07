@@ -14,7 +14,7 @@ export type LocalServerSettings = {
 export const DEFAULT_SERVER_SETTINGS: LocalServerSettings = {
   port: DEFAULT_LOCAL_SERVER_PORT,
   dashboardPort: 8080,
-  bindHost: "0.0.0.0",
+  bindHost: "127.0.0.1",
   requireAuth: true,
   overlayEnabled: false,
   maxBodyBytes: 2 * 1024 * 1024,

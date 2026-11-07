@@ -10,7 +10,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 import { CloudModelService } from '../lib/cloud-model-service';
 import * as SecureStore from 'expo-secure-store';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('CloudModelService', () => {
   it('exposes multiple supported cloud providers and models', () => {
@@ -63,5 +63,15 @@ describe('stage02 historic attachment payload integration', () => {
     expect(text).toContain('snapshot-sentinel'); expect(text).toContain('historic-source'); expect(text.split('target-once')).toHaveLength(2); expect(text).toContain('updated-system');
     if (provider === 'gemini') expect(body.generationConfig).toMatchObject({ temperature: 0.12, topP: 0.4, maxOutputTokens: 33 });
     else expect(body).toMatchObject({ temperature: 0.12, top_p: 0.4, max_tokens: 33 });
+  });
+
+  it('rejects a stalled provider request after the configured timeout', async () => {
+    vi.useFakeTimers();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('fixture-key-not-real');
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
+    const pending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'timeout', timeoutMs: 1_000 });
+    const rejected = expect(pending).rejects.toThrow('انتهت مهلة الاتصال');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await rejected;
   });
 });

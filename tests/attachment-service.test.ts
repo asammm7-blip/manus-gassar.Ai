@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_ATTACHMENT_BYTES,
+  MAX_TOTAL_ATTACHMENT_BYTES,
   buildAttachmentContext,
   formatBytes,
   normalizeAttachment,
@@ -25,6 +26,17 @@ describe('attachment-service', () => {
       { type: 'file', data: { uri: 'file:///huge.bin', name: 'huge.bin', mimeType: 'application/pdf', size: MAX_ATTACHMENT_BYTES + 1 } },
     ])).toThrow('512 MB');
     expect(() => validateAttachments([{ type: 'link', data: { url: 'javascript:alert(1)' } }])).toThrow('الرابط غير صالح');
+    expect(() => validateAttachments([{ type: 'file', data: { uri: 'https://example.com/file.pdf', name: 'file.pdf', mimeType: 'application/pdf' } }])).toThrow('تعذر الوصول');
+  });
+
+  it('rejects an oversized aggregate and keeps duplicate extracted names ordered', () => {
+    const file = (name: string) => ({ type: 'file' as const, data: { uri: `file:///${name}`, name, mimeType: 'text/plain', size: MAX_TOTAL_ATTACHMENT_BYTES / 2 + 1 } });
+    expect(() => validateAttachments([file('a.txt'), file('b.txt')])).toThrow('إجمالي أحجام');
+    const context = buildAttachmentContext(
+      [file('same.txt'), file('same.txt')],
+      [{ name: 'same.txt', text: 'first' }, { name: 'same.txt', text: 'second' }],
+    );
+    expect(context.indexOf('first')).toBeLessThan(context.indexOf('second'));
   });
 
   it('creates a model-readable attachment context without embedding file bytes', () => {

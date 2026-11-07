@@ -29,6 +29,7 @@ export type AttachmentProgressCallback = (progress: { current: number; total: nu
 
 export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
 export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 
 const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'video/', 'text/'];
 const ALLOWED_MIME_TYPES = new Set([
@@ -58,6 +59,7 @@ export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment 
 
 export function validateAttachments(attachments: ChatAttachment[]): ChatAttachment[] {
   const normalized = attachments.map(normalizeAttachment);
+  let totalBytes = 0;
   for (const attachment of normalized) {
     if (attachment.type === 'link') {
       if (!attachment.data.url || !/^https?:\/\//i.test(attachment.data.url)) {
@@ -69,11 +71,15 @@ export function validateAttachments(attachments: ChatAttachment[]): ChatAttachme
     if (typeof size === 'number' && size > MAX_ATTACHMENT_BYTES) {
       throw new Error(`الملف «${attachment.name}» أكبر من الحد المدعوم (512 MB).`);
     }
+    if (typeof size === 'number' && Number.isFinite(size) && size >= 0) totalBytes += size;
+    if (totalBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+      throw new Error('إجمالي أحجام المرفقات يتجاوز الحد المدعوم (64 MB). أرسل الملفات على دفعات.');
+    }
     const mimeType = attachment.data.mimeType || 'application/octet-stream';
     if (!isSupportedMimeType(mimeType)) {
       throw new Error(`نوع الملف «${attachment.name}» غير مدعوم (${mimeType}).`);
     }
-    if (!attachment.data.uri) {
+    if (!attachment.data.uri || !isReadableAttachmentUri(attachment.data.uri)) {
       throw new Error(`تعذر الوصول إلى الملف «${attachment.name}». أعد اختياره من الجهاز.`);
     }
   }
@@ -86,13 +92,16 @@ export function isSupportedMimeType(mimeType: string): boolean {
 
 export function buildAttachmentContext(attachments: ChatAttachment[], extractedText: ExtractedAttachmentText[] = []): string {
   if (!attachments.length) return '';
+  const extractedByName = new Map<string, string[]>();
+  for (const item of extractedText) extractedByName.set(item.name, [...(extractedByName.get(item.name) || []), item.text]);
   const lines = attachments.map((attachment) => {
     const data = attachment.data;
     if (attachment.type === 'link') return `- رابط: ${data.url}`;
     const size = typeof data.size === 'number' ? `، الحجم ${formatBytes(data.size)}` : '';
     const name = attachment.name || data.name || 'مرفق';
-    const extracted = extractedText.find((item) => item.name === name);
-    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extracted ? `\n  النص المستخرج:\n${extracted.text}` : ''}`;
+    const matching = extractedByName.get(name) || [];
+    const extracted = matching.shift();
+    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extracted ? `\n  النص المستخرج:\n${extracted}` : ''}`;
   });
   return `\n\n[مرفقات الرسالة — استخدمها في الإجابة إن كان النموذج يدعمها]\n${lines.join('\n')}`;
 }
@@ -101,7 +110,7 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
   const prepared: PreparedInlineAttachment[] = [];
   for (const [index, attachment] of attachments.entries()) {
     const name = attachment.name || attachment.data.name || 'مرفق';
-    onProgress?.({ current: index, total: attachments.length, name, stage: 'reading' });
+    onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'reading' });
     if (attachment.type === 'link' || !attachment.data.uri) continue;
     const mimeType = attachment.data.mimeType || 'application/octet-stream';
     const size = attachment.data.size;
@@ -158,4 +167,8 @@ function inferMimeType(name: string): string {
     mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', mov: 'video/quicktime',
   };
   return (extension && map[extension]) || 'application/octet-stream';
+}
+
+function isReadableAttachmentUri(uri: string): boolean {
+  return /^(?:file|content|ph|assets-library|data|blob):/i.test(uri);
 }

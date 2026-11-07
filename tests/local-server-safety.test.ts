@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseHttpRequest, httpResponse } from '../lib/local-server-protocol';
-import { validateServerSettings } from '../lib/local-server-settings';
+import { validateServerSettings, type LocalServerSettings } from '../lib/local-server-settings';
 
 describe('local server safety', () => {
   it('uses distinct API/dashboard ports with LAN authentication', () => {
-    expect(validateServerSettings({})).toMatchObject({ port: 11434, dashboardPort: 8080, requireAuth: true });
+    expect(validateServerSettings({})).toMatchObject({ port: 11434, dashboardPort: 8080, bindHost: '127.0.0.1', requireAuth: true });
   });
-  it.each([{ port: 10 }, { port: 8080 }, { dashboardPort: 11434 }, { requestTimeoutMs: 1 }, { maxBodyBytes: 999999999 }, { temperature: 5 }, { maxOutputTokens: -1 }, { requireAuth: false }])('rejects unsafe settings %j', input => {
+  const unsafeSettings: Array<Partial<LocalServerSettings>> = [{ port: 10 }, { port: 8080 }, { dashboardPort: 11434 }, { requestTimeoutMs: 1 }, { maxBodyBytes: 999999999 }, { temperature: 5 }, { maxOutputTokens: -1 }, { bindHost: '0.0.0.0', requireAuth: false }];
+  it.each(unsafeSettings)('rejects unsafe settings %j', input => {
     expect(() => validateServerSettings(input)).toThrow();
   });
   it('allows no-auth only on loopback', () => {

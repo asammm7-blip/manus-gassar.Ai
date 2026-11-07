@@ -24,6 +24,7 @@ export interface CloudGenerationOptions {
   temperature?: number;
   topP?: number;
   maxOutputTokens?: number;
+  timeoutMs?: number;
   attachments?: PreparedInlineAttachment[];
 }
 
@@ -87,6 +88,8 @@ const providerLabels: Record<CloudProvider, string> = {
   openrouter: 'OpenRouter',
 };
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
+
 function keyName(provider: CloudProvider) {
   return `${CLOUD_KEY_PREFIX}${provider}`;
 }
@@ -124,6 +127,21 @@ async function parseError(response: Response, provider: CloudProvider): Promise<
     detail = '';
   }
   return new Error(`${providerLabels[provider]} رفض الطلب (${response.status})${detail ? `: ${detail}` : ''}`);
+}
+
+async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<Response> {
+  const boundedTimeout = Math.max(1_000, Math.min(timeoutMs, 120_000));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      fetch(input, init),
+      new Promise<Response>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي.')), boundedTimeout);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export class CloudModelService {
@@ -167,7 +185,7 @@ export class CloudModelService {
       role: message.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: message.content }, ...(message.attachments || []).map(a => ({ inlineData: { mimeType: a.mimeType, data: a.base64 } }))],
     }));
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST',
       signal: options.signal,
       headers: { 'Content-Type': 'application/json' },
@@ -188,7 +206,7 @@ export class CloudModelService {
           maxOutputTokens: options.maxOutputTokens ?? 2048,
         },
       }),
-    });
+    }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'gemini');
     const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
     const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
@@ -211,7 +229,7 @@ export class CloudModelService {
         : message.content })),
       { role: 'user', content: options.attachments?.some((attachment) => attachment.type === 'image') ? userContent : options.userMessage },
     ];
-    const response = await fetch(endpoint, {
+    const response = await fetchWithTimeout(endpoint, {
       method: 'POST',
       signal: options.signal,
       headers: {
@@ -226,7 +244,7 @@ export class CloudModelService {
         top_p: options.topP ?? 0.95,
         max_tokens: options.maxOutputTokens ?? 2048,
       }),
-    });
+    }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, options.provider);
     const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
     const text = data.choices?.[0]?.message?.content?.trim();
@@ -242,7 +260,7 @@ export class CloudModelService {
         source: { type: 'base64', media_type: attachment.mimeType, data: attachment.base64 },
       })),
     ];
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const response = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       signal: options.signal,
       headers: {
@@ -263,7 +281,7 @@ export class CloudModelService {
         top_p: options.topP ?? 0.95,
         max_tokens: options.maxOutputTokens ?? 2048,
       }),
-    });
+    }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'anthropic');
     const data = await response.json() as { content?: Array<{ type?: string; text?: string }> };
     const text = data.content?.filter((part) => part.type === 'text').map((part) => part.text || '').join('').trim();
