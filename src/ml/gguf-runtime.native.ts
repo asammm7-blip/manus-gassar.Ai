@@ -6,7 +6,7 @@ export async function loadGgufModelInfo(modelPath: string): Promise<GgufModelInf
   return (await loadLlamaModelInfo(modelPath)) as GgufModelInfo;
 }
 
-export async function initGgufModel(options: Record<string, unknown>): Promise<GgufContext> {
-  const context = await initLlama(options as ContextParams);
+export async function initGgufModel(options: Record<string, unknown>, onProgress?: (progress: number) => void): Promise<GgufContext> {
+  const context = await initLlama(options as ContextParams, onProgress);
   return context as unknown as GgufContext;
 }

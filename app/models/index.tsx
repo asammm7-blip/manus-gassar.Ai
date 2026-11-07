@@ -317,7 +317,7 @@ export default function ModelsScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             {loadingState.status !== 'error' ? <ActivityIndicator color={colors.primary} /> : <MaterialIcons name="error-outline" size={22} color={colors.error} />}
             <Text style={{ flex: 1, color: colors.foreground, fontWeight: '600' }}>{loadingState.message || 'جارٍ تنفيذ العملية'}</Text>
-            <Text style={{ color: loadingState.status === 'error' ? colors.error : colors.primary, fontWeight: '700' }}>{Math.round(loadingState.progress)}%</Text>
+            <Text style={{ color: loadingState.status === 'error' ? colors.error : colors.primary, fontWeight: '700' }}>{loadingState.progress > 0 ? `${Math.round(loadingState.progress)}%` : 'جارٍ القياس…'}</Text>
           </View>
           <View style={{ height: 6, marginTop: 10, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.surface }}>
             <View style={{ width: `${Math.max(0, Math.min(100, loadingState.progress))}%`, height: '100%', backgroundColor: loadingState.status === 'error' ? colors.error : colors.primary }} />

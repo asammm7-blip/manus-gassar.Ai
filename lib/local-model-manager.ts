@@ -127,7 +127,7 @@ export class LocalModelManager {
       this.updateState({
         status: 'selecting',
         message: 'هل تريد اختيار نموذج GGUF؟',
-        progress: 10,
+        progress: 0,
         error: undefined,
       });
 
@@ -166,7 +166,7 @@ export class LocalModelManager {
       this.updateState({
         status: 'selecting',
         message: 'تم تحميل نموذج GGUF بنجاح',
-        progress: 30,
+        progress: 0,
         selectedModel: newModel,
       });
       await this.saveModelsToStorage();
@@ -216,9 +216,9 @@ export class LocalModelManager {
       if (!model) throw new Error('نموذج GGUF غير موجود');
       await this.ensureStableModelPath(model);
 
-      this.updateState({ status: 'initializing', message: 'هل تريد تفعيل النموذج المحدد؟', progress: 40, selectedModel: model, error: undefined });
+      this.updateState({ status: 'initializing', message: 'جاري تفعيل النموذج المحدد…', progress: 0, selectedModel: model, error: undefined });
       await new Promise((resolve) => setTimeout(resolve, 250));
-      this.updateState({ status: 'initializing', message: 'جاري تهيئة llama.cpp للنموذج', progress: 55 });
+      this.updateState({ status: 'initializing', message: 'جاري تهيئة llama.cpp للنموذج', progress: 0 });
 
       if (!this.modelCache.has(model.id)) await this.initializeModel(model);
 
@@ -242,10 +242,10 @@ export class LocalModelManager {
   }
 
   private async initializeModel(model: LocalModel): Promise<void> {
-    this.updateState({ status: 'initializing', message: 'جاري قراءة metadata وقدرات نموذج GGUF', progress: 62 });
+    this.updateState({ status: 'initializing', message: 'جاري قراءة metadata وقدرات نموذج GGUF', progress: 0 });
     const info = await loadGgufModelInfo(model.path);
     model.capabilities = this.capabilitiesFromInfo(model, info);
-    this.updateState({ status: 'initializing', message: 'جاري فتح النموذج باستخدام mmap دون تحميل الملف كاملاً إلى الذاكرة', progress: 72 });
+    this.updateState({ status: 'initializing', message: 'جاري فتح النموذج باستخدام mmap دون تحميل الملف كاملاً إلى الذاكرة', progress: 0 });
 
     let context: GgufContext;
     try {
@@ -260,10 +260,10 @@ export class LocalModelManager {
         n_parallel: 1,
         n_gpu_layers: 99,
         no_extra_bufts: true,
-      });
+      }, (progress) => this.updateState({ status: 'initializing', message: 'جاري تحميل أوزان النموذج فعلياً…', progress: Math.round(Math.max(0, Math.min(1, progress)) * 100) }));
     } catch (gpuError) {
       // A model may be valid while a particular phone cannot offload it.
-      this.updateState({ status: 'initializing', message: 'تعذر استخدام تسريع GPU؛ تتم إعادة المحاولة على CPU', progress: 78 });
+      this.updateState({ status: 'initializing', message: 'تعذر استخدام تسريع GPU؛ تتم إعادة المحاولة على CPU', progress: 0 });
       context = await initGgufModel({
         model: model.path,
         use_mmap: true,
@@ -275,7 +275,7 @@ export class LocalModelManager {
         n_parallel: 1,
         n_gpu_layers: 0,
         no_extra_bufts: true,
-      });
+      }, (progress) => this.updateState({ status: 'initializing', message: 'جاري تحميل أوزان النموذج على CPU فعلياً…', progress: Math.round(Math.max(0, Math.min(1, progress)) * 100) }));
       console.warn('تم تشغيل GGUF على CPU بعد فشل GPU:', gpuError);
     }
 
@@ -287,7 +287,7 @@ export class LocalModelManager {
       if (!context.initMultimodal) {
         throw new Error('إصدار llama.rn الحالي لا يوفّر واجهة Multimodal المطلوبة.');
       }
-      this.updateState({ status: 'initializing', message: 'جاري تهيئة Projector للصور والصوت', progress: 84 });
+      this.updateState({ status: 'initializing', message: 'جاري تهيئة Projector للصور والصوت', progress: 0 });
       const enabled = await context.initMultimodal({
         path: model.multimodalProjector,
         use_gpu: true,
@@ -312,7 +312,7 @@ export class LocalModelManager {
       loadedAt: Date.now(),
       memoryUsage: Math.min(model.size * 0.25, 1024 * 1024 * 1024),
     });
-    this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 90 });
+    this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 100 });
   }
 
   private async ensureStableModelPath(model: LocalModel): Promise<void> {

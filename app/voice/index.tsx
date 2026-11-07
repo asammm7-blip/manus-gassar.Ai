@@ -112,6 +112,10 @@ export default function VoiceScreen() {
   }, [voiceState, pulseAnim, wave1, wave2, wave3, wave4, wave5]);
 
   const toggleRecording = useCallback(async () => {
+    if (isMuted) {
+      Alert.alert('الميكروفون مكتوم', 'ألغِ كتم الميكروفون أولاً ثم ابدأ التحدث.');
+      return;
+    }
     if (voiceState === 'speaking') {
       if (Platform.OS !== 'web') void Speech.stop();
       setVoiceState('idle');
@@ -163,7 +167,7 @@ export default function VoiceScreen() {
       speechSessionRef.current = false;
       Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت محرك Google Speech وحزمة العربية المحلية.\n${String(error)}`);
     }
-  }, [voiceState]);
+  }, [isMuted, voiceState]);
 
   const handleSendToChat = useCallback(() => {
     if (transcript) {

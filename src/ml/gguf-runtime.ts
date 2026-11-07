@@ -60,6 +60,6 @@ export async function loadGgufModelInfo(_modelPath: string): Promise<GgufModelIn
   throw new Error('GGUF runtime غير متاح على هذه المنصة');
 }
 
-export async function initGgufModel(_options: Record<string, unknown>): Promise<GgufContext> {
+export async function initGgufModel(_options: Record<string, unknown>, _onProgress?: (progress: number) => void): Promise<GgufContext> {
   throw new Error('تشغيل GGUF متاح داخل Development Build native فقط، وليس Expo Go أو Web');
 }
