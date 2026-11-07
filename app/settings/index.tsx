@@ -27,7 +27,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, setConnectionMode, clearConversations } = useChatContext();
+  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy } = useChatContext();
   const { fontScale, fontScaleFactor, fontFamily, setFontFamily, setFontScale } = useAppSettings();
   const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
@@ -48,6 +48,7 @@ export default function SettingsScreen() {
 
   const isDark = colors.background === '#0D0D1A';
 
+  useEffect(() => { setSaveHistory(state.saveHistory); }, [state.saveHistory]);
   useEffect(() => {
     const loadLanguage = async () => {
       const [savedLanguage, savedName, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedHistory] = await Promise.all([
@@ -112,8 +113,8 @@ export default function SettingsScreen() {
           text: 'مسح',
           style: 'destructive',
           onPress: async () => {
-            await clearConversations();
-            Alert.alert('تم', 'تم مسح جميع المحادثات بنجاح');
+            try { await clearConversations(); Alert.alert('تم', 'تم مسح سجل هذا النطاق ونسخ سجل الضيف القديمة؛ ملفات المصدر المؤقتة ليست ضمن هذا الوعد.'); }
+            catch { Alert.alert('تعذر المسح', 'لم يكتمل حذف السجل. لم يُعلن نجاح؛ أعد المحاولة.'); }
           },
         },
       ]
@@ -157,8 +158,8 @@ export default function SettingsScreen() {
   };
 
   const handleSaveHistoryChange = async (enabled: boolean) => {
-    setSaveHistory(enabled);
-    await AsyncStorage.setItem('gassar_save_history', String(enabled));
+    try { await persistHistoryPolicy(enabled); setSaveHistory(enabled); }
+    catch { Alert.alert('خطأ', 'تعذر حفظ سياسة الخصوصية؛ الحفظ معطل بأمان في الجلسة الحالية.'); }
   };
 
   const saveFontScale = async (scale: 'small' | 'medium' | 'large') => {

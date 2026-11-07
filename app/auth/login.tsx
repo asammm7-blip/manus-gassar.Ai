@@ -65,12 +65,8 @@ export default function LoginScreen() {
 
   const handleGuestLogin = async () => {
     try {
-      // إنشاء مستخدم ضيف مؤقت
-      const guestUser = await authService.register(
-        'ضيف',
-        `guest_${Date.now()}@gassar.ai`,
-        'guest_password'
-      );
+      // Guest has its own data namespace, not a password-backed pseudo-account.
+      await authService.logout();
       router.replace('/(tabs)' as any);
     } catch (error) {
       Alert.alert('خطأ', 'فشل الدخول كضيف');

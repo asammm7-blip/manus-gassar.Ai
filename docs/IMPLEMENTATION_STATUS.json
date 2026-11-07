@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "baselineCommit": "c21b19d39881395209af12ef526a825cf4ef800c",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-11-07T03:08:48.669763+00:00",
-  "currentStage": "01-release-safety",
+  "updatedAt": "2026-11-07T03:47:26.953110+00:00",
+  "currentStage": "02-chat-data",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -15,18 +15,25 @@
   "counts": {
     "auditIds": 79,
     "implementedSourceTested": 2,
-    "partial": 1,
-    "pending": 76,
+    "implementedSourceTestedNativeValidationPending": 8,
+    "partial": 7,
+    "pending": 62,
+    "blocked": 0,
     "additions": 10,
-    "additionsPending": 10
+    "additionsPending": 8,
+    "additionsPartial": 2,
+    "additionsImplementedSourceTested": 0,
+    "additionsBlocked": 0
   },
   "releaseEvidence": {
     "nativeApk": "not-produced-or-proven",
     "nativeDevice": "unverified",
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
     "githubActions": "workflow-source-added-execution-unverified",
-    "checkpointTool": "unavailable-in-subagent-manus-tools; parent checkpoint action required",
-    "sourceCheckpoint": "git-commit-fallback-authorized; see containing commit and parent result SHA"
+    "checkpointTool": "parent-handled",
+    "sourceCheckpoint": "stage02-ready-uncommitted-parent-will-save-and-sync",
+    "lastProvenSourceCommit": "f800747990d0263be55a484177a93d391ad03ff1",
+    "stage02ImplementationCommit": "containing-commit"
   },
   "auditIds": {
     "BLD-001": {
@@ -153,13 +160,24 @@
     "ML-04": {
       "title": "إعدادات الشاشة لا تصل إلى المحادثة، والمعاملات المتقدمة لا تصل إلى llama.cpp",
       "audit": "docs/audits/2026-11-07/02-gguf.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "03-gguf",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/model-settings-storage.ts",
+        "lib/chat-context.tsx",
+        "app/model-settings/index.tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "مصدر إعدادات موحد والقيم الأساسية مختبرة؛ sampler mapping/backend capability/clone stop/XTC probability لم تنفذ؛ controls المتقدمة disabled."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "ML-05": {
       "title": "بيانات القدرات تخمينية ولا تعكس مسارات vision/tools/thinking/embedding الفعلية",
@@ -274,24 +292,45 @@
     "CLD-06": {
       "title": "إعدادات النموذج المحفوظة لا تصل إلى الطلب وcallback يحتفظ بقيَم قديمة",
       "audit": "docs/audits/2026-11-07/03-cloud.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "05-cloud",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/chat-context.tsx",
+        "lib/model-settings-storage.ts",
+        "tests/cloud-model-service.test.ts",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "النقل الأساسي واستهلاك الإعدادات مختبران بfetch بديل؛ إثبات native transport/قواعد model-specific للمرحلة05."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "CLD-07": {
       "title": "بناء سجل الطلب يكرر سؤال إعادة التوليد ولا يضبط السياق بالتوكنات",
       "audit": "docs/audits/2026-11-07/03-cloud.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "05-cloud",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/request-builder.ts",
+        "tests/cloud-model-service.test.ts",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "تكرار السؤال وإعادة المصدر أصلحا؛ history آخر12 رسالة وليس token budget؛ usage/tokenize/input+output reserve/trimming للمراحل03/04/05."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "CLD-08": {
       "title": "الرد المختصر يخفي الانقطاع والحجب والاستهلاك",
@@ -362,24 +401,47 @@
     "ATT-05": {
       "title": "دورة الإرسال قبل قفل التحميل تخفي الأخطاء وتفقد المسودة وتكذب في التقدم",
       "audit": "docs/audits/2026-11-07/04-attachments.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "04-documents-rag",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/chat-controller.ts",
+        "app/chat/[id].tsx",
+        "lib/chat-drafts.ts",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "قفل قبلawait وtyped result وretained drafts/retry/عرض skipped منفذة؛ حالات ingest كاملة لكل attachment/reasons/cancel/provenance والحجم الحقيقي/aggregate للمرحلة04."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "ATT-06": {
       "title": "إعادة التوليد والسياق اللاحق لا يعيدان محتوى المرفق",
       "audit": "docs/audits/2026-11-07/04-attachments.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "04-documents-rag",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/request-builder.ts",
+        "src/chat/chat-data.ts",
+        "lib/cloud-model-service.ts",
+        "tests/cloud-model-service.test.ts",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "snapshot يعاد في send/regenerate/history؛ تثبيت originals/files/platform readers والميزانيات للمرحلة04، native payload proof مطلوب."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "ATT-07": {
       "title": "حفظ URI مؤقت لا يضمن بقاء المرفق مع المحادثة",
@@ -538,79 +600,157 @@
     "UI-01": {
       "title": "تعطيل حفظ المحادثات لا يمنع حفظها، والحذف لا يغطي جميع نسخ السجل",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "02-chat-data",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/chat-repository.ts",
+        "src/chat/chat-controller.ts",
+        "app/settings/index.tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "حاجز no-save وجميع الكتابات الاعتيادية مختبرة؛ سجل Gemini القديم غير المنسوب محفوظ للاسترداد ولا يمكن مسحه تلقائياً عند حذف محادثة واحدة. مركز البيانات يوفر قرار مسح/استرداد صريحاً.",
+        "لا ضمان حذف ملفات المرفق المؤقتة قبل مرحلة ملكية الملفات."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "UI-02": {
       "title": "نسختان متباعدتان من حالة المحادثة وكتابات بلقطات قديمة تفقد التعديلات",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "02-chat-data",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/chat-data.ts",
+        "src/chat/chat-controller.ts",
+        "lib/chat-context.tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "اختبار UI/hydration/restart على Android الأصلي مطلوب؛ source queue/reducer/UUID مكتملة."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "UI-03": {
       "title": "رد متأخر يضاف إلى المحادثة المفتوحة لا المحادثة التي أرسلته",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "02-chat-data",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/chat-controller.ts",
+        "app/chat/[id].tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "إثبات cancel/lifecycle على native مطلوب؛ قفل جميع مستدعي GGUF خارج الدردشة للمرحلة03."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "UI-04": {
       "title": "إعادة التوليد والتحرير لا يحافظان على مسار الطلب أو سياقه أو فروعه",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "02-chat-data",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/request-builder.ts",
+        "src/chat/chat-controller.ts",
+        "app/chat/[id].tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "اختبار تفاعل واستعادة الفروع على Android مطلوب؛ ملكية مصادر المرفقات الدائمة للمرحلة04."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "UI-05": {
       "title": "فشل الإرسال يمحو المسودة، والرسالة الأولى تفقد فرصة إعادة المحاولة",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "02-chat-data",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/chat-drafts.ts",
+        "app/chat/[id].tsx",
+        "app/(tabs)/index.tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "إثبات focus/keyboard والتنقل على الجهاز مطلوب؛ العقود والرفض/retry والمسودة الأولى مختبرة بالمكوّن الفعلي."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "UI-06": {
       "title": "حفظ معاملات النموذج لا يصل إلى معاملات الدردشة وقد يعلن النجاح عند فشل التخزين",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "02-chat-data",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/model-settings-storage.ts",
+        "app/model-settings/index.tsx",
+        "lib/chat-context.tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "القيم الأساسية موحدة وتصل فوراً والأخطاء ترفض؛ minP/xtcThreshold/typicalP/penaltyRepeat/penaltyLastN معطلة عمداً حتى ربط المحرك والتحقق في03."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "UI-07": {
       "title": "إعادة التسمية من الرئيسية معطلة، والتثبيت والمفضلة و«الأخيرة» لا تؤثر في عرض السجل",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "02-chat-data",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/chat-data.ts",
+        "app/(tabs)/index.tsx",
+        "components/sidebar-drawer.tsx",
+        "app/chat/[id].tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "تأكيد مرئي/native لإعادة التسمية والمفضلة والتثبيت والأرشفة مطلوب؛ selector ومعرف الحوار منفذان."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "UI-08": {
       "title": "اللغة والمظهر والاسم والخط ليست تفضيلات تطبيق موحدة",
@@ -659,13 +799,24 @@
     "UI-12": {
       "title": "السجل المستعاد بلا مخطط تحقق، والمرفقات لا تملك دورة حفظ/حذف دائمة",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "02-chat-data",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "src/chat/chat-data.ts",
+        "src/chat/chat-repository.ts",
+        "src/chat/backup.ts",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "غلاف ومخططات hydration وbackup والحدود مختبرة؛ app-owned attachment bytes/hash/cleanup وBlob/IndexedDB وrestart غير منفذة بعد (04)."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "SRV-01": {
       "title": "النقل غير المشفّر والاستماع على كل الواجهات افتراضياً",
@@ -791,13 +942,26 @@
     "BE-02": {
       "title": "لا عزل لبيانات الحسابات أو الضيف، وحذف الحساب يبحث عن مفاتيح غير مستخدمة",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/auth-service.ts",
+        "src/chat/chat-repository.ts",
+        "lib/model-settings-storage.ts",
+        "lib/chat-context.tsx",
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts"
+      ],
+      "remaining": [
+        "الحساب الحالي local فقط؛ genuine verified OAuth/session للمرحلة08.",
+        "اختبار تبديل/حذف الحساب على الجهاز وملكية الوسائط للمرحلة04 مطلوب؛ ملفات المستخدم الأصلية لا تحذف."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "02-chat-data"
     },
     "BE-03": {
       "title": "سياسة أصول المتصفح والكوكي تنقل حدود المعاينة إلى الإنتاج",
@@ -880,7 +1044,7 @@
         "docs/implementation/01-release-safety.md"
       ],
       "remaining": [],
-      "implementationCommit": "containing-commit"
+      "implementationCommit": "f800747990d0263be55a484177a93d391ad03ff1"
     },
     "BE-10": {
       "title": "فحوص المزامنة غير مرتبطة بشجرة الالتزام التي ستُرفع",
@@ -897,7 +1061,7 @@
         "docs/implementation/01-release-safety.md"
       ],
       "remaining": [],
-      "implementationCommit": "containing-commit"
+      "implementationCommit": "f800747990d0263be55a484177a93d391ad03ff1"
     },
     "BE-11": {
       "title": "الأرقام الخضراء لا تتحقق من المصادقة أو الضمانات الحرجة للمزامنة",
@@ -916,7 +1080,7 @@
         "نجاح تشغيل GitHub Actions وحماية الفرع لم يثبت.",
         "APK والمنتج الأصلي والجهاز غير مثبتين."
       ],
-      "implementationCommit": "containing-commit"
+      "implementationCommit": "f800747990d0263be55a484177a93d391ad03ff1"
     }
   },
   "additions": {
@@ -931,12 +1095,20 @@
     },
     "ADD-02": {
       "title": "مركز بيانات وتصدير/استعادة قابلان للتحقق",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
-      "evidence": [],
-      "implementationCommit": null,
-      "prerequisitesImplemented": []
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-unverified",
+      "evidence": [
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts",
+        "src/chat/backup.ts"
+      ],
+      "implementationCommit": "containing-commit",
+      "prerequisitesImplemented": [
+        "exportBackup/parseBackup/previewBackup schema1/data2 allowlist/64MiB، controller merge/replace واختبارات مخطط وأخطاء؛ لا Data Center UI/ملفات/تشفير بعد."
+      ]
     },
     "ADD-03": {
       "title": "بث موحد وإيقاف ونتيجة توليد تشخيصية",
@@ -945,7 +1117,9 @@
       "nativeValidation": "not-assessed",
       "evidence": [],
       "implementationCommit": null,
-      "prerequisitesImplemented": []
+      "prerequisitesImplemented": [
+        "typed SendResult وrequest/conversation ownership والإلغاء يحجب late result؛ streaming/usage/finish/backend/native lifecycle غير منفذة."
+      ]
     },
     "ADD-04": {
       "title": "جاهزية صوت النظام ومحادثة نصف مزدوجة",
@@ -954,7 +1128,9 @@
       "nativeValidation": "not-assessed",
       "evidence": [],
       "implementationCommit": null,
-      "prerequisitesImplemented": []
+      "prerequisitesImplemented": [
+        "voice screen يستهلك SendResult الفعلي ومعرف draft للانتقال؛ ليس اعتماد half-duplex STT/TTS."
+      ]
     },
     "ADD-05": {
       "title": "استخراج مستندات وOCR عربي مع مصادر",
@@ -994,12 +1170,21 @@
     },
     "ADD-09": {
       "title": "مكتبة محادثات وفروع وعرض عربي معرفي",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
-      "evidence": [],
-      "implementationCommit": null,
-      "prerequisitesImplemented": []
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-production-import-regressions",
+      "nativeValidation": "native-ui-unverified",
+      "evidence": [
+        "docs/implementation/02-chat-data.md",
+        "tests/chat-data.test.ts",
+        "tests/chat-stage02-contracts.test.ts",
+        "tests/chat-stage02-ui.test.ts",
+        "src/chat/chat-data.ts",
+        "src/chat/chat-controller.ts"
+      ],
+      "implementationCommit": "containing-commit",
+      "prerequisitesImplemented": [
+        "selectors بحث/مفضلة/أرشفة/تثبيت، فروع تحرير/تجديد/استعادة ونسخ/تقييم؛ لا توحيد RTL/Markdown/translation/accessibility بعد."
+      ]
     },
     "ADD-10": {
       "title": "لوحة موثوقية الإصدار والمزامنة والطاقة",
@@ -1015,5 +1200,51 @@
         "سجل JSON محلي محرر للمزامنة running/success/failure وSHA/timestamp؛ ليس شاشة تطبيق ولا لوحة طاقة أو إثبات artifact."
       ]
     }
+  },
+  "currentStageStatus": "completed-with-validation-gaps",
+  "readyForParentCheckpoint": true,
+  "stage02Evidence": {
+    "report": "docs/implementation/02-chat-data.md",
+    "tests": {
+      "typescript": "passed",
+      "focusedVitest": {
+        "passed": 59,
+        "files": 4
+      },
+      "fullVitest": {
+        "passed": 152,
+        "skipped": 1,
+        "passedFiles": 15,
+        "skippedFiles": 1
+      },
+      "pythonSync": {
+        "passed": 40,
+        "transport": "temporary-repositories-and-mocked-no-live-project-sync"
+      },
+      "lint": {
+        "errors": 0,
+        "warnings": 27
+      },
+      "diffCheck": "passed",
+      "auditFiles": "unchanged"
+    },
+    "checkpoint": "parent-handled",
+    "blockingFailures": [],
+    "pendingNative": [
+      "APK/JSI/llama.rn",
+      "Android UI/focus/keyboard/restart",
+      "actual device lifecycle/cancel",
+      "GitHub Actions execution/remote checkpoint SHA"
+    ],
+    "fileOwnershipPending": [
+      "04 app-owned persistent bytes/hash/Blob store and reference cleanup",
+      "never delete picker originals or GGUF user originals"
+    ],
+    "tokenBudgetsPending": [
+      "12-message history only, not model token accounting",
+      "03 tokenize input+system+history+output reserve",
+      "04 chunk provenance/aggregate memory/disk limits"
+    ],
+    "advancedSamplers": "disabled-until-stage03-supported-backend-mapping"
   }
 }

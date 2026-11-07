@@ -15,37 +15,35 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext, ModelSettings } from '@/lib/chat-context';
-import { saveModelSettings, getModelSettings } from '@/lib/model-settings-storage';
+import { DEFAULT_MODEL_SETTINGS } from '@/src/chat/chat-data';
 
 export default function ModelSettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state } = useChatContext();
+  const { state, updateModelSettings } = useChatContext();
   const isDark = colors.background === '#0D0D1A';
 
   const activeModel = state.activeModel;
   const [isLoading, setIsLoading] = useState(true);
 
   // Model parameters state
-  const [systemInstructions, setSystemInstructions] = useState(
-    'أنت مساعد ذكاء اصطناعي متقدم يساعد المستخدمين بإجابات دقيقة وشاملة.'
-  );
-  const [temperature, setTemperature] = useState(0.7);
-  const [topK, setTopK] = useState(40);
-  const [topP, setTopP] = useState(0.9);
-  const [minP, setMinP] = useState(0.0);
-  const [xtcThreshold, setXtcThreshold] = useState(0.1);
-  const [typicalP, setTypicalP] = useState(1.0);
-  const [penaltyRepeat, setPenaltyRepeat] = useState(1.0);
-  const [penaltyLastN, setPenaltyLastN] = useState(64);
-  const [nPredict, setNPredict] = useState(256);
+  const [systemInstructions, setSystemInstructions] = useState(DEFAULT_MODEL_SETTINGS.systemInstructions);
+  const [temperature, setTemperature] = useState(DEFAULT_MODEL_SETTINGS.temperature);
+  const [topK, setTopK] = useState(DEFAULT_MODEL_SETTINGS.topK);
+  const [topP, setTopP] = useState(DEFAULT_MODEL_SETTINGS.topP);
+  const [minP, setMinP] = useState(DEFAULT_MODEL_SETTINGS.minP);
+  const [xtcThreshold, setXtcThreshold] = useState(DEFAULT_MODEL_SETTINGS.xtcThreshold);
+  const [typicalP, setTypicalP] = useState(DEFAULT_MODEL_SETTINGS.typicalP);
+  const [penaltyRepeat, setPenaltyRepeat] = useState(DEFAULT_MODEL_SETTINGS.penaltyRepeat);
+  const [penaltyLastN, setPenaltyLastN] = useState(DEFAULT_MODEL_SETTINGS.penaltyLastN);
+  const [nPredict, setNPredict] = useState(DEFAULT_MODEL_SETTINGS.nPredict);
 
   // تحميل إعدادات النموذج عند فتح الشاشة
   useEffect(() => {
     const loadSettings = async () => {
       if (state.activeModel?.id) {
-        const settings = await getModelSettings(state.activeModel?.id);
+        const settings = state.modelSettings;
         setSystemInstructions(settings.systemInstructions);
         setTemperature(settings.temperature);
         setTopK(settings.topK);
@@ -60,7 +58,7 @@ export default function ModelSettingsScreen() {
       setIsLoading(false);
     };
     loadSettings();
-  }, [state.activeModel?.id]);
+  }, [state.activeModel?.id, state.modelSettings]);
 
   const handleSave = useCallback(async () => {
     if (!state.activeModel?.id) return;
@@ -79,12 +77,12 @@ export default function ModelSettingsScreen() {
     };
 
     try {
-      await saveModelSettings(state.activeModel?.id, settings);
+      await updateModelSettings(settings);
       Alert.alert('تم الحفظ', 'تم حفظ إعدادات النموذج بنجاح!');
-    } catch (error) {
+    } catch {
       Alert.alert('خطأ', 'فشل في حفظ الإعدادات');
     }
-  }, [state.activeModel?.id, systemInstructions, temperature, topK, topP, minP, xtcThreshold, typicalP, penaltyRepeat, penaltyLastN, nPredict]);
+  }, [updateModelSettings, state.activeModel?.id, systemInstructions, temperature, topK, topP, minP, xtcThreshold, typicalP, penaltyRepeat, penaltyLastN, nPredict]);
 
   const handleReset = useCallback(async () => {
     Alert.alert(
@@ -96,38 +94,15 @@ export default function ModelSettingsScreen() {
           text: 'إعادة تعيين',
           style: 'destructive',
           onPress: async () => {
-            setSystemInstructions('أنت مساعد ذكاء اصطناعي متقدم يساعد المستخدمين بإجابات دقيقة وشاملة.');
-            setTemperature(0.7);
-            setTopK(40);
-            setTopP(0.9);
-            setMinP(0.0);
-            setXtcThreshold(0.1);
-            setTypicalP(1.0);
-            setPenaltyRepeat(1.0);
-            setPenaltyLastN(64);
-            setNPredict(256);
-            
-            if (state.activeModel?.id) {
-              const defaultSettings: ModelSettings = {
-                systemInstructions: 'أنت مساعد ذكاء اصطناعي متقدم يساعد المستخدمين بإجابات دقيقة وشاملة.',
-                temperature: 0.7,
-                topK: 40,
-                topP: 0.9,
-                minP: 0.0,
-                xtcThreshold: 0.1,
-                typicalP: 1.0,
-                penaltyRepeat: 1.0,
-                penaltyLastN: 64,
-                nPredict: 256,
-              };
-              await saveModelSettings(state.activeModel?.id, defaultSettings);
-            }
+            if (!state.activeModel?.id) return;
+            try { await updateModelSettings({ ...DEFAULT_MODEL_SETTINGS }); }
+            catch { Alert.alert('خطأ', 'تعذر حفظ الإعدادات الافتراضية'); return; }
             Alert.alert('تم', 'تمت إعادة تعيين الإعدادات');
           },
         },
       ]
     );
-  }, [state.activeModel?.id]);
+  }, [state.activeModel?.id, updateModelSettings]);
 
   const SliderInput = ({
     label,
@@ -137,6 +112,7 @@ export default function ModelSettingsScreen() {
     min = 0,
     max = 1,
     step = 0.01,
+    disabled = false,
   }: {
     label: string;
     description: string;
@@ -145,6 +121,7 @@ export default function ModelSettingsScreen() {
     min?: number;
     max?: number;
     step?: number;
+    disabled?: boolean;
   }) => (
     <View style={[styles.parameterRow, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}>
       <View style={styles.parameterHeader}>
@@ -170,6 +147,7 @@ export default function ModelSettingsScreen() {
         <TextInput
           style={[styles.valueInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#2D2D44' : '#DADCE0' }]}
           value={value.toFixed(2)}
+          editable={!disabled}
           onChangeText={(text) => {
             const num = parseFloat(text);
             if (!isNaN(num) && num >= min && num <= max) {
@@ -190,6 +168,7 @@ export default function ModelSettingsScreen() {
     onValueChange,
     min = 0,
     max = 1000,
+    disabled = false,
   }: {
     label: string;
     description: string;
@@ -197,6 +176,7 @@ export default function ModelSettingsScreen() {
     onValueChange: (value: number) => void;
     min?: number;
     max?: number;
+    disabled?: boolean;
   }) => (
     <View style={[styles.parameterRow, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}>
       <View style={styles.parameterHeader}>
@@ -210,6 +190,7 @@ export default function ModelSettingsScreen() {
       <TextInput
         style={[styles.intInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#2D2D44' : '#DADCE0' }]}
         value={value.toString()}
+        editable={!disabled}
         onChangeText={(text) => {
           const num = parseInt(text);
           if (!isNaN(num) && num >= min && num <= max) {
@@ -217,7 +198,7 @@ export default function ModelSettingsScreen() {
           }
         }}
         keyboardType="number-pad"
-        maxLength={4}
+        maxLength={5}
       />
     </View>
   );
@@ -311,6 +292,7 @@ export default function ModelSettingsScreen() {
 
           <IntegerInput
             label="TOP K"
+            disabled={activeModel?.source === 'cloud'}
             description="عدد الخيارات الأفضل المراعاة"
             value={topK}
             onValueChange={setTopK}
@@ -320,7 +302,8 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="MIN P"
-            description="الحد الأدنى للاحتمالية"
+            disabled
+            description="غير موصول حالياً بالمحرك؛ محفوظ لاستعادة إعداد قديم فقط"
             value={minP}
             onValueChange={setMinP}
             min={0}
@@ -334,9 +317,11 @@ export default function ModelSettingsScreen() {
           <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
             معاملات متقدمة
           </Text>
+          <Text style={{ color: colors.muted }}>المعاملات المتقدمة غير مفعلة في عقد المحرك الحالي؛ تتاح بعد تحقق دعم backend.</Text>
 
           <SliderInput
             label="TYPICAL P"
+            disabled
             description="التنوع النموذجي للإجابات"
             value={typicalP}
             onValueChange={setTypicalP}
@@ -347,6 +332,7 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="XTC THRESHOLD"
+            disabled
             description="حد التنويع المتقاطع"
             value={xtcThreshold}
             onValueChange={setXtcThreshold}
@@ -357,6 +343,7 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="PENALTY REPEAT"
+            disabled
             description="عقوبة تكرار الكلمات"
             value={penaltyRepeat}
             onValueChange={setPenaltyRepeat}
@@ -367,6 +354,7 @@ export default function ModelSettingsScreen() {
 
           <IntegerInput
             label="PENALTY LAST_N"
+            disabled
             description="عدد الرموز الأخيرة المراعاة للعقوبة"
             value={penaltyLastN}
             onValueChange={setPenaltyLastN}
@@ -380,7 +368,7 @@ export default function ModelSettingsScreen() {
             value={nPredict}
             onValueChange={setNPredict}
             min={1}
-            max={1000}
+            max={32768}
           />
         </View>
 

@@ -34,13 +34,13 @@ export function UserMessageActions({ content, isDark, onEdit }: UserMessageActio
       <TouchableOpacity accessibilityLabel="تعديل السؤال" style={[styles.action, { backgroundColor: surface }]} onPress={onEdit}>
         <MaterialIcons name="edit" size={16} color={muted} />
       </TouchableOpacity>
-      <TouchableOpacity accessibilityLabel="نسخ السؤال" style={[styles.action, { backgroundColor: surface }]} onPress={() => void Clipboard.setStringAsync(content)}>
+      <TouchableOpacity accessibilityLabel="نسخ السؤال" style={[styles.action, { backgroundColor: surface }]} onPress={() => void Clipboard.setStringAsync(content).catch(() => Alert.alert('خطأ', 'تعذر نسخ النص'))}>
         <MaterialIcons name="content-copy" size={16} color={muted} />
       </TouchableOpacity>
       <TouchableOpacity accessibilityLabel="قراءة السؤال بصوت عال" style={[styles.action, { backgroundColor: surface }]} onPress={() => void handleSpeak()}>
         <MaterialIcons name={isSpeaking ? 'stop' : 'volume-up'} size={16} color={isSpeaking ? '#4285F4' : muted} />
       </TouchableOpacity>
-      <TouchableOpacity accessibilityLabel="مشاركة السؤال" style={[styles.action, { backgroundColor: surface }]} onPress={() => void Share.share({ message: content })}>
+      <TouchableOpacity accessibilityLabel="مشاركة السؤال" style={[styles.action, { backgroundColor: surface }]} onPress={() => void Share.share({ message: content }).catch(() => Alert.alert('خطأ', 'المشاركة غير متاحة أو لم تكتمل'))}>
         <MaterialIcons name="share" size={16} color={muted} />
       </TouchableOpacity>
     </View>

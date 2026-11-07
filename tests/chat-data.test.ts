@@ -1,0 +1,193 @@
+import { describe, it, expect, vi } from 'vitest';
+import { ChatController } from '@/src/chat/chat-controller';
+import { ChatRepository, dataKey, emptyEnvelope, namespaceFor, type Storage } from '@/src/chat/chat-repository';
+import { chatReducer, EMPTY_STORE, DEFAULT_MODEL_SETTINGS, conversationSchema, selectConversations, type Conversation, type Message } from '@/src/chat/chat-data';
+import { buildRequest, type BuiltRequest } from '@/src/chat/request-builder';
+import { exportBackup, parseBackup, previewBackup } from '@/src/chat/backup';
+import type { LocalModel } from '@/lib/local-model-manager';
+const model: LocalModel = { id: 'local-model', name: 'Local', path: '/owned/model.gguf', size: 20, type: 'language', isLoaded: true, isActive: true, version: '1', description: '', source: 'local' };
+const cloud: LocalModel = { ...model, id: 'cloud-model', source: 'cloud', provider: 'gemini', remoteModel: 'configured-model', capabilities: { vision: true, thinking: false, tools: false, embeddings: false } };
+const conversation = (id = 'A', messages: Message[] = []): Conversation => ({ id, title: id, messages, model, createdAt: 1, updatedAt: 1, retention: 'saved' });
+const user = (id = 'u', content = 'question'): Message => ({ id, role: 'user', content, timestamp: 1 });
+const assistant = (id = 'a', content = 'answer'): Message => ({ id, role: 'assistant', content, timestamp: 2 });
+function deferred<T>() { let resolve!: (value: T) => void; let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; }); return { promise, resolve, reject }; }
+function memory(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial));
+  const storage: Storage = { getItem: vi.fn(async k => values.get(k) ?? null), setItem: vi.fn(async (k, v) => { values.set(k, v); }), removeItem: vi.fn(async k => { values.delete(k); }) };
+  return { values, storage };
+}
+async function setup(generate = vi.fn(async (_request: BuiltRequest, _signal: AbortSignal) => 'answer'), initial: Record<string, string> = {}) {
+  const m = memory(initial); const repo = new ChatRepository(m.storage); let n = 0;
+  const c = new ChatController({ repository: repo, uuid: () => `uuid-${++n}`, generate }); await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto');
+  return { ...m, repo, c, generate };
+}
+describe('production normalized reducer and selectors', () => {
+  it('updates one record across select-away/back and persists feedback/versions', () => {
+    let state = chatReducer(EMPTY_STORE, { type: 'hydrate', conversations: [conversation('A', [assistant()]), conversation('B')] });
+    state = chatReducer(state, { type: 'patchMessage', id: 'A', messageId: 'a', patch: { content: 'new', feedback: 'up', versions: ['answer', 'new'], activeVersion: 1 } });
+    state = chatReducer(state, { type: 'select', id: 'B' }); state = chatReducer(state, { type: 'select', id: 'A' });
+    expect(state.byId[state.currentId!].messages[0]).toMatchObject({ content: 'new', feedback: 'up', activeVersion: 1 });
+  });
+  it('recent/pinned/favorite/archive/search are central selectors not array creation order', () => {
+    const list = Array.from({ length: 6 }, (_, i) => ({ ...conversation(`${i}`), updatedAt: i + 1 })); list[0].pinned = true; list[2].favorite = true; list[3].archived = true;
+    const s = chatReducer(EMPTY_STORE, { type: 'hydrate', conversations: list });
+    expect(selectConversations(s, { limit: 5 }).map(c => c.id)).toEqual(['0', '5', '4', '2', '1']);
+    expect(selectConversations(s, { favorite: true }).map(c => c.id)).toEqual(['2']);
+    expect(selectConversations(s, { archived: true, query: '3' }).map(c => c.id)).toEqual(['3']);
+  });
+  it('rejects bad activeVersion/duplicate message IDs and malformed times', () => {
+    expect(conversationSchema.safeParse(conversation('A', [{ ...assistant(), versions: ['a'], activeVersion: 2 }])).success).toBe(false);
+    expect(conversationSchema.safeParse(conversation('A', [user(), user()])).success).toBe(false);
+    expect(conversationSchema.safeParse({ ...conversation(), updatedAt: NaN }).success).toBe(false);
+  });
+});
+describe('production repository hydration and retention', () => {
+  it('does not write empty data before deferred hydration; salvages without deleting old entries', async () => {
+    const m = memory({ conversations: JSON.stringify([conversation(), { id: 'broken' }]) }); const gate = deferred<string | null>();
+    vi.mocked(m.storage.getItem).mockImplementationOnce(() => gate.promise);
+    const repo = new ChatRepository(m.storage); const loading = repo.hydrate('guest');
+    expect(m.storage.setItem).not.toHaveBeenCalled(); gate.resolve(null); const result = await loading;
+    expect(result.data.conversations.map(c => c.id)).toEqual(['A']); expect(result.warnings.length).toBe(1);
+    expect(JSON.parse(m.values.get('conversations')!)).toHaveLength(2);
+  });
+  it.each(['{}', 'null', '{broken', '{"version":999,"conversations":[]}'])('never overwrites corrupt/unsupported %s', async raw => {
+    const m = memory({ [dataKey('guest')]: raw }); const repo = new ChatRepository(m.storage);
+    await expect(repo.hydrate('guest')).rejects.toThrow(); expect(m.storage.setItem).not.toHaveBeenCalled(); expect(m.values.get(dataKey('guest'))).toBe(raw);
+  });
+  it('serializes storage completions and deletion wins after older writes', async () => {
+    const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('local:A');
+    const gate = deferred<void>(); const original = m.storage.setItem;
+    vi.mocked(m.storage.setItem).mockImplementationOnce(async (k, v) => { await gate.promise; m.values.set(k, v); });
+    const p1 = repo.persist('local:A', { ...emptyEnvelope(), conversations: [conversation()] });
+    const p2 = repo.persist('local:A', { ...emptyEnvelope(), conversations: [{ ...conversation(), title: 'new' }] });
+    const p3 = repo.deleteConversation('local:A', 'A'); await Promise.resolve(); expect(m.storage.setItem).toHaveBeenCalledTimes(0);
+    gate.resolve(); await Promise.all([p1, p2, p3]); expect(JSON.parse(m.values.get(dataKey('local:A'))!).conversations).toEqual([]); expect(original).toHaveBeenCalledTimes(3);
+  });
+  it('suppresses queued writes immediately after disabling policy even while storage awaits', async () => {
+    const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('guest');
+    const gate = deferred<string | null>(); vi.mocked(m.storage.getItem).mockImplementationOnce(() => gate.promise);
+    const write = repo.persist('guest', { ...emptyEnvelope(), conversations: [conversation()] });
+    await Promise.resolve(); const disable = repo.setSaveHistory(false); gate.resolve(null); await Promise.all([write, disable]);
+    expect(m.values.has(dataKey('guest'))).toBe(false);
+  });
+  it('isolates A/B/guest and additive legacy migration never assigns unowned data to a logged-in account', async () => {
+    const m = memory({ conversations: JSON.stringify([conversation('legacy')]), conversationHistory: '[]' }); const repo = new ChatRepository(m.storage);
+    expect((await repo.hydrate(namespaceFor({ kind: 'local', id: 'A' }))).data.conversations).toEqual([]);
+    await repo.persist('local:A', { ...emptyEnvelope(), conversations: [conversation('A')] });
+    expect((await repo.hydrate('local:B')).data.conversations).toEqual([]);
+    expect((await repo.hydrate('guest')).data.conversations[0].id).toBe('legacy');
+    await repo.clear('local:A'); expect(m.values.has('conversations')).toBe(true); expect(m.values.has('conversationHistory')).toBe(true);
+    await repo.clear('guest'); expect(m.values.has('conversations')).toBe(false); expect(m.values.has('conversationHistory')).toBe(false);
+  });
+  it('propagates write and clear failures', async () => {
+    const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('guest'); vi.mocked(m.storage.setItem).mockRejectedValueOnce(new Error('disk'));
+    await expect(repo.persist('guest', emptyEnvelope())).rejects.toThrow('disk');
+    vi.mocked(m.storage.removeItem).mockRejectedValueOnce(new Error('disk')); await expect(repo.clear('guest')).rejects.toThrow('disk');
+  });
+});
+describe('production controller request ownership and branch semantics', () => {
+  it('admits once before deferred attachment reads, late A completion never lands in B', async () => {
+    const network = deferred<string>(); const reading = deferred<{ name: string; text: string }[]>();
+    const m = memory(); const repo = new ChatRepository(m.storage); const generate = vi.fn(() => network.promise); let n = 0;
+    const c = new ChatController({ repository: repo, uuid: () => `id-${++n}`, generate, reader: { extract: () => reading.promise, inline: async () => [] } });
+    await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto'); const a = c.createNewConversation();
+    const pending = c.sendMessage('question', [{ type: 'file', name: 'x.txt', data: { name: 'x.txt', uri: 'file:///x', mimeType: 'text/plain', size: 1 } }]);
+    expect(c.getSnapshot().pending?.conversationId).toBe(a);
+    expect((await c.sendMessage('duplicate')).status).toBe('refused'); expect(generate).not.toHaveBeenCalled();
+    const b = c.createNewConversation(); reading.resolve([{ name: 'x.txt', text: 'sentinel' }]);
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1)); network.resolve('answer-A'); await pending;
+    expect(c.getSnapshot().store.byId[b].messages).toEqual([]); expect(c.getSnapshot().store.byId[a].messages.at(-1)?.content).toBe('answer-A');
+  });
+  it('deleted A stays deleted after an ignored late response', async () => {
+    const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); const a = s.c.createNewConversation(); const pending = s.c.sendMessage('q');
+    await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.deleteConversation(a); gate.resolve('late'); await pending; await s.repo.flush();
+    expect(s.c.getSnapshot().store.byId[a]).toBeUndefined(); expect(JSON.parse(s.values.get(dataKey('guest'))!).conversations).toEqual([]);
+  });
+  it('cancel holds the native admission lock until old completion settles', async () => {
+    const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); const a = s.c.createNewConversation(); const pending = s.c.sendMessage('q');
+    await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.cancelGeneration();
+    expect((await s.c.sendMessage('new')).status).toBe('refused'); await expect(s.c.selectModel(cloud)).rejects.toThrow(); gate.resolve('late'); expect((await pending).status).toBe('cancelled');
+    expect(s.c.getSnapshot().store.byId[a].messages).toHaveLength(1); expect(s.c.getSnapshot().store.byId[a].messages[0].generationStatus).toBe('cancelled');
+  });
+  it('namespace switch rejects a late response and never shares an old draft/result', async () => {
+    const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); s.c.createNewConversation(); const pending = s.c.sendMessage('secret-A');
+    await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.switchIdentity({ kind: 'local', id: 'B' }); gate.resolve('late-A'); await pending;
+    expect(s.c.getSnapshot().namespace).toBe('local:B'); expect(Object.values(s.c.getSnapshot().store.byId)).toEqual([]); expect(s.c.getSnapshot().error).toBeNull();
+  });
+  it('refuses before acceptance; failure after acceptance retries the same question once', async () => {
+    const generate = vi.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue('retry-answer'); const s = await setup(generate);
+    s.c.createNewConversation(); s.c.restoreModel(null, 'offline'); expect(await s.c.sendMessage('draft')).toMatchObject({ accepted: false, status: 'failed' });
+    s.c.restoreModel(model, 'auto'); const result = await s.c.sendMessage('original'); expect(result).toMatchObject({ accepted: true, status: 'failed' });
+    const retried = await s.c.retryMessage(result.userMessageId!); expect(retried.status).toBe('complete');
+    expect(s.c.getSnapshot().store.byId[s.c.getSnapshot().store.currentId!].messages.filter(m => m.role === 'user')).toHaveLength(1);
+    expect(generate.mock.calls[1][0].history).toEqual([]); expect(generate.mock.calls[1][0].prompt).toBe('original');
+  });
+  it('regenerate old answer preserves full old branch, cuts contradictory tail, and restores it', async () => {
+    const s = await setup(); const a = s.c.createNewConversation(); await s.c.sendMessage('q1'); const first = s.c.getSnapshot().store.byId[a].messages[1];
+    await s.c.sendMessage('q2'); const old = s.c.getSnapshot().store.byId[a].messages;
+    expect((await s.c.regenerateResponse(first.id)).status).toBe('complete'); const next = s.c.getSnapshot().store.byId[a];
+    expect(next.messages).toHaveLength(2); expect(next.branches![0].messages).toEqual(old); expect(next.messages[1].versions).toEqual(['answer', 'answer']);
+    await s.c.restoreBranch(next.branches![0].id); expect(s.c.getSnapshot().store.byId[a].messages).toEqual(old);
+  });
+  it('edit keeps original branch and settings/feedback survive selection and reload', async () => {
+    const s = await setup(); const a = s.c.createNewConversation(); await s.c.sendMessage('old'); const u = s.c.getSnapshot().store.byId[a].messages[0];
+    await s.c.editUserMessage(u.id, 'edited'); const edited = s.c.getSnapshot().store.byId[a]; expect(edited.messages[0].id).not.toBe(u.id); expect(edited.branches![0].messages[0].content).toBe('old');
+    await s.c.updateMessage(edited.messages[1].id, { feedback: 'up' }); const b = s.c.createNewConversation(); s.c.selectConversation(a);
+    expect(s.c.getSnapshot().store.byId[a].messages[1].feedback).toBe('up'); s.c.selectConversation(b); await s.repo.flush(); await s.c.switchIdentity({ kind: 'guest' });
+    expect(s.c.getSnapshot().store.byId[a].messages[1].feedback).toBe('up');
+  });
+  it('zero conversation writes while no-save includes sends/regeneration/metadata/feedback and stays temporary after reenabling', async () => {
+    const s = await setup(); await s.c.setSaveHistory(false); vi.mocked(s.storage.setItem).mockClear(); const a = s.c.createNewConversation(); await s.c.sendMessage('private');
+    const assistant = s.c.getSnapshot().store.byId[a].messages[1]; await s.c.regenerateResponse(assistant.id); await s.c.updateMessage(s.c.getSnapshot().store.byId[a].messages[1].id, { feedback: 'up' });
+    await s.c.updateConversation(a, { pinned: true, favorite: true, title: 'private-title' }); await s.repo.flush(); expect(s.storage.setItem).not.toHaveBeenCalled();
+    await s.c.setSaveHistory(true); const b = s.c.createNewConversation(); await s.c.sendMessage('saved'); await s.repo.flush();
+    const saved = JSON.parse(s.values.get(dataKey('guest'))!).conversations; expect(saved.map((c: Conversation) => c.id)).toEqual([b]); expect(JSON.stringify(saved)).not.toContain('private');
+  });
+  it('preexisting saved history does not absorb changes made while saving disabled', async () => {
+    const s = await setup(); const a = s.c.createNewConversation(); await s.c.sendMessage('saved-before'); await s.c.setSaveHistory(false); await s.c.sendMessage('private-after');
+    await s.c.setSaveHistory(true); const b = s.c.createNewConversation(); await s.c.sendMessage('new-saved'); await s.repo.flush();
+    const saved: Conversation[] = JSON.parse(s.values.get(dataKey('guest'))!).conversations; expect(saved.find(c => c.id === a)!.messages).toHaveLength(2); expect(saved.find(c => c.id === b)!.messages).toHaveLength(2);
+    expect(JSON.stringify(saved)).not.toContain('private-after');
+  });
+  it('fixed clock creation still uses independent UUIDs', async () => {
+    const s = await setup(); vi.spyOn(Date, 'now').mockReturnValue(7); const ids = Array.from({ length: 50 }, () => s.c.createNewConversation());
+    expect(new Set(ids).size).toBe(50); vi.restoreAllMocks(); await s.repo.flush();
+  });
+  it('one settings source updates send and regenerate immediately; rejected save is not success', async () => {
+    const s = await setup(); const a = s.c.createNewConversation(); await s.c.updateModelSettings({ temperature: 0.12, nPredict: 33, systemInstructions: 'new-system' }); await s.c.sendMessage('q');
+    expect(s.generate.mock.calls[0][0].settings).toMatchObject({ temperature: 0.12, nPredict: 33, systemInstructions: 'new-system' });
+    await s.c.regenerateResponse(s.c.getSnapshot().store.byId[a].messages[1].id); expect(s.generate.mock.calls[1][0].settings.temperature).toBe(0.12);
+    await s.c.selectModel(cloud); expect(s.c.getSnapshot().modelSettings.temperature).toBe(0.7); await s.c.selectModel(model); expect(s.c.getSnapshot().modelSettings.temperature).toBe(0.12);
+    vi.mocked(s.storage.setItem).mockRejectedValueOnce(new Error('disk')); await expect(s.c.updateModelSettings({ temperature: 0.4 })).rejects.toThrow();
+  });
+});
+describe('production unified builder and backup', () => {
+  it('auto local stays local on regeneration, history is before target and attachment snapshot reused unchanged', async () => {
+    const reader = { extract: vi.fn(async () => [{ name: 'a.txt', text: 'sentinel' }]), inline: vi.fn(async () => []) };
+    const target: Message = { ...user(), attachments: [{ type: 'file', name: 'a.txt', data: { uri: 'file:///a', mimeType: 'text/plain', size: 1 } }] };
+    const first = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader });
+    const second = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: { ...target, attachmentSnapshot: first.snapshot }, before: [], reader });
+    expect(first.route).toBe('local'); expect(second.prompt).toBe(first.prompt); expect(second.prompt).toContain('sentinel'); expect(second.history).toEqual([]); expect(reader.extract).toHaveBeenCalledTimes(1);
+    const later = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: user('later'), before: [{ ...target, attachmentSnapshot: first.snapshot }, assistant()], reader });
+    expect(later.history[0].content).toContain('sentinel');
+    await expect(buildRequest({ mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader })).rejects.toThrow('لا تحويل');
+  });
+  it('missing or skipped original sources fail visibly rather than generating on metadata', async () => {
+    const target: Message = { ...user(), attachments: [{ type: 'file', name: 'a.txt', data: { uri: 'file:///a', mimeType: 'text/plain', size: 1 } }] };
+    await expect(buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader: { extract: async () => { throw new Error('missing'); }, inline: async () => [] } })).rejects.toThrow('missing');
+    await expect(buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader: { extract: async () => [], inline: async () => [] } })).rejects.toThrow('جميع مصادر');
+  });
+  it('PDF/image snapshots remain in current and historic cloud payload and question exactly once', async () => {
+    const image: Message = { ...user(), attachmentSnapshot: { version: 1, context: 'source', inline: [{ type: 'image', name: 'img', mimeType: 'image/png', base64: 'sentinel-bytes' }] } };
+    const r = await buildRequest({ mode: 'auto', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: image, before: [] }); expect(r.prompt).toBe('questionsource'); expect(r.history).toEqual([]); expect(r.attachments[0].base64).toBe('sentinel-bytes');
+    const later = await buildRequest({ mode: 'auto', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: user('2', 'next'), before: [image] }); expect(later.history[0].attachments?.[0].base64).toBe('sentinel-bytes');
+    await expect(buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: image, before: [] })).rejects.toThrow('إسقاطه');
+  });
+  it('roundtrips actual branches/feedback/settings and strips unrelated secret fields', () => {
+    const c = { ...conversation('A', [{ ...assistant(), feedback: 'up' as const, versions: ['a', 'b'], activeVersion: 1 }]), branches: [{ id: 'branch', label: 'old', createdAt: 1, messages: [user()] }] };
+    const data = { ...emptyEnvelope(), conversations: [c], modelSettings: { m: DEFAULT_MODEL_SETTINGS }, token: 'secret-token', apiKey: 'secret-key' };
+    const text = exportBackup(data); expect(text).not.toContain('secret-'); const parsed = parseBackup(text); expect(parsed.data.conversations[0]).toEqual(c); expect(previewBackup(text)).toMatchObject({ conversations: 1, messages: 1, branches: 1, modelSettings: 1 });
+    expect(() => parseBackup(text.replace('"version":1', '"version":999'))).toThrow(); expect(() => parseBackup('{}')).toThrow();
+  });
+});

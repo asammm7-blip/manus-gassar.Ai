@@ -1,71 +1,41 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ModelSettings } from './chat-context';
-
-const STORAGE_KEY_PREFIX = 'gassar_model_settings_';
-
-const DEFAULT_SETTINGS: ModelSettings = {
-  systemInstructions: 'أنت مساعد ذكاء اصطناعي متقدم يساعد المستخدمين بإجابات دقيقة وشاملة.',
-  temperature: 0.7,
-  topK: 40,
-  topP: 0.9,
-  minP: 0.0,
-  xtcThreshold: 0.1,
-  typicalP: 1.0,
-  penaltyRepeat: 1.0,
-  penaltyLastN: 64,
-  nPredict: 256,
-};
-
-/**
- * حفظ إعدادات النموذج في AsyncStorage
- */
-export async function saveModelSettings(modelId: string, settings: ModelSettings): Promise<void> {
-  try {
-    const key = `${STORAGE_KEY_PREFIX}${modelId}`;
-    await AsyncStorage.setItem(key, JSON.stringify(settings));
-  } catch (error) {
-    console.error('خطأ في حفظ إعدادات النموذج:', error);
-  }
+import { DEFAULT_MODEL_SETTINGS, modelSettingsSchema, type ModelSettings } from '@/src/chat/chat-data';
+const keyFor = (id: string, namespace: string) => `gassar_model_settings_v2:${namespace}:${encodeURIComponent(id)}`;
+const queues = new Map<string, Promise<unknown>>();
+const deleted = new Set<string>();
+function serial<T>(namespace: string, operation: () => Promise<T>): Promise<T> {
+  const task = (queues.get(namespace) ?? Promise.resolve()).catch(() => undefined).then(operation);
+  queues.set(namespace, task); return task;
 }
-
-/**
- * استرجاع إعدادات النموذج من AsyncStorage
- */
-export async function getModelSettings(modelId: string): Promise<ModelSettings> {
-  try {
-    const key = `${STORAGE_KEY_PREFIX}${modelId}`;
-    const stored = await AsyncStorage.getItem(key);
-    if (stored) {
-      return JSON.parse(stored);
+export function saveModelSettings(modelId: string, settings: ModelSettings, namespace = 'guest'): Promise<void> {
+  const value = JSON.stringify(modelSettingsSchema.parse(settings));
+  return serial(namespace, async () => {
+    if (deleted.has(namespace)) throw new Error('نطاق الإعدادات محذوف');
+    await AsyncStorage.setItem(keyFor(modelId, namespace), value);
+  });
+}
+export function getModelSettings(modelId: string, namespace = 'guest'): Promise<ModelSettings> {
+  return serial(namespace, async () => {
+    if (deleted.has(namespace)) throw new Error('نطاق الإعدادات محذوف');
+    const current = await AsyncStorage.getItem(keyFor(modelId, namespace));
+    if (current) return modelSettingsSchema.parse(JSON.parse(current));
+    // Legacy unowned settings are available to guest only; retain the originals for rollback.
+    if (namespace === 'guest') {
+      const legacy = await AsyncStorage.getItem(`gassar_model_settings_${modelId}`) ?? await AsyncStorage.getItem('modelSettings');
+      if (legacy) return modelSettingsSchema.parse({ ...DEFAULT_MODEL_SETTINGS, ...JSON.parse(legacy) });
     }
-  } catch (error) {
-    console.error('خطأ في استرجاع إعدادات النموذج:', error);
-  }
-  return DEFAULT_SETTINGS;
+    return getDefaultSettings();
+  });
 }
-
-/**
- * حذف إعدادات النموذج
- */
-export async function deleteModelSettings(modelId: string): Promise<void> {
-  try {
-    const key = `${STORAGE_KEY_PREFIX}${modelId}`;
-    await AsyncStorage.removeItem(key);
-  } catch (error) {
-    console.error('خطأ في حذف إعدادات النموذج:', error);
-  }
+export function deleteModelSettings(modelId: string, namespace = 'guest'): Promise<void> {
+  return serial(namespace, () => AsyncStorage.removeItem(keyFor(modelId, namespace)));
 }
-
-/**
- * إعادة تعيين إعدادات النموذج إلى القيم الافتراضية
- */
-export async function resetModelSettings(modelId: string): Promise<void> {
-  await saveModelSettings(modelId, DEFAULT_SETTINGS);
+export function resetModelSettings(modelId: string, namespace = 'guest'): Promise<void> { return saveModelSettings(modelId, getDefaultSettings(), namespace); }
+export function deleteModelSettingsNamespace(namespace: string): Promise<void> {
+  deleted.add(namespace); // Fence queued/new saves before waiting for an in-flight storage write.
+  return serial(namespace, async () => {
+    const keys = await AsyncStorage.getAllKeys();
+    for (const key of keys.filter(k => k.startsWith(`gassar_model_settings_v2:${namespace}:`))) await AsyncStorage.removeItem(key);
+  });
 }
-
-/**
- * الحصول على الإعدادات الافتراضية
- */
-export function getDefaultSettings(): ModelSettings {
-  return { ...DEFAULT_SETTINGS };
-}
+export function getDefaultSettings(): ModelSettings { return { ...DEFAULT_MODEL_SETTINGS }; }

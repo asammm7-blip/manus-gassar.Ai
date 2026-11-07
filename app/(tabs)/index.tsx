@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -26,6 +26,7 @@ import { MediaMenu } from '@/components/media-menu';
 import { ModelDropdown } from '@/components/model-dropdown';
 import { ConnectionModeDropdown } from '@/components/connection-mode-dropdown';
 import { AttachmentPreview } from '@/components/attachment-preview';
+import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
 
 const { width } = Dimensions.get('window');
 
@@ -50,29 +51,34 @@ export default function HomeScreen() {
     deleteConversation,
     renameConversation,
     toggleConversationPinned,
+    listConversations,
   } = useChatContext();
   const [inputText, setInputText] = useState('');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [isConnectionDropdownOpen, setIsConnectionDropdownOpen] = useState(false);
-  const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
+  const [attachments, setAttachments] = useState<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }[]>([]);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showConversationMenu, setShowConversationMenu] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [renameText, setRenameText] = useState('');
+  const [renameConversationId, setRenameConversationId] = useState<string | null>(null);
+  const navigationLock = useRef(false);
   const inputRef = useRef<TextInput>(null);
+  useEffect(() => { setInputText(''); setAttachments([]); setShowRenameDialog(false); setShowConversationMenu(false); }, [state.namespace]);
 
   const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
-    if (!text.trim()) return;
+    if (!text.trim() || navigationLock.current) return;
+    navigationLock.current = true;
     const convId = createNewConversation();
-    if (!convId) return;
-    setInputText('');
-    setAttachments([]);
-    const attachmentQuery = selectedAttachments.length > 0
-      ? `&initialAttachments=${encodeURIComponent(JSON.stringify(selectedAttachments))}`
-      : '';
-    router.push(`/chat/${convId}?initialMessage=${encodeURIComponent(text)}${attachmentQuery}`);
+    if (!convId) { navigationLock.current = false; return; }
+    try {
+      const draftId = createChatDraft(text, selectedAttachments);
+      router.push(chatDraftRoute(convId, draftId));
+      // Source draft also remains until navigation succeeds; destination explicitly reviews/sends it.
+    } catch { Alert.alert('خطأ', 'تعذر نقل المسودة؛ النص والمرفقات ما زالا محفوظين هنا.'); }
+    finally { navigationLock.current = false; }
   }, [attachments, createNewConversation, router]);
 
   const handleMediaSelected = useCallback((type: 'camera' | 'image' | 'file' | 'link', data: any) => {
@@ -104,12 +110,13 @@ export default function HomeScreen() {
   }, []);
 
   const handleRenameConversation = useCallback(async () => {
-    if (!selectedConversationId || !renameText.trim()) return;
-    await renameConversation(selectedConversationId, renameText);
+    if (!renameConversationId || !renameText.trim()) return;
+    try { await renameConversation(renameConversationId, renameText); }
+    catch { Alert.alert('خطأ', 'تعذر حفظ اسم المحادثة'); return; }
     setShowRenameDialog(false);
     setRenameText('');
-    setSelectedConversationId(null);
-  }, [renameConversation, renameText, selectedConversationId]);
+    setRenameConversationId(null);
+  }, [renameConversation, renameText, renameConversationId]);
 
   const handleDeleteConversation = useCallback(() => {
     if (!selectedConversationId || !selectedConversation) return;
@@ -117,32 +124,35 @@ export default function HomeScreen() {
     closeConversationMenu();
     Alert.alert('حذف المحادثة', `هل تريد حذف «${selectedConversation.title || 'محادثة جديدة'}»؟`, [
       { text: 'إلغاء', style: 'cancel' },
-      { text: 'حذف', style: 'destructive', onPress: () => deleteConversation(conversationId) },
+      { text: 'حذف', style: 'destructive', onPress: () => void deleteConversation(conversationId).catch(() => Alert.alert('خطأ', 'تعذر حذف السجل')) },
     ]);
   }, [closeConversationMenu, deleteConversation, selectedConversation, selectedConversationId]);
 
   const handleCopyConversation = useCallback(async () => {
     if (!selectedConversation) return;
-    await Clipboard.setStringAsync(getConversationTranscript(selectedConversation));
+    try { await Clipboard.setStringAsync(getConversationTranscript(selectedConversation)); }
+    catch { Alert.alert('خطأ', 'تعذر النسخ'); return; }
     closeConversationMenu();
     Alert.alert('تم النسخ', 'تم نسخ محتوى المحادثة إلى الحافظة.');
   }, [closeConversationMenu, getConversationTranscript, selectedConversation]);
 
   const handleShareConversation = useCallback(async () => {
     if (!selectedConversation) return;
-    await Share.share({ message: `${selectedConversation.title || 'محادثة Gassar.AI'}\n\n${getConversationTranscript(selectedConversation)}` });
+    try { await Share.share({ message: `${selectedConversation.title || 'محادثة Gassar.AI'}\n\n${getConversationTranscript(selectedConversation)}` }); }
+    catch { Alert.alert('خطأ', 'المشاركة غير متاحة أو لم تكتمل'); return; }
     closeConversationMenu();
   }, [closeConversationMenu, getConversationTranscript, selectedConversation]);
 
   const handlePinConversation = useCallback(async () => {
     if (!selectedConversationId) return;
-    await toggleConversationPinned(selectedConversationId);
+    try { await toggleConversationPinned(selectedConversationId); }
+    catch { Alert.alert('خطأ', 'تعذر حفظ التثبيت'); return; }
     closeConversationMenu();
   }, [closeConversationMenu, selectedConversationId, toggleConversationPinned]);
 
   const handleNewChat = useCallback(() => {
     const convId = createNewConversation();
-    router.push(`/chat/${convId}`);
+    if (convId) router.push(`/chat/${convId}`);
   }, [createNewConversation, router]);
 
   const handleDropdownModel = useCallback(async (model: NonNullable<typeof state.activeModel>) => {
@@ -269,7 +279,7 @@ export default function HomeScreen() {
                     المحادثات الأخيرة
                   </Text>
                   <View style={[styles.convList, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
-                    {state.conversations.slice(0, 5).map((conv) => (
+                    {listConversations({ limit: 5 }).map((conv) => (
                       <TouchableOpacity
                         key={conv.id}
                         style={[styles.convItem, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
@@ -455,6 +465,7 @@ export default function HomeScreen() {
             </Text>
             <TouchableOpacity style={styles.historyMenuItem} onPress={() => {
               setRenameText(selectedConversation?.title || '');
+              setRenameConversationId(selectedConversationId);
               closeConversationMenu();
               setShowRenameDialog(true);
             }}>

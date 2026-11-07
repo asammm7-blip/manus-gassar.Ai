@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
+import { dataKey, namespaceFor, type DataIdentity } from '@/src/chat/chat-repository';
+import { deleteModelSettingsNamespace } from './model-settings-storage';
 
 export interface User {
   id: string;
@@ -17,12 +19,32 @@ export interface AuthSession {
 }
 
 class AuthService {
+  private identityEpoch = 0;
+  private sessionQueue: Promise<unknown> = Promise.resolve();
+  private writeSession(operation: () => Promise<void>): Promise<void> {
+    const task = this.sessionQueue.catch(() => undefined).then(operation); this.sessionQueue = task; return task;
+  }
   private currentUser: User | null = null;
   private currentSession: AuthSession | null = null;
+  private deletionListeners = new Set<(identity: DataIdentity) => Promise<void>>();
+  subscribeDataDeletion(listener: (identity: DataIdentity) => Promise<void>) {
+    this.deletionListeners.add(listener); return () => { this.deletionListeners.delete(listener); };
+  }
+  private identityListeners = new Set<(identity: DataIdentity) => void>();
+  getDataIdentity(): DataIdentity {
+    return this.currentUser?.id ? { kind: 'local', id: this.currentUser.id } : { kind: 'guest' };
+  }
+  subscribeIdentity(listener: (identity: DataIdentity) => void) {
+    this.identityListeners.add(listener);
+    return () => { this.identityListeners.delete(listener); };
+  }
+  private emitIdentity() { this.identityListeners.forEach(listener => listener(this.getDataIdentity())); }
 
   async initialize() {
+    const epoch = this.identityEpoch;
     try {
       const savedSession = await AsyncStorage.getItem('gassar_auth_session');
+      if (epoch !== this.identityEpoch) return;
       if (savedSession) {
         const session = JSON.parse(savedSession);
         // التحقق من انتهاء الجلسة
@@ -120,6 +142,7 @@ class AuthService {
   }
 
   private async createSession(user: User): Promise<AuthSession> {
+    const epoch = ++this.identityEpoch;
     try {
       // إنشاء توكن
       const token = await Crypto.digestStringAsync(
@@ -133,11 +156,15 @@ class AuthService {
         expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000, // 30 يوم
       };
 
+      // Publish identity only after an owned session write succeeds.
+      await this.writeSession(async () => {
+        if (epoch !== this.identityEpoch) throw new Error('انتهت عملية الهوية؛ أعد المحاولة.');
+        await AsyncStorage.setItem('gassar_auth_session', JSON.stringify(session));
+      });
+      if (epoch !== this.identityEpoch) return session;
       this.currentSession = session;
       this.currentUser = user;
-
-      // حفظ الجلسة
-      await AsyncStorage.setItem('gassar_auth_session', JSON.stringify(session));
+      this.emitIdentity();
 
       return session;
     } catch (error) {
@@ -147,10 +174,12 @@ class AuthService {
   }
 
   async logout(): Promise<void> {
+    ++this.identityEpoch;
     try {
       this.currentUser = null;
       this.currentSession = null;
-      await AsyncStorage.removeItem('gassar_auth_session');
+      this.emitIdentity(); // privacy boundary is immediate even if storage removal fails
+      await this.writeSession(() => AsyncStorage.removeItem('gassar_auth_session'));
     } catch (error) {
       console.error('Error logging out:', error);
       throw error;
@@ -241,30 +270,25 @@ class AuthService {
   }
 
   async deleteAccount(): Promise<void> {
-    try {
-      if (!this.currentUser) {
-        throw new Error('لا يوجد مستخدم مسجل دخول');
-      }
-
-      // حذف بيانات المستخدم
-      await AsyncStorage.removeItem(`gassar_user_${this.currentUser.email}`);
-
-      // حذف جميع محادثات المستخدم
-      const keys = await AsyncStorage.getAllKeys();
-      const userConversations = keys.filter(key =>
-        key.startsWith(`gassar_conversation_${this.currentUser!.id}`)
-      );
-
-      for (const key of userConversations) {
-        await AsyncStorage.removeItem(key);
-      }
-
-      // تسجيل الخروج
-      await this.logout();
-    } catch (error) {
-      console.error('Error deleting account:', error);
-      throw error;
-    }
+    const user = this.currentUser;
+    if (!user) throw new Error('لا يوجد مستخدم مسجل دخول');
+    ++this.identityEpoch;
+    const identity: DataIdentity = { kind: 'local', id: user.id };
+    const namespace = namespaceFor(identity);
+    // Capture A once; deletion must never follow this.currentUser into a later account B.
+    // Install all queue fences before yielding, then hide A immediately.
+    const cleanup = [...this.deletionListeners].map(listener => listener(identity));
+    cleanup.push(deleteModelSettingsNamespace(namespace));
+    this.currentUser = null; this.currentSession = null; this.emitIdentity();
+    cleanup.push(this.writeSession(() => AsyncStorage.removeItem('gassar_auth_session')));
+    await Promise.all(cleanup);
+    await AsyncStorage.removeItem(`gassar_user_${user.email}`);
+    const keys = await AsyncStorage.getAllKeys();
+    const owned = keys.filter(key => key === dataKey(namespace)
+      || key.startsWith(`gassar_model_settings_v2:${namespace}:`)
+      || key === `gassar_conversation_${user.id}` || key.startsWith(`gassar_conversation_${user.id}_`));
+    for (const key of owned) await AsyncStorage.removeItem(key);
+    // Do not call logout here: B may have signed in while A's cleanup awaited storage.
   }
 
   // دعم تسجيل الدخول الاجتماعي (محاكاة)

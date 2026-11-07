@@ -19,7 +19,8 @@ export interface CloudGenerationOptions {
   model: string;
   userMessage: string;
   systemPrompt?: string;
-  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  history?: Array<{ role: 'user' | 'assistant'; content: string; attachments?: PreparedInlineAttachment[] }>;
+  signal?: AbortSignal;
   temperature?: number;
   topP?: number;
   maxOutputTokens?: number;
@@ -164,10 +165,11 @@ export class CloudModelService {
   private async generateGemini(apiKey: string, options: CloudGenerationOptions): Promise<string> {
     const history = (options.history || []).map((message) => ({
       role: message.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: message.content }],
+      parts: [{ text: message.content }, ...(message.attachments || []).map(a => ({ inlineData: { mimeType: a.mimeType, data: a.base64 } }))],
     }));
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST',
+      signal: options.signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: options.systemPrompt ? { parts: [{ text: options.systemPrompt }] } : undefined,
@@ -204,11 +206,14 @@ export class CloudModelService {
     ];
     const messages = [
       ...(options.systemPrompt ? [{ role: 'system', content: options.systemPrompt }] : []),
-      ...(options.history || []).map((message) => ({ role: message.role, content: message.content })),
+      ...(options.history || []).map((message) => ({ role: message.role, content: message.attachments?.length
+        ? [{ type: 'text', text: message.content }, ...message.attachments.filter(a => a.type === 'image').map(a => ({ type: 'image_url', image_url: { url: `data:${a.mimeType};base64,${a.base64}` } }))]
+        : message.content })),
       { role: 'user', content: options.attachments?.some((attachment) => attachment.type === 'image') ? userContent : options.userMessage },
     ];
     const response = await fetch(endpoint, {
       method: 'POST',
+      signal: options.signal,
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
@@ -239,6 +244,7 @@ export class CloudModelService {
     ];
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
+      signal: options.signal,
       headers: {
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
@@ -248,7 +254,9 @@ export class CloudModelService {
         model: options.model,
         system: options.systemPrompt || undefined,
         messages: [
-          ...(options.history || []).map((message) => ({ role: message.role, content: message.content })),
+          ...(options.history || []).map((message) => ({ role: message.role, content: message.attachments?.length
+            ? [{ type: 'text', text: message.content }, ...message.attachments.filter(a => a.type === 'image').map(a => ({ type: 'image', source: { type: 'base64', media_type: a.mimeType, data: a.base64 } }))]
+            : message.content })),
           { role: 'user', content: options.attachments?.some((attachment) => attachment.type === 'image') ? userContent : options.userMessage },
         ],
         temperature: options.temperature ?? 0.7,

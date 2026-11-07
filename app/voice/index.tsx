@@ -19,6 +19,7 @@ import { useChatContext } from '@/lib/chat-context';
 import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
+import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
 
 const { width, height } = Dimensions.get('window');
 
@@ -28,7 +29,7 @@ export default function VoiceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, createNewConversation, sendMessage } = useChatContext();
+  const { state, createNewConversation, sendMessage, selectConversation } = useChatContext();
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
   const [transcript, setTranscript] = useState('');
   const [aiResponse, setAiResponse] = useState('');
@@ -167,7 +168,9 @@ export default function VoiceScreen() {
         convId = createNewConversation();
         setConversationId(convId);
       }
-      router.push(`/chat/${convId}?initialMessage=${encodeURIComponent(transcript)}` as any);
+      if (!convId) return;
+      try { const draftId = createChatDraft(transcript); router.push(chatDraftRoute(convId, draftId) as any); }
+      catch { Alert.alert('خطأ', 'تعذر نقل المسودة؛ نصك ما زال موجوداً.'); }
     }
   }, [conversationId, createNewConversation, router, transcript]);
 
@@ -177,18 +180,20 @@ export default function VoiceScreen() {
       if (!convId) {
         convId = createNewConversation();
         setConversationId(convId);
-        router.push(`/chat/${convId}?initialMessage=${encodeURIComponent(transcript)}` as any);
-      } else {
-        await sendMessage(transcript);
       }
-      setTranscript('');
-      setAiResponse('');
-      setVoiceState('idle');
-      Alert.alert('تم الإرسال', 'تم إرسال الرسالة الصوتية بنجاح');
+      if (!convId) return;
+      selectConversation(convId);
+      setVoiceState('processing');
+      try {
+        const result = await sendMessage(transcript);
+        if (result.status === 'complete') { setTranscript(''); setAiResponse(result.message.content); }
+        else Alert.alert('لم يكتمل الطلب', result.reason);
+      } catch { Alert.alert('خطأ', 'تعذر إرسال النص؛ أعد المحاولة.'); }
+      finally { setVoiceState('idle'); }
     } else {
       Alert.alert('تنبيه', 'يرجى التحدث أولاً');
     }
-  }, [conversationId, createNewConversation, router, sendMessage, transcript]);
+  }, [conversationId, createNewConversation, selectConversation, sendMessage, transcript]);
 
   const getStateLabel = () => {
     switch (voiceState) {
@@ -290,6 +295,7 @@ export default function VoiceScreen() {
             <Text style={[styles.transcriptText, { color: isDark ? '#E8EAED' : '#202124' }]}>
               {transcript}
             </Text>
+            <TouchableOpacity disabled={state.isLoading} onPress={() => void handleSendVoiceMessage()} style={{ padding: 12 }} accessibilityLabel="إرسال النص المراجع"><Text style={{ color: '#4285F4' }}>إرسال السؤال المراجع</Text></TouchableOpacity>
           </View>
         ) : null}
 

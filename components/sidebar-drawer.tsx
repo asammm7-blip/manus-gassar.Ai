@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   TouchableWithoutFeedback,
   FlatList,
   Platform,
+  TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -30,7 +31,10 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, deleteConversation } = useChatContext();
+  const { state, listConversations } = useChatContext();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'recent' | 'favorite' | 'archived'>('recent');
+  const conversations = listConversations({ query, favorite: filter === 'favorite', archived: filter === 'archived' });
   const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
@@ -137,9 +141,11 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
         {/* Conversations */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>المحادثات الأخيرة</Text>
-          {state.conversations.length > 0 ? (
+          <TextInput value={query} onChangeText={setQuery} placeholder="بحث محلي في العناوين والرسائل" placeholderTextColor={colors.muted} accessibilityLabel="بحث في المحادثات" style={{ color: colors.foreground, padding: 12 }} />
+          <View style={{ flexDirection: 'row' }}>{(['recent', 'favorite', 'archived'] as const).map(f => <TouchableOpacity key={f} onPress={() => setFilter(f)} accessibilityState={{ selected: filter === f }} style={{ padding: 10 }}><Text style={{ color: filter === f ? '#4285F4' : colors.muted }}>{f === 'recent' ? 'الأخيرة' : f === 'favorite' ? 'المفضلة' : 'الأرشيف'}</Text></TouchableOpacity>)}</View>
+          {conversations.length > 0 ? (
             <FlatList
-              data={state.conversations}
+              data={conversations}
               renderItem={renderConvItem}
               keyExtractor={(item) => item.id}
               showsVerticalScrollIndicator={false}
@@ -197,7 +203,7 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
               color="#4285F4"
             />
             <Text style={[styles.connectionText, { color: '#4285F4' }]}>
-              وضع أونلاين
+              {state.connectionMode === 'offline' ? 'وضع محلي' : state.connectionMode === 'auto' ? 'تلقائي حسب النموذج' : 'وضع سحابي'}
             </Text>
           </View>
         </View>

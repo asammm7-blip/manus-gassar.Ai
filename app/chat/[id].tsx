@@ -32,17 +32,18 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 import { useAppSettings } from '@/lib/app-settings-context';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import type { AttachmentProgressCallback } from '@/lib/attachment-service';
+import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
 
 export default function ChatScreen() {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
   const { fontScaleFactor, fontFamilyValue } = useAppSettings();
-  const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse, createNewConversation, deleteConversation, renameConversation, toggleConversationPinned, toggleConversationFavorite } = useChatContext();
+  const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse, retryMessage, editUserMessage, cancelGeneration, restoreBranch, createNewConversation, deleteConversation, renameConversation, toggleConversationPinned, toggleConversationFavorite, toggleConversationArchived } = useChatContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
-  const [attachments, setAttachments] = useState<Array<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }>>([]);
+  const [attachments, setAttachments] = useState<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }[]>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [showConversationMenu, setShowConversationMenu] = useState(false);
@@ -52,9 +53,20 @@ export default function ChatScreen() {
   const speechSessionRef = useRef(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
-  const initialSentRef = useRef(false);
-  const params = useLocalSearchParams<{ id: string; initialMessage?: string; initialAttachments?: string }>();
+  const loadedDraftRef = useRef<string | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [showBranches, setShowBranches] = useState(false);
+  const params = useLocalSearchParams<{ id: string; draftId?: string }>();
   const conversationId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const routeLoading = state.pending?.conversationId === conversationId;
+  const screenOwner = useRef({ conversationId, namespace: state.namespace });
+  screenOwner.current = { conversationId, namespace: state.namespace };
+  const notifyFailure = () => Alert.alert('خطأ', 'تعذر إكمال العملية أو حفظها؛ أعد المحاولة.');
+  const runGenerationAction = async (action: () => ReturnType<typeof retryMessage>) => {
+    try { const result = await action(); if (result.status !== 'complete') Alert.alert('لم يكتمل الطلب', result.reason); }
+    catch { notifyFailure(); }
+  };
+  const renameIdRef = useRef<string | null>(null);
 
   useSpeechRecognitionEvent('start', () => setIsListening(true));
   useSpeechRecognitionEvent('end', () => setIsListening(false));
@@ -82,24 +94,22 @@ export default function ChatScreen() {
   }, []);
 
   useEffect(() => {
-    if (conversationId) selectConversation(conversationId);
-  }, [conversationId, selectConversation]);
+    loadedDraftRef.current = null; setInputText(''); setAttachments([]); setEditingMessageId(null);
+  }, [conversationId, state.namespace]);
 
   useEffect(() => {
-    if (!params.initialMessage || initialSentRef.current || !conversationId) return;
+    if (conversationId && state.hydrated) selectConversation(conversationId);
+  }, [conversationId, selectConversation, state.namespace, state.hydrated]);
+
+  useEffect(() => {
+    if (!params.draftId || loadedDraftRef.current === params.draftId || !conversationId) return;
     if (state.currentConversation?.id !== conversationId) return;
-    initialSentRef.current = true;
-    let initialAttachments: typeof attachments = [];
-    if (params.initialAttachments) {
-      try {
-        initialAttachments = JSON.parse(params.initialAttachments);
-        setAttachments(initialAttachments);
-      } catch {
-        initialAttachments = [];
-      }
-    }
-    void sendMessage(params.initialMessage, initialAttachments).then(() => setAttachments([]));
-  }, [conversationId, params.initialAttachments, params.initialMessage, sendMessage, state.currentConversation?.id]);
+    const draft = getChatDraft(params.draftId);
+    if (!draft) return;
+    loadedDraftRef.current = params.draftId;
+    setInputText(draft.content);
+    setAttachments(draft.attachments);
+  }, [conversationId, params.draftId, state.currentConversation?.id]);
 
   const handleSelectModel = async (model: LocalModel) => {
     try {
@@ -119,19 +129,26 @@ export default function ChatScreen() {
       return;
     }
 
+    const owner = screenOwner.current;
+    const isCurrent = () => screenOwner.current.conversationId === owner.conversationId && screenOwner.current.namespace === owner.namespace;
     try {
-      const onAttachmentProgress: AttachmentProgressCallback = (progress) => setAttachmentProgress(progress);
-      await sendMessage(inputText, attachments, onAttachmentProgress);
-      setInputText('');
-      setAttachments([]);
+      const onAttachmentProgress: AttachmentProgressCallback = (progress) => { if (isCurrent()) setAttachmentProgress(progress); };
+      const result = editingMessageId
+        ? await editUserMessage(editingMessageId, inputText, attachments)
+        : await sendMessage(inputText, attachments, onAttachmentProgress);
+      if (!isCurrent()) return;
+      if (result.accepted) {
+        setInputText(''); setAttachments([]); setEditingMessageId(null);
+        if (params.draftId) removeChatDraft(params.draftId);
+      } else Alert.alert('لم يتم الإرسال', result.reason);
       // التمرير إلى أسفل بعد إرسال الرسالة
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 100);
     } catch (error) {
-      Alert.alert('خطأ', `فشل في إرسال الرسالة: ${String(error)}`);
+      if (isCurrent()) Alert.alert('خطأ', `فشل في إرسال الرسالة: ${String(error)}`);
     } finally {
-      setAttachmentProgress(null);
+      if (isCurrent()) setAttachmentProgress(null);
     }
   };
 
@@ -147,8 +164,9 @@ export default function ChatScreen() {
 
   const handleRename = async () => {
     if (!conversationId || !renameText.trim()) return;
-    await renameConversation(conversationId, renameText);
-    setShowRenameDialog(false);
+    const id = renameIdRef.current; if (!id) return;
+    try { await renameConversation(id, renameText); setShowRenameDialog(false); renameIdRef.current = null; }
+    catch { notifyFailure(); }
   };
 
   const handleShareConversation = async () => {
@@ -157,21 +175,23 @@ export default function ChatScreen() {
     const transcript = conversation.messages
       .map((message) => `${message.role === 'user' ? 'المستخدم' : (message.modelName || 'Gassar.AI')}: ${message.content}`)
       .join('\n\n');
-    await Share.share({ message: `${conversation.title}\n\n${transcript}` });
-    setShowConversationMenu(false);
+    try { await Share.share({ message: `${conversation.title}\n\n${transcript}` }); setShowConversationMenu(false); }
+    catch { notifyFailure(); }
   };
 
   const handleDeleteConversation = () => {
     if (!conversationId) return;
     Alert.alert('حذف المحادثة', 'هل تريد حذف هذه المحادثة نهائياً؟', [
       { text: 'إلغاء', style: 'cancel' },
-      { text: 'حذف', style: 'destructive', onPress: () => { deleteConversation(conversationId); router.back(); } },
+      { text: 'حذف', style: 'destructive', onPress: () => { void deleteConversation(conversationId).then(() => router.back()).catch(() => Alert.alert('خطأ', 'تعذر حذف السجل؛ لم يُعلن نجاح.')); } },
     ]);
     setShowConversationMenu(false);
   };
 
-  const handleEditUserMessage = (content: string) => {
-    setInputText(content);
+  const handleEditUserMessage = (message: typeof state.conversations[0]['messages'][0]) => {
+    setEditingMessageId(message.id);
+    setInputText(message.content);
+    setAttachments(message.attachments ?? []);
     inputRef.current?.focus();
   };
 
@@ -307,7 +327,10 @@ export default function ChatScreen() {
                   </Text>
                 </View>
                 {message.role === 'user' ? (
-                  <UserMessageActions content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message.content)} />
+                  <View>
+                    <UserMessageActions content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
+                    {(message.generationStatus === 'failed' || message.generationStatus === 'cancelled') && <TouchableOpacity disabled={state.isLoading} onPress={() => void runGenerationAction(() => retryMessage(message.id))} accessibilityLabel="إعادة محاولة السؤال دون تكراره"><Text style={{ color: '#4285F4', padding: 12 }}>إعادة المحاولة</Text></TouchableOpacity>}
+                  </View>
                 ) : (
                   <AssistantMessageActions
                     content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
@@ -315,9 +338,10 @@ export default function ChatScreen() {
                     versions={message.versions ?? [message.content]}
                     activeVersion={message.activeVersion ?? (message.versions ? message.versions.length - 1 : 0)}
                     isDark={isDark}
-                    onFeedback={(feedback) => void updateMessage(message.id, { feedback })}
-                    onRegenerate={() => void regenerateResponse(message.id)}
-                    onVersionChange={(activeVersion) => void updateMessage(message.id, { activeVersion, content: (message.versions ?? [message.content])[activeVersion] })}
+                    generationDisabled={state.isLoading}
+                    onFeedback={(feedback) => void updateMessage(message.id, { feedback }).catch(notifyFailure)}
+                    onRegenerate={() => void runGenerationAction(() => regenerateResponse(message.id))}
+                    onVersionChange={(activeVersion) => void updateMessage(message.id, { activeVersion, content: (message.versions ?? [message.content])[activeVersion] }).catch(notifyFailure)}
                     isLatest={message.id === state.currentConversation?.messages.filter((item) => item.role === 'assistant').at(-1)?.id}
                   />
                 )}
@@ -341,7 +365,7 @@ export default function ChatScreen() {
             </View>
           )}
 
-          {state.isLoading && (
+          {routeLoading && (
             <View style={styles.loadingContainer}>
               <ActivityIndicator color="#4285F4" size="large" />
               <Text style={[styles.loadingText, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.loadingText.fontSize * fontScaleFactor }]}> 
@@ -375,12 +399,14 @@ export default function ChatScreen() {
               <Text style={styles.errorText}>{state.error}</Text>
             </View>
           )}
+          {editingMessageId && <TouchableOpacity onPress={() => { setEditingMessageId(null); setInputText(''); setAttachments([]); }}><Text style={{ color: '#7C4DFF', padding: 8 }}>تعديل في فرع جديد — إلغاء التعديل</Text></TouchableOpacity>}
+          {state.pending?.conversationId === conversationId && <TouchableOpacity onPress={() => void cancelGeneration().catch(() => Alert.alert('خطأ', 'تعذر إيقاف المحرك؛ ستُهمل النتيجة'))}><Text style={{ color: '#EA4335', padding: 12 }}>إلغاء الطلب</Text></TouchableOpacity>}
           {attachmentProgress && (
             <View style={[styles.attachmentProgress, { backgroundColor: isDark ? '#18233A' : '#EEF4FF' }]}>
               <MaterialIcons name="file-upload" size={16} color="#4285F4" />
               <View style={styles.attachmentProgressContent}>
                 <Text style={[styles.attachmentProgressText, { color: isDark ? '#D9E5FF' : '#244A82' }]} numberOfLines={1}>
-                  {attachmentProgress.stage === 'reading' ? `جاري فحص ${attachmentProgress.name}` : `تم تجهيز ${attachmentProgress.name}`}
+                  {attachmentProgress.stage === 'reading' ? `جاري فحص ${attachmentProgress.name}` : attachmentProgress.stage === 'skipped' ? `تم استبعاد ${attachmentProgress.name}؛ لم يُرسل` : `تم تجهيز ${attachmentProgress.name}`}
                 </Text>
                 <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3B5D' : '#D8E5FF' }]}>
                   <View style={[styles.progressFill, { width: `${Math.max(8, (attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%` }]} />
@@ -402,6 +428,7 @@ export default function ChatScreen() {
               <MaterialIcons name={isListening ? 'mic-off' : 'mic'} size={20} color={isListening ? '#EA4335' : '#4285F4'} />
             </TouchableOpacity>
             <TextInput
+              ref={inputRef}
               style={[
                 styles.input,
                 {
@@ -431,7 +458,7 @@ export default function ChatScreen() {
               onPress={handleSendMessage}
               disabled={state.isLoading || !canSendMessage(state.connectionMode, !!state.activeModel)}
             >
-              {state.isLoading ? (
+              {routeLoading ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <MaterialIcons name="send" size={20} color="#FFFFFF" />
@@ -469,15 +496,17 @@ export default function ChatScreen() {
             <TouchableOpacity style={styles.conversationMenuItem} onPress={() => void handleShareConversation()}>
               <MaterialIcons name="share" size={19} color="#4285F4" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>مشاركة المحادثة بالكامل</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationPinned(conversationId); setShowConversationMenu(false); }}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationPinned(conversationId).catch(notifyFailure); setShowConversationMenu(false); }}>
               <MaterialIcons name={state.currentConversation?.pinned ? 'push-pin' : 'push-pin'} size={19} color="#7C4DFF" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{state.currentConversation?.pinned ? 'إلغاء التثبيت' : 'تثبيت المحادثة'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { setRenameText(state.currentConversation?.title || ''); setShowConversationMenu(false); setShowRenameDialog(true); }}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { renameIdRef.current = conversationId; setRenameText(state.currentConversation?.title || ''); setShowConversationMenu(false); setShowRenameDialog(true); }}>
               <MaterialIcons name="edit" size={19} color="#00ACC1" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>إعادة تسمية</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationFavorite(conversationId); setShowConversationMenu(false); }}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationFavorite(conversationId).catch(notifyFailure); setShowConversationMenu(false); }}>
               <MaterialIcons name={state.currentConversation?.favorite ? 'star' : 'star-border'} size={20} color="#FF9800" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{state.currentConversation?.favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationArchived(conversationId).catch(notifyFailure); setShowConversationMenu(false); }}><Text style={styles.conversationMenuText}>{state.currentConversation?.archived ? 'إلغاء الأرشفة' : 'أرشفة المحادثة'}</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { setShowConversationMenu(false); setShowBranches(true); }}><Text style={styles.conversationMenuText}>الفروع المحفوظة ({state.currentConversation?.branches?.length ?? 0})</Text></TouchableOpacity>
             <TouchableOpacity style={styles.conversationMenuItem} onPress={handleDeleteConversation}>
               <MaterialIcons name="delete-outline" size={20} color="#EA4335" /><Text style={[styles.conversationMenuText, { color: '#EA4335' }]}>حذف المحادثة</Text>
             </TouchableOpacity>
@@ -503,6 +532,13 @@ export default function ChatScreen() {
             </View>
           </View>
         </View>
+      </Modal>
+      <Modal visible={showBranches} transparent onRequestClose={() => setShowBranches(false)}>
+        <View style={styles.menuBackdrop}><View style={[styles.renameCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
+          <Text style={{ color: colors.foreground }}>الفروع المحفوظة — الاستعادة تحفظ الفرع الحالي أيضاً</Text>
+          <ScrollView style={{ maxHeight: 300 }}>{state.currentConversation?.branches?.map(b => <TouchableOpacity key={b.id} style={styles.conversationMenuItem} onPress={() => void restoreBranch(b.id).then(() => setShowBranches(false)).catch(() => Alert.alert('خطأ', 'لا يمكن استعادة الفرع الآن'))}><Text style={{ color: colors.foreground }}>{b.label} · {b.messages.length} رسالة</Text></TouchableOpacity>)}</ScrollView>
+          <TouchableOpacity style={styles.cancelButton} onPress={() => setShowBranches(false)}><Text>إغلاق</Text></TouchableOpacity>
+        </View></View>
       </Modal>
       </KeyboardAvoidingView>
     </ScreenContainer>

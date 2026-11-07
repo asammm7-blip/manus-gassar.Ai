@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('expo-secure-store', () => ({
   getItemAsync: vi.fn(),
@@ -9,6 +9,8 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 
 import { CloudModelService } from '../lib/cloud-model-service';
 import * as SecureStore from 'expo-secure-store';
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('CloudModelService', () => {
   it('exposes multiple supported cloud providers and models', () => {
@@ -40,5 +42,26 @@ describe('CloudModelService', () => {
 
     await service.removeApiKey('gemini');
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('gassar_cloud_api_key_gemini');
+  });
+});
+
+describe('stage02 historic attachment payload integration', () => {
+  it.each(['gemini', 'openai', 'anthropic', 'openrouter'] as const)('keeps original snapshot and updated settings in %s payload once', async provider => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('fixture-key-not-real');
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) => ({ ok: true, json: async () => provider === 'gemini'
+      ? { candidates: [{ content: { parts: [{ text: 'reply' }] } }] }
+      : provider === 'anthropic' ? { content: [{ type: 'text', text: 'reply' }] }
+      : { choices: [{ message: { content: 'reply' } }] } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const signal = new AbortController().signal;
+    const result = await new CloudModelService().generateResponse({ provider, model: 'fixture-model', userMessage: 'target-once', systemPrompt: 'updated-system',
+      temperature: 0.12, topP: 0.4, maxOutputTokens: 33, signal,
+      history: [{ role: 'user', content: 'historic-source', attachments: [{ type: 'image', name: 'original', mimeType: 'image/png', base64: 'snapshot-sentinel' }] }] });
+    expect(result).toBe('reply'); expect(fetchMock).toHaveBeenCalledTimes(1);
+    const options = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(options.signal).toBe(signal); const body = JSON.parse(options.body as string); const text = options.body as string;
+    expect(text).toContain('snapshot-sentinel'); expect(text).toContain('historic-source'); expect(text.split('target-once')).toHaveLength(2); expect(text).toContain('updated-system');
+    if (provider === 'gemini') expect(body.generationConfig).toMatchObject({ temperature: 0.12, topP: 0.4, maxOutputTokens: 33 });
+    else expect(body).toMatchObject({ temperature: 0.12, top_p: 0.4, max_tokens: 33 });
   });
 });

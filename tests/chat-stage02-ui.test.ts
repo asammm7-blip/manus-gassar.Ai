@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
+import { DEFAULT_MODEL_SETTINGS } from '@/src/chat/chat-data';
+const m = vi.hoisted(() => ({ context: {} as any, params: { id: 'B' } as any, alert: vi.fn(), share: vi.fn(),
+  effects: [] as (() => unknown)[], slots: [] as any[], index: 0, setters: [] as any[] }));
+vi.mock('react', async original => {
+  const actual = await original<any>(); const hooks = {
+    useState: (value: any) => { const i = m.index++; if (!(i in m.slots)) m.slots[i] = typeof value === 'function' ? value() : value;
+      const set = vi.fn((v: any) => { m.slots[i] = typeof v === 'function' ? v(m.slots[i]) : v; }); m.setters[i] = set; return [m.slots[i], set]; },
+    useRef: (value: any) => ({ current: value }), useEffect: (fn: () => unknown) => { m.effects.push(fn); }, useCallback: (fn: any) => fn,
+  }; return { ...actual, ...hooks, default: { ...actual.default, ...hooks } };
+});
+vi.mock('react-native', () => ({ View: 'View', Text: 'Text', ScrollView: 'ScrollView', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity',
+  ActivityIndicator: 'ActivityIndicator', FlatList: 'FlatList', KeyboardAvoidingView: 'KeyboardAvoidingView', Modal: 'Modal',
+  StyleSheet: { create: (v: any) => v, absoluteFill: {} }, Platform: { OS: 'android' }, Keyboard: { dismiss: vi.fn() }, Alert: { alert: m.alert }, Share: { share: m.share } }));
+vi.mock('expo-router', () => ({ useLocalSearchParams: () => m.params, useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
+vi.mock('@expo/vector-icons', () => ({ MaterialIcons: 'MaterialIcons' }));
+vi.mock('expo-linear-gradient', () => ({ LinearGradient: 'LinearGradient' }));
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock('@/hooks/use-colors', () => ({ useColors: () => ({ background: '#FFFFFF', foreground: '#111', muted: '#555' }) }));
+vi.mock('@/lib/chat-context', () => ({ useChatContext: () => m.context }));
+vi.mock('@/lib/app-settings-context', () => ({ useAppSettings: () => ({ fontScaleFactor: 1, fontFamilyValue: undefined }) }));
+vi.mock('expo-speech-recognition', () => ({ useSpeechRecognitionEvent: vi.fn(), ExpoSpeechRecognitionModule: { abort: vi.fn() } }));
+vi.mock('@/lib/android-speech-settings', () => ({ openSpeechRecognitionSettings: vi.fn() }));
+vi.mock('@/lib/chat-drafts', () => ({ getChatDraft: vi.fn(), removeChatDraft: vi.fn() }));
+vi.mock('@/components/screen-container', () => ({ ScreenContainer: 'ScreenContainer' }));
+vi.mock('@/components/model-selector-modal', () => ({ ModelSelectorModal: 'ModelSelectorModal' }));
+vi.mock('@/components/media-menu', () => ({ MediaMenu: 'MediaMenu' }));
+vi.mock('@/components/attachment-preview', () => ({ AttachmentPreview: 'AttachmentPreview' }));
+vi.mock('@/components/assistant-message-actions', () => ({ AssistantMessageActions: 'AssistantMessageActions' }));
+vi.mock('@/components/user-message-actions', () => ({ UserMessageActions: 'UserMessageActions' }));
+import ChatScreen from '@/app/chat/[id]';
+import ModelSettingsScreen from '@/app/model-settings/index';
+function nodes(tree: any): ReactElement<any>[] {
+  if (!tree || typeof tree !== 'object') return [];
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  return tree.props ? [tree, ...nodes(tree.props.children)] : [];
+}
+function text(node: any): string { if (typeof node === 'string') return node; if (Array.isArray(node)) return node.map(text).join(''); return node?.props ? text(node.props.children) : ''; }
+function render(component: () => any) { m.index = 0; return nodes(component()); }
+beforeEach(() => {
+  m.slots = []; m.setters = []; m.index = 0; m.effects = []; m.alert.mockReset(); m.share.mockReset().mockResolvedValue({}); m.params = { id: 'B' };
+  const assistant = { id: 'answer', role: 'assistant', content: 'answer', timestamp: 1, versions: ['old', 'answer'], activeVersion: 1 };
+  m.context = { state: { hydrated: true, namespace: 'guest', currentConversation: { id: 'B', title: 'B', messages: [assistant] }, conversations: [], connectionMode: 'auto',
+    activeModel: { id: 'm', name: 'local', source: 'local' }, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, pending: { conversationId: 'A', requestId: 'r' }, isLoading: true },
+    selectConversation: vi.fn(), updateMessage: vi.fn(), regenerateResponse: vi.fn(), retryMessage: vi.fn(), editUserMessage: vi.fn(), sendMessage: vi.fn(),
+    selectModel: vi.fn(), cancelGeneration: vi.fn(), restoreBranch: vi.fn(), createNewConversation: vi.fn(), deleteConversation: vi.fn(), renameConversation: vi.fn(),
+    toggleConversationPinned: vi.fn(), toggleConversationFavorite: vi.fn(), toggleConversationArchived: vi.fn(), updateModelSettings: vi.fn().mockResolvedValue(undefined) };
+});
+describe('production stage02 screen callbacks (not native rendering proof)', () => {
+  it('A pending locks generation globally but only A route renders loading indicators', () => {
+    let tree = render(ChatScreen); expect(tree.find(n => n.type === ('AssistantMessageActions' as any))!.props.generationDisabled).toBe(true);
+    expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(0);
+    m.params.id = 'A'; tree = render(ChatScreen); expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(2);
+  });
+  it('feedback/version persistence errors and rejected/refused regenerate are handled by actual callbacks', async () => {
+    const tree = render(ChatScreen); const actions = tree.find(n => n.type === ('AssistantMessageActions' as any))!.props;
+    m.context.updateMessage.mockRejectedValue(new Error('disk')); actions.onFeedback('up'); actions.onVersionChange(0);
+    await vi.waitFor(() => expect(m.alert).toHaveBeenCalledTimes(2));
+    m.context.regenerateResponse.mockRejectedValueOnce(new Error('disk')); actions.onRegenerate();
+    await vi.waitFor(() => expect(m.alert).toHaveBeenCalledTimes(3));
+    m.context.regenerateResponse.mockResolvedValueOnce({ status: 'refused', accepted: false, reason: 'busy' }); actions.onRegenerate();
+    await vi.waitFor(() => expect(m.alert).toHaveBeenLastCalledWith('لم يكتمل الطلب', 'busy'));
+  });
+  it('share and toggle failures from conversation menu callbacks never leak rejections', async () => {
+    const tree = render(ChatScreen);
+    m.share.mockRejectedValue(new Error('not supported')); m.context.toggleConversationPinned.mockRejectedValue(new Error('disk'));
+    tree.find(n => n.type === ('TouchableOpacity' as any) && text(n).includes('مشاركة المحادثة بالكامل'))!.props.onPress();
+    tree.find(n => n.type === ('TouchableOpacity' as any) && text(n).includes('تثبيت المحادثة'))!.props.onPress();
+    await vi.waitFor(() => expect(m.alert).toHaveBeenCalledTimes(2));
+  });
+  it('reset uses central production defaults and reports failure without reset success', async () => {
+    m.slots[0] = false; const tree = render(ModelSettingsScreen);
+    tree.find(n => n.type === ('TouchableOpacity' as any) && text(n).includes('إعادة تعيين'))!.props.onPress();
+    let callback = m.alert.mock.calls[0][2][1].onPress; await callback();
+    expect(m.context.updateModelSettings).toHaveBeenCalledWith(DEFAULT_MODEL_SETTINGS); expect(m.alert).toHaveBeenLastCalledWith('تم', 'تمت إعادة تعيين الإعدادات');
+    m.alert.mockClear(); m.context.updateModelSettings.mockRejectedValue(new Error('disk'));
+    tree.find(n => n.type === ('TouchableOpacity' as any) && text(n).includes('إعادة تعيين'))!.props.onPress(); callback = m.alert.mock.calls[0][2][1].onPress; await callback();
+    expect(m.alert).toHaveBeenLastCalledWith('خطأ', 'تعذر حفظ الإعدادات الافتراضية');
+  });
+  it('save forwards current screen settings and fails visibly on rejected context save', async () => {
+    m.slots[0] = false; const tree = render(ModelSettingsScreen);
+    m.context.updateModelSettings.mockRejectedValue(new Error('disk'));
+    await tree.find(n => n.type === ('TouchableOpacity' as any) && text(n).includes('حفظ الإعدادات'))!.props.onPress();
+    expect(m.context.updateModelSettings).toHaveBeenCalledWith(DEFAULT_MODEL_SETTINGS); expect(m.alert).toHaveBeenLastCalledWith('خطأ', 'فشل في حفظ الإعدادات');
+  });
+  it('deep link selects only after hydration and refusal retains actual screen draft state', async () => {
+    m.context.state.hydrated = false; render(ChatScreen); m.effects.forEach(fn => fn()); expect(m.context.selectConversation).not.toHaveBeenCalled();
+    m.effects = []; m.context.state.hydrated = true; m.slots[0] = 'private-draft'; m.slots[2] = [{ type: 'link', data: { url: 'https://fixture.invalid' } }];
+    const tree = render(ChatScreen); m.effects.find(fn => fn.toString().includes('selectConversation'))!(); expect(m.context.selectConversation).toHaveBeenCalledWith('B');
+    m.context.sendMessage.mockResolvedValue({ status: 'refused', accepted: false, reason: 'busy' });
+    const send = tree.find(n => n.type === ('TouchableOpacity' as any) && nodes(n).some(child => child.type === ('MaterialIcons' as any) && child.props.name === 'send'))!;
+    await send.props.onPress(); expect(m.slots[0]).toBe('private-draft'); expect(m.slots[2]).toHaveLength(1); expect(m.alert).toHaveBeenLastCalledWith('لم يتم الإرسال', 'busy');
+  });
+
+});

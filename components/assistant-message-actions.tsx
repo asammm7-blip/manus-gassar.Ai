@@ -14,6 +14,7 @@ interface AssistantMessageActionsProps {
   onRegenerate: () => void;
   onVersionChange: (version: number) => void;
   isLatest?: boolean;
+  generationDisabled?: boolean;
 }
 
 export function AssistantMessageActions({
@@ -26,6 +27,7 @@ export function AssistantMessageActions({
   onRegenerate,
   onVersionChange,
   isLatest = false,
+  generationDisabled = false,
 }: AssistantMessageActionsProps) {
   const muted = isDark ? '#A7B0C0' : '#687076';
   const active = '#4285F4';
@@ -113,26 +115,26 @@ export function AssistantMessageActions({
         <TouchableOpacity accessibilityLabel="لم يعجبني" style={[styles.action, feedback === 'down' && { backgroundColor: '#EA433522' }]} onPress={() => onFeedback(feedback === 'down' ? null : 'down')}>
           <MaterialIcons name={feedback === 'down' ? 'thumb-down' : 'thumb-down-off-alt'} size={18} color={feedback === 'down' ? '#EA4335' : muted} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityLabel="نسخ الرد" style={styles.action} onPress={() => void Clipboard.setStringAsync(content)}>
+        <TouchableOpacity accessibilityLabel="نسخ الرد" style={styles.action} onPress={() => void Clipboard.setStringAsync(content).catch(() => Alert.alert('خطأ', 'تعذر نسخ النص'))}>
           <MaterialIcons name="content-copy" size={18} color={muted} />
         </TouchableOpacity>
         <TouchableOpacity accessibilityLabel={isSpeaking ? 'إيقاف قراءة الرد' : 'قراءة الرد بصوت عال'} style={styles.action} onPress={() => void (isSpeaking ? handleMute() : handleSpeak())}>
           <MaterialIcons name={isSpeaking ? 'stop' : 'volume-up'} size={18} color={isSpeaking ? active : muted} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityLabel="مشاركة الرد" style={styles.action} onPress={() => void Share.share({ message: content })}>
+        <TouchableOpacity accessibilityLabel="مشاركة الرد" style={styles.action} onPress={() => void Share.share({ message: content }).catch(() => Alert.alert('خطأ', 'المشاركة غير متاحة أو لم تكتمل'))}>
           <MaterialIcons name="share" size={18} color={muted} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityLabel="إعادة توليد الرد" style={styles.action} onPress={onRegenerate}>
+        <TouchableOpacity disabled={generationDisabled} accessibilityState={{ disabled: generationDisabled }} accessibilityLabel="إعادة توليد الرد" style={styles.action} onPress={onRegenerate}>
           <MaterialIcons name="refresh" size={18} color={muted} />
         </TouchableOpacity>
       </View>
       {versions.length > 0 && (
         <View style={styles.versionRow}>
-          <TouchableOpacity disabled={activeVersion <= 0} onPress={() => onVersionChange(activeVersion - 1)} style={[styles.versionButton, { backgroundColor: surface, opacity: activeVersion <= 0 ? 0.35 : 1 }]}>
+          <TouchableOpacity disabled={generationDisabled || activeVersion <= 0} onPress={() => onVersionChange(activeVersion - 1)} style={[styles.versionButton, { backgroundColor: surface, opacity: activeVersion <= 0 ? 0.35 : 1 }]}>
             <MaterialIcons name="chevron-right" size={18} color={muted} />
           </TouchableOpacity>
           <Text style={[styles.versionText, { color: muted }]}>{`الإجابة ${activeVersion + 1} / ${versions.length}`}</Text>
-          <TouchableOpacity disabled={activeVersion >= versions.length - 1} onPress={() => onVersionChange(activeVersion + 1)} style={[styles.versionButton, { backgroundColor: surface, opacity: activeVersion >= versions.length - 1 ? 0.35 : 1 }]}>
+          <TouchableOpacity disabled={generationDisabled || activeVersion >= versions.length - 1} onPress={() => onVersionChange(activeVersion + 1)} style={[styles.versionButton, { backgroundColor: surface, opacity: activeVersion >= versions.length - 1 ? 0.35 : 1 }]}>
             <MaterialIcons name="chevron-left" size={18} color={muted} />
           </TouchableOpacity>
         </View>
