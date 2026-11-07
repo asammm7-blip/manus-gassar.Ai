@@ -71,8 +71,8 @@ export default function VoiceScreen() {
 
   useEffect(() => {
     return () => {
-      if (speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
-      void Speech.stop();
+      if (Platform.OS !== 'web' && speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
+      if (Platform.OS !== 'web') void Speech.stop();
     };
   }, []);
 

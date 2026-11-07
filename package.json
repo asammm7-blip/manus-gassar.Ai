@@ -67,6 +67,7 @@
     "expo-system-ui": "~57.0.4",
     "expo-video": "~57.0.4",
     "expo-web-browser": "~57.0.3",
+    "gassar-device-telemetry": "file:./modules/gassar-device-telemetry",
     "express": "^4.22.1",
     "jose": "6.1.0",
     "llama.rn": "0.13.0-rc.6",

@@ -90,6 +90,7 @@ export class LocalModelServer {
   private settings: LocalServerSettings = defaultSettings;
   private settingsReady: Promise<void>;
   private server: LocalServerLike | null = null;
+  private telemetryTimer: ReturnType<typeof setInterval> | null = null;
   private listeners = new Set<Listener>();
 
   constructor() {
@@ -152,6 +153,7 @@ export class LocalModelServer {
       server.listen({ port, host: '0.0.0.0' });
       this.server = server;
       this.update({ status: 'running', host, token, port, url: `http://${host}:${port}` });
+      this.startTelemetryPolling();
       return this.state;
     } catch (error) {
       this.update({ status: 'error', error: String(error) });
@@ -160,6 +162,8 @@ export class LocalModelServer {
   }
 
   stop() {
+    if (this.telemetryTimer) clearInterval(this.telemetryTimer);
+    this.telemetryTimer = null;
     this.server?.close();
     this.server = null;
     this.update({ ...initialState });
@@ -253,6 +257,28 @@ export class LocalModelServer {
 
   private updateMetrics(patch: Partial<LocalServerMetrics>): void {
     this.update({ metrics: { ...this.state.metrics, ...patch } });
+  }
+
+  private startTelemetryPolling(): void {
+    if (Platform.OS === 'web' || this.telemetryTimer) return;
+    void this.refreshTelemetry();
+    this.telemetryTimer = setInterval(() => { void this.refreshTelemetry(); }, 2000);
+  }
+
+  private async refreshTelemetry(): Promise<void> {
+    try {
+      const telemetry = await import('gassar-device-telemetry');
+      const sample = telemetry.getDeviceTelemetry();
+      if (!sample) return;
+      this.updateMetrics({
+        memory: { available: true, ...sample.memory },
+        cpuUsage: sample.cpuUsage,
+        temperatureC: sample.temperatureC ?? undefined,
+        telemetrySource: 'native-android',
+      });
+    } catch {
+      this.updateMetrics({ telemetrySource: 'unavailable' });
+    }
   }
 }
 

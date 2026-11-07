@@ -78,7 +78,7 @@ export default function ChatScreen() {
   });
 
   useEffect(() => () => {
-    if (speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
+    if (Platform.OS !== 'web' && speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
   }, []);
 
   useEffect(() => {
