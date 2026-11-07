@@ -79,6 +79,7 @@ export class LocalModelManager {
   private activeModel: LocalModel | null = null;
   private modelCache: Map<string, CachedModel> = new Map();
   private generating = false;
+  private activationQueue: Promise<void> = Promise.resolve();
 
   constructor() {
     // Expo Router renders routes on the server during web export; AsyncStorage
@@ -171,9 +172,16 @@ export class LocalModelManager {
   }
 
   async activateModel(modelId: string): Promise<void> {
+    const activation = this.activationQueue.then(() => this.activateModelInternal(modelId));
+    this.activationQueue = activation.catch(() => undefined);
+    return activation;
+  }
+
+  private async activateModelInternal(modelId: string): Promise<void> {
     if (this.generating) throw new Error('النموذج مشغول بالتوليد؛ أوقف الطلب قبل تبديل النموذج.');
     try {
       await this.ready;
+      if (this.generating) throw new Error('بدأ توليد جديد أثناء انتظار تفعيل النموذج؛ أوقف الطلب قبل تبديل النموذج.');
       const model = this.models.get(modelId);
       if (!model) throw new Error('نموذج GGUF غير موجود');
       await this.ensureStableModelPath(model);
