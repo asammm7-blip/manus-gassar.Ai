@@ -17,13 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import * as Speech from 'expo-speech';
-import {
-  RecordingPresets,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState,
-} from 'expo-audio';
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 
 const { width, height } = Dimensions.get('window');
 
@@ -34,13 +28,11 @@ export default function VoiceScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { state, createNewConversation, sendMessage } = useChatContext();
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(audioRecorder);
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
   const [transcript, setTranscript] = useState('');
   const [aiResponse, setAiResponse] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const recordingStartedAt = useRef<number | null>(null);
+  const speechSessionRef = useRef(false);
 
   // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -52,15 +44,28 @@ export default function VoiceScreen() {
 
   const isDark = colors.background === '#0D0D1A';
 
+  useSpeechRecognitionEvent('start', () => setVoiceState('listening'));
+  useSpeechRecognitionEvent('result', (event) => {
+    const result = event.results[event.results.length - 1]?.transcript?.trim();
+    if (result) setTranscript(result);
+  });
+  useSpeechRecognitionEvent('end', () => {
+    speechSessionRef.current = false;
+    setVoiceState('idle');
+  });
+  useSpeechRecognitionEvent('error', (event) => {
+    speechSessionRef.current = false;
+    setVoiceState('idle');
+    if (event.error !== 'aborted' && event.error !== 'no-speech') {
+      Alert.alert('تعذر الإدخال الصوتي', event.message || 'تحقق من محرك التعرف الصوتي وحزمة العربية في Android.');
+    }
+  });
+
   useEffect(() => {
-    void (async () => {
-      const permission = await requestRecordingPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert('صلاحية الميكروفون', 'اسمح للتطبيق باستخدام الميكروفون لتسجيل الرسائل الصوتية.');
-      }
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-    })();
-    return () => { void Speech.stop(); };
+    return () => {
+      if (speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
+      void Speech.stop();
+    };
   }, []);
 
   // Pulse animation for the main button
@@ -100,29 +105,44 @@ export default function VoiceScreen() {
   }, [voiceState]);
 
   const toggleRecording = useCallback(async () => {
-    if (recorderState.isRecording || voiceState === 'listening') {
-      await audioRecorder.stop();
-      const duration = recordingStartedAt.current
-        ? Math.max(1, Math.round((Date.now() - recordingStartedAt.current) / 1000))
-        : 1;
-      recordingStartedAt.current = null;
-      setTranscript(`رسالة صوتية مسجلة لمدة ${duration} ثانية. اضغط إرسال لإرسالها.`);
-      setVoiceState('idle');
+    if (voiceState === 'listening') {
+      speechSessionRef.current = false;
+      ExpoSpeechRecognitionModule.stop();
       return;
     }
 
     try {
       setTranscript('');
       setAiResponse('');
-      await audioRecorder.prepareToRecordAsync();
-      audioRecorder.record();
-      recordingStartedAt.current = Date.now();
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('صلاحية الإدخال الصوتي', 'اسمح للتطبيق باستخدام الميكروفون والتعرف على الكلام من إعدادات Android.');
+        return;
+      }
+      if (Platform.OS === 'android' && !ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+        Alert.alert('محرك التعرف غير متاح', 'فعّل Google Speech أو محرك التعرف الصوتي الافتراضي من إعدادات Android.');
+        return;
+      }
+      speechSessionRef.current = true;
       setVoiceState('listening');
+      ExpoSpeechRecognitionModule.start({
+        lang: 'ar-SA',
+        interimResults: true,
+        continuous: false,
+        ...(Platform.OS === 'android' ? {
+          requiresOnDeviceRecognition: true,
+          androidIntentOptions: {
+            EXTRA_PREFER_OFFLINE: true,
+            EXTRA_LANGUAGE_MODEL: 'free_form',
+          },
+        } : {}),
+      });
     } catch (error) {
       setVoiceState('idle');
-      Alert.alert('خطأ في التسجيل', `تعذر بدء التسجيل: ${String(error)}`);
+      speechSessionRef.current = false;
+      Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت محرك Google Speech وحزمة العربية المحلية.\n${String(error)}`);
     }
-  }, [audioRecorder, recorderState.isRecording, voiceState]);
+  }, [voiceState]);
 
   const handleSendToChat = useCallback(() => {
     if (transcript) {

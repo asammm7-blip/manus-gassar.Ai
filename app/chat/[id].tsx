@@ -198,10 +198,11 @@ export default function ChatScreen() {
         interimResults: true,
         continuous: false,
         addsPunctuation: false,
+        ...(Platform.OS === 'android' ? { requiresOnDeviceRecognition: true } : {}),
         ...(Platform.OS === 'android' ? {
           ...(androidService ? { androidRecognitionServicePackage: androidService } : {}),
           androidIntentOptions: {
-            EXTRA_PREFER_OFFLINE: false,
+            EXTRA_PREFER_OFFLINE: true,
             EXTRA_LANGUAGE_MODEL: 'free_form',
           },
         } : {}),
