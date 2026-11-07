@@ -17,6 +17,7 @@ import {
   type LocalServerSettings,
 } from "@/lib/local-server-settings";
 import type { GgufContentPart } from "@/src/ml/gguf-runtime";
+import { extractDocumentText } from "@/lib/document-extractor";
 export {
   DEFAULT_LOCAL_SERVER_PORT,
   type LocalServerSettings,
@@ -94,7 +95,7 @@ function textContent(content: string | Array<Record<string, any>>): string {
 }
 
 function dataUrlParts(url: string): { mimeType: string; base64: string } | null {
-  const match = url.match(/^data:((?:image|audio)\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i);
+  const match = url.match(/^data:([a-z0-9!#$&^_.+\/-]+);base64,([a-z0-9+/=\s]+)$/i);
   return match ? { mimeType: match[1].toLowerCase(), base64: match[2].replace(/\s/g, "") } : null;
 }
 
@@ -357,6 +358,25 @@ export class LocalModelServer {
         continue;
       }
       const isAudio = part.type === "input_audio";
+      const isDocument = part.type === "file" || part.type === "document" || part.type === "input_file";
+      if (isDocument) {
+        const file = part.file || part.document || part.input_file || {};
+        const source = file.file_data || file.url || file.data || part.file_data || part.url;
+        const name = file.filename || file.name || part.filename || "مستند";
+        const mimeType = file.mime_type || file.mimeType || part.mime_type || "application/octet-stream";
+        if (typeof source !== "string") throw new Error("يجب إرسال الملف كـ Data URL أو مسار file:// محلي.");
+        let encoded = dataUrlParts(source);
+        if (!encoded && /^file:\/\//i.test(source)) {
+          const base64 = await FileSystem.readAsStringAsync(source, { encoding: FileSystem.EncodingType.Base64 });
+          encoded = { mimeType, base64 };
+        }
+        if (!encoded) throw new Error("الخادم المحلي لا يجلب مستندات من الإنترنت؛ أرسل Data URL أو ملفًا محليًا.");
+        const estimatedBytes = Math.floor(encoded.base64.length * 0.75);
+        if (estimatedBytes > 20 * 1024 * 1024) throw new Error("المستند أكبر من الحد المحلي 20 MB.");
+        const text = await extractDocumentText({ name, mimeType: encoded.mimeType === "application/octet-stream" ? mimeType : encoded.mimeType, base64: encoded.base64 });
+        result.push({ type: "text", text: `[محتوى المستند: ${name}]\n${text}` });
+        continue;
+      }
       const source = isAudio ? (part.input_audio?.url || (part.input_audio?.data ? `data:audio/${part.input_audio.format};base64,${part.input_audio.data}` : "")) : part.image_url?.url;
       if ((!isAudio && part.type !== "image_url") || typeof source !== "string") {
         throw new Error("نوع جزء المرفق غير مدعوم في الخادم المحلي.");

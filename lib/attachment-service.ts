@@ -25,6 +25,8 @@ export type PreparedInlineAttachment = {
 };
 
 export type ExtractedAttachmentText = { name: string; text: string };
+import { extractDocumentText, isDocumentExtractableMime } from './document-extractor';
+
 export type AttachmentProgressCallback = (progress: { current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' }) => void;
 
 export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
@@ -35,6 +37,7 @@ const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'video/', 'text/'];
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'application/json',
+  'application/xml',
   'application/rtf',
   'application/msword',
   'application/vnd.ms-excel',
@@ -138,18 +141,19 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
 
 export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<ExtractedAttachmentText[]> {
   const extracted: ExtractedAttachmentText[] = [];
-  const textAttachments = attachments.filter((attachment) => isTextExtractableMime(attachment.data.mimeType || ''));
+  const textAttachments = attachments.filter((attachment) => isDocumentExtractableMime(attachment.data.mimeType || '', attachment.name || attachment.data.name || ''));
   for (const [index, attachment] of textAttachments.entries()) {
     const name = attachment.name || attachment.data.name || 'مرفق';
     onProgress?.({ current: index, total: textAttachments.length, name, stage: 'reading' });
     const size = attachment.data.size;
-    if (!attachment.data.uri || (typeof size === 'number' && size > 5 * 1024 * 1024)) {
+    if (!attachment.data.uri || (typeof size === 'number' && size > 20 * 1024 * 1024)) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
       continue;
     }
     const FileSystem = await import('expo-file-system/legacy');
-    const text = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.UTF8 });
-    extracted.push({ name, text: text.slice(0, 120_000) });
+    const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
+    const text = await extractDocumentText({ name, mimeType: attachment.data.mimeType || 'text/plain', base64 });
+    extracted.push({ name, text });
     onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'ready' });
   }
   return extracted;

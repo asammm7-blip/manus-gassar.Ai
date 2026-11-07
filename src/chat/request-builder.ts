@@ -1,4 +1,5 @@
-import { buildAttachmentContext, extractTextAttachments, isTextExtractableMime, prepareInlineAttachments, validateAttachments, type AttachmentProgressCallback, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
+import { buildAttachmentContext, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentProgressCallback, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
+import { isDocumentExtractableMime } from '../../lib/document-extractor';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
 import { displayedContent, type AttachmentSnapshot, type Message, type ModelSettings } from './chat-data';
@@ -23,8 +24,8 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   for (const a of validated) {
     const mime = a.data.mimeType ?? '';
     if (a.type === 'link') continue; // Explicitly a URL reference, not fetched page content.
-    if (isTextExtractableMime(mime)) {
-      if ((a.data.size ?? 0) > 5 * 1024 * 1024) throw new Error('استخراج هذا النص الكبير غير متاح حالياً؛ لم يُرسل الملف.');
+    if (isDocumentExtractableMime(mime, a.name || a.data.name || '')) {
+      if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('استخراج هذا المستند الكبير غير متاح حالياً؛ لم يُرسل الملف.');
     } else if (mime.startsWith('image/')) {
       if (!model.capabilities?.vision || !(model.multimodalProjector || model.capabilities.multimodalProjector)) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
     } else if (route === 'local') throw new Error('هذا النوع من المستندات يحتاج استخراج نص محلياً قبل إرساله؛ لم يُرسل الملف.');
@@ -34,10 +35,13 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   let skipped = false;
   const onProgress: AttachmentProgressCallback = p => { if (p.stage === 'skipped') skipped = true; progress?.(p); };
   const extracted = await reader.extract(validated, onProgress);
-  const binary = validated.filter(a => a.type !== 'link' && !isTextExtractableMime(a.data.mimeType ?? ''));
-  const inlineCandidates = route === 'local' ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/')) : binary;
+  const documentSources = validated.filter(a => a.type !== 'link' && isDocumentExtractableMime(a.data.mimeType ?? '', a.name || a.data.name || ''));
+  const binary = validated.filter(a => a.type !== 'link' && !documentSources.includes(a));
+  const inlineCandidates = route === 'local'
+    ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/'))
+    : [...binary, ...documentSources.filter(a => a.data.mimeType === 'application/pdf')];
   const inline = await reader.inline(inlineCandidates, onProgress);
-  if (skipped || extracted.length !== validated.filter(a => isTextExtractableMime(a.data.mimeType ?? '')).length || inline.length !== inlineCandidates.length)
+  if (skipped || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length)
     throw new Error('تعذر تجهيز جميع مصادر الرسالة؛ أعد اختيار المرفق.');
   return { version: 1, context: buildAttachmentContext(validated, extracted), inline };
 }
