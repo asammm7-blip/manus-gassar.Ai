@@ -5,6 +5,7 @@ import {
   TextInput,
   TouchableOpacity,
   FlatList,
+  Animated,
   StyleSheet,
   Dimensions,
   Platform,
@@ -63,8 +64,11 @@ export default function HomeScreen() {
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [renameConversationId, setRenameConversationId] = useState<string | null>(null);
+  const [isSendingTransition, setIsSendingTransition] = useState(false);
   const navigationLock = useRef(false);
   const inputRef = useRef<TextInput>(null);
+  const transitionOpacity = useRef(new Animated.Value(1)).current;
+  const transitionTranslateY = useRef(new Animated.Value(0)).current;
   useEffect(() => { setInputText(''); setAttachments([]); setShowRenameDialog(false); setShowConversationMenu(false); }, [state.namespace]);
 
   const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
@@ -74,11 +78,20 @@ export default function HomeScreen() {
     if (!convId) { navigationLock.current = false; return; }
     try {
       const draftId = createChatDraft(text, selectedAttachments);
-      router.push(chatDraftRoute(convId, draftId));
-      // Source draft also remains until navigation succeeds; destination explicitly reviews/sends it.
+      setIsSendingTransition(true);
+      inputRef.current?.blur();
+      Animated.parallel([
+        Animated.timing(transitionOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
+        Animated.timing(transitionTranslateY, { toValue: 18, duration: 180, useNativeDriver: true }),
+      ]).start(({ finished }) => {
+        if (finished) router.push(chatDraftRoute(convId, draftId));
+      });
     } catch { Alert.alert('خطأ', 'تعذر نقل المسودة؛ النص والمرفقات ما زالا محفوظين هنا.'); }
-    finally { navigationLock.current = false; }
-  }, [attachments, createNewConversation, router]);
+    finally {
+      // The destination owns the draft and performs the single automatic send.
+      setTimeout(() => { navigationLock.current = false; }, 260);
+    }
+  }, [attachments, createNewConversation, router, transitionOpacity, transitionTranslateY]);
 
   const handleMediaSelected = useCallback((type: 'camera' | 'image' | 'file' | 'link', data: any) => {
     setAttachments((current) => [...current, { type, data, name: data?.name }]);
@@ -215,6 +228,10 @@ export default function HomeScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={0}
       >
+        <Animated.View
+          pointerEvents={isSendingTransition ? 'none' : 'auto'}
+          style={[styles.flex1, { opacity: transitionOpacity, transform: [{ translateY: transitionTranslateY }] }]}
+        >
         <FlatList
           data={[]}
           renderItem={null}
@@ -299,12 +316,13 @@ export default function HomeScreen() {
           }
           showsVerticalScrollIndicator={false}
         />
+        </Animated.View>
 
         {/* Input Bar - Bottom */}
-        <View style={[styles.inputContainer, {
+        <Animated.View style={[styles.inputContainer, {
           backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA',
           paddingBottom: insets.bottom + 8,
-        }]}>
+        }, { opacity: transitionOpacity, transform: [{ translateY: transitionTranslateY }] }]}>
           {/* Connection Mode Indicator */}
           <View style={styles.modeRow}>
             <TouchableOpacity
@@ -403,7 +421,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
             )}
           </View>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
 
       {/* Sidebar Drawer */}

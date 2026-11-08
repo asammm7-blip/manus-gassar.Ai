@@ -107,9 +107,36 @@ export default function ChatScreen() {
     const draft = getChatDraft(params.draftId);
     if (!draft) return;
     loadedDraftRef.current = params.draftId;
-    setInputText(draft.content);
-    setAttachments(draft.attachments);
-  }, [conversationId, params.draftId, state.currentConversation?.id]);
+    let cancelled = false;
+    const owner = screenOwner.current;
+    const isCurrent = () => !cancelled
+      && screenOwner.current.conversationId === owner.conversationId
+      && screenOwner.current.namespace === owner.namespace;
+
+    const sendDraftAutomatically = async () => {
+      try {
+        const result = await sendMessage(draft.content, draft.attachments, (progress) => {
+          if (isCurrent()) setAttachmentProgress(progress);
+        });
+        if (!isCurrent()) return;
+        if (result.accepted) {
+          setInputText('');
+          setAttachments([]);
+          removeChatDraft(params.draftId!);
+          setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
+        } else {
+          Alert.alert('لم يتم الإرسال', result.reason);
+        }
+      } catch (error) {
+        if (isCurrent()) Alert.alert('خطأ', `فشل إرسال السؤال تلقائياً: ${String(error)}`);
+      } finally {
+        if (isCurrent()) setAttachmentProgress(null);
+      }
+    };
+
+    void sendDraftAutomatically();
+    return () => { cancelled = true; };
+  }, [conversationId, params.draftId, sendMessage, state.currentConversation?.id]);
 
   const handleSelectModel = async (model: LocalModel) => {
     try {
