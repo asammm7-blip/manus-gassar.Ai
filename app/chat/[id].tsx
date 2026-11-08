@@ -51,6 +51,7 @@ export default function ChatScreen() {
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' } | null>(null);
+  const [isAutoSendingDraft, setIsAutoSendingDraft] = useState(false);
   const [transitionMessageId, setTransitionMessageId] = useState<string | null>(null);
   const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
   const transitionMessageTranslateY = useRef(new Animated.Value(24)).current;
@@ -111,6 +112,7 @@ export default function ChatScreen() {
     const draft = getChatDraft(params.draftId);
     if (!draft) return;
     loadedDraftRef.current = params.draftId;
+    setIsAutoSendingDraft(true);
     let cancelled = false;
     const owner = screenOwner.current;
     const isCurrent = () => !cancelled
@@ -135,7 +137,10 @@ export default function ChatScreen() {
       } catch (error) {
         if (isCurrent()) Alert.alert('خطأ', `فشل إرسال السؤال تلقائياً: ${String(error)}`);
       } finally {
-        if (isCurrent()) setAttachmentProgress(null);
+        if (isCurrent()) {
+          setAttachmentProgress(null);
+          setIsAutoSendingDraft(false);
+        }
       }
     };
 
@@ -335,6 +340,12 @@ export default function ChatScreen() {
           contentContainerStyle={styles.messagesContent}
           onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
         >
+          {isAutoSendingDraft && (
+            <View style={[styles.autoSendStatus, { backgroundColor: isDark ? '#18233A' : '#EEF4FF', borderColor: isDark ? '#2D4774' : '#C9DBFF' }]}>
+              <ActivityIndicator size="small" color="#4285F4" />
+              <Text style={[styles.autoSendStatusText, { color: isDark ? '#D7E5FF' : '#2457A6' }]}>جاري إرسال السؤال إلى النموذج…</Text>
+            </View>
+          )}
           {/* المحادثات */}
           {state.currentConversation && state.currentConversation.messages.length > 0 ? (
             state.currentConversation.messages.map((message) => (
@@ -680,6 +691,21 @@ const styles = StyleSheet.create({
   messagesContent: {
     paddingHorizontal: 16,
     paddingVertical: 12,
+  },
+  autoSendStatus: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginBottom: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 15,
+    borderWidth: 1,
+  },
+  autoSendStatusText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   messageBubble: {
     marginVertical: 6,

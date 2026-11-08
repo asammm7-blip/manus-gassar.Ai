@@ -14,6 +14,7 @@ vi.mock('react', async original => {
 });
 vi.mock('react-native', () => ({ View: 'View', Text: 'Text', ScrollView: 'ScrollView', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity',
   ActivityIndicator: 'ActivityIndicator', FlatList: 'FlatList', KeyboardAvoidingView: 'KeyboardAvoidingView', Modal: 'Modal',
+  Animated: { Value: class { value: number; constructor(value: number) { this.value = value; } setValue(value: number) { this.value = value; } }, timing: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }), parallel: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }) },
   StyleSheet: { create: (v: any) => v, absoluteFill: {} }, Platform: { OS: 'android' }, Keyboard: { dismiss: vi.fn() }, Alert: { alert: m.alert }, Share: { share: m.share } }));
 vi.mock('expo-router', () => ({ useLocalSearchParams: () => m.params, useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
 vi.mock('@expo/vector-icons', () => ({ MaterialIcons: 'MaterialIcons' }));
