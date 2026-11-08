@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Animated,
   FlatList,
   Alert,
   KeyboardAvoidingView,
@@ -50,6 +51,9 @@ export default function ChatScreen() {
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' } | null>(null);
+  const [transitionMessageId, setTransitionMessageId] = useState<string | null>(null);
+  const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
+  const transitionMessageTranslateY = useRef(new Animated.Value(24)).current;
   const speechSessionRef = useRef(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -120,6 +124,7 @@ export default function ChatScreen() {
         });
         if (!isCurrent()) return;
         if (result.accepted) {
+          setTransitionMessageId(result.userMessageId ?? null);
           setInputText('');
           setAttachments([]);
           removeChatDraft(params.draftId!);
@@ -137,6 +142,16 @@ export default function ChatScreen() {
     void sendDraftAutomatically();
     return () => { cancelled = true; };
   }, [conversationId, params.draftId, sendMessage, state.currentConversation?.id]);
+
+  useEffect(() => {
+    if (!transitionMessageId) return;
+    transitionMessageOpacity.setValue(0);
+    transitionMessageTranslateY.setValue(24);
+    Animated.parallel([
+      Animated.timing(transitionMessageOpacity, { toValue: 1, duration: 260, useNativeDriver: true }),
+      Animated.timing(transitionMessageTranslateY, { toValue: 0, duration: 260, useNativeDriver: true }),
+    ]).start();
+  }, [transitionMessageId, transitionMessageOpacity, transitionMessageTranslateY]);
 
   const handleSelectModel = async (model: LocalModel) => {
     try {
@@ -323,7 +338,16 @@ export default function ChatScreen() {
           {/* المحادثات */}
           {state.currentConversation && state.currentConversation.messages.length > 0 ? (
             state.currentConversation.messages.map((message) => (
-              <View key={message.id} style={message.role === 'user' ? styles.userMessageGroup : styles.assistantMessageGroup}>
+              <Animated.View
+                key={message.id}
+                style={[
+                  message.role === 'user' ? styles.userMessageGroup : styles.assistantMessageGroup,
+                  message.id === transitionMessageId && {
+                    opacity: transitionMessageOpacity,
+                    transform: [{ translateY: transitionMessageTranslateY }],
+                  },
+                ]}
+              >
                 {message.role === 'assistant' && (
                   <View style={styles.assistantMeta}>
                     <View style={styles.assistantAvatar}>
@@ -372,7 +396,7 @@ export default function ChatScreen() {
                     isLatest={message.id === state.currentConversation?.messages.filter((item) => item.role === 'assistant').at(-1)?.id}
                   />
                 )}
-              </View>
+              </Animated.View>
             ))
           ) : (
             <View style={styles.emptyState}>
