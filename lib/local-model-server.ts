@@ -45,6 +45,8 @@ export type LocalServerMetrics = {
   cpuUsage?: number;
   temperatureC?: number;
   telemetrySource: "native-android" | "unavailable";
+  sampledAt?: number;
+  telemetryStale: boolean;
 };
 export type LocalServerState = {
   status: LocalServerStatus;
@@ -79,6 +81,7 @@ const freshMetrics = (): LocalServerMetrics => ({
   lastLatencyMs: 0,
   memory: { available: false },
   telemetrySource: "unavailable",
+  telemetryStale: true,
 });
 
 type IncomingMessage = {
@@ -92,6 +95,24 @@ function textContent(content: string | Array<Record<string, any>>): string {
     .filter((part) => part.type === "text" && typeof part.text === "string")
     .map((part) => part.text)
     .join("\n");
+}
+
+function isValidMessageContent(
+  content: unknown,
+): content is string | Array<Record<string, any>> {
+  if (typeof content === "string") return content.trim().length > 0;
+  if (!Array.isArray(content) || content.length === 0) return false;
+  return content.every((part) => {
+    if (!part || typeof part !== "object" || typeof part.type !== "string") return false;
+    if (part.type === "text") return typeof part.text === "string" && part.text.trim().length > 0;
+    if (part.type === "image_url") return typeof part.image_url?.url === "string" && part.image_url.url.length > 0;
+    if (part.type === "input_audio") return typeof part.input_audio?.url === "string" || typeof part.input_audio?.data === "string";
+    if (["file", "document", "input_file"].includes(part.type)) {
+      const file = part.file || part.document || part.input_file || part;
+      return typeof file.file_data === "string" || typeof file.data === "string" || typeof file.url === "string";
+    }
+    return false;
+  });
 }
 
 function dataUrlParts(url: string): { mimeType: string; base64: string } | null {
@@ -115,6 +136,7 @@ export class LocalModelServer {
   private sockets = new Set<Socket>();
   private listeners = new Set<(state: LocalServerState) => void>();
   private telemetryTimer: ReturnType<typeof setInterval> | null = null;
+  private telemetryInFlight: Promise<void> | null = null;
   private starting: Promise<LocalServerState> | null = null;
   private nativeStopping: Promise<void> = Promise.resolve();
   private epoch = 0;
@@ -300,6 +322,9 @@ export class LocalModelServer {
   pause() {
     if (this.state.status === "running") {
       this.update({ status: "paused" });
+      if (this.ownsGeneration) {
+        void localModelManager.stopGeneration().catch(() => undefined);
+      }
       void this.syncNativeService();
     }
   }
@@ -323,26 +348,34 @@ export class LocalModelServer {
     }
   }
   private async refreshTelemetry() {
+    if (this.telemetryInFlight) return this.telemetryInFlight;
     const epoch = this.epoch;
     if (Platform.OS !== "android") return;
-    try {
-      const native = await import("gassar-device-telemetry");
-      const sample = await native.getDeviceTelemetry();
-      if (!sample || epoch !== this.epoch) return;
-      this.updateMetrics({
-        memory: {
-          available: sample.memory.usedBytes != null,
-          usedBytes: sample.memory.usedBytes ?? undefined,
-          totalBytes: sample.memory.totalBytes ?? undefined,
-          swapUsedBytes: sample.memory.swapUsedBytes ?? undefined,
-        },
-        cpuUsage: sample.cpuUsage ?? undefined,
-        temperatureC: sample.temperatureC ?? undefined,
-        telemetrySource: "native-android",
-      });
-    } catch {
-      /* The UI keeps unavailable measurements explicit. */
-    }
+    this.telemetryInFlight = (async () => {
+      try {
+        const native = await import("gassar-device-telemetry");
+        const sample = await native.getDeviceTelemetry();
+        if (!sample || epoch !== this.epoch) return;
+        this.updateMetrics({
+          memory: {
+            available: sample.memory.usedBytes != null,
+            usedBytes: sample.memory.usedBytes ?? undefined,
+            totalBytes: sample.memory.totalBytes ?? undefined,
+            swapUsedBytes: sample.memory.swapUsedBytes ?? undefined,
+          },
+          cpuUsage: sample.cpuUsage ?? undefined,
+          temperatureC: sample.temperatureC ?? undefined,
+          telemetrySource: "native-android",
+          sampledAt: Date.now(),
+          telemetryStale: false,
+        });
+      } catch {
+        if (epoch === this.epoch) this.updateMetrics({ telemetryStale: true });
+      } finally {
+        this.telemetryInFlight = null;
+      }
+    })();
+    return this.telemetryInFlight;
   }
   private async materializeContent(
     content: string | Array<Record<string, any>>,
@@ -578,12 +611,18 @@ export class LocalModelServer {
     const requestedTools = Array.isArray(body.tools) ? body.tools : undefined;
     if (requestedTools?.length && activeModel?.capabilities?.tools === false)
       throw new Error("النموذج المحلي الحالي لا يعلن دعم الأدوات.");
+    if (body.messages == null && (typeof body.prompt !== "string" || !body.prompt.trim()))
+      throw new Error("messages or a non-empty prompt is required");
     const messages = (body.messages || [{ role: "user", content: body.prompt }]) as IncomingMessage[];
     if (
       !Array.isArray(messages) ||
       !messages.length ||
+      messages.length > 64 ||
       messages.some(
-        (message) => !["system", "user", "assistant"].includes(message.role),
+        (message) =>
+          !message ||
+          !["system", "user", "assistant"].includes(message.role) ||
+          !isValidMessageContent(message.content),
       )
     )
       throw new Error("Invalid messages");

@@ -33,10 +33,17 @@ async function port(): Promise<number> {
   await new Promise<void>(resolve => listener.close(() => resolve()));
   return value;
 }
+async function distinctPorts(): Promise<[number, number]> {
+  const first = await port();
+  let second = await port();
+  while (second === first) second = await port();
+  return [first, second];
+}
 const auth = () => ({ Authorization: `Bearer ${server.getState().token}`, 'Content-Type': 'application/json' });
 beforeEach(async () => {
   server = new LocalModelServer(); await server.ready;
-  await server.updateSettings({ port: await port(), dashboardPort: await port(), bindHost: '127.0.0.1' });
+  const [apiPort, dashboardPort] = await distinctPorts();
+  await server.updateSettings({ port: apiPort, dashboardPort, bindHost: '127.0.0.1' });
   await server.start();
 });
 afterEach(() => server.stop());
@@ -90,6 +97,14 @@ describe('local server HTTP integration with mocked GGUF', () => {
   });
   it('rejects remote image input instead of silently fetching it', async () => {
     const result = await fetch(`${server.getState().url}/api/chat`, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://example.com/image.png' } }] }] }) });
+    expect(result.status).toBe(400);
+  });
+  it('rejects an empty prompt instead of forwarding undefined content to GGUF', async () => {
+    const result = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({}) });
+    expect(result.status).toBe(400);
+  });
+  it('rejects unsupported message parts before materializing attachments', async () => {
+    const result = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'video_url', video_url: { url: 'file:///tmp/video.mp4' } }] }] }) });
     expect(result.status).toBe(400);
   });
   it('rejects changing settings while serving', async () => {
