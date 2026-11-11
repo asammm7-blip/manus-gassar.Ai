@@ -151,7 +151,10 @@ const config: ExpoConfig = {
       "expo-build-properties",
       {
         android: {
-          buildArchs: ["armeabi-v7a", "arm64-v8a"],
+          // llama.rn/GGUF is supported only on 64-bit Android in this product.
+          // Shipping armeabi-v7a makes the APK appear compatible while the local
+          // inference engine cannot load on those devices.
+          buildArchs: ["arm64-v8a"],
           minSdkVersion: 24,
         },
       },

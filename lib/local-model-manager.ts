@@ -360,7 +360,9 @@ export class LocalModelManager {
         temperature: Math.max(0, Math.min(options.temperature ?? 0.7, 2)),
         top_k: Math.max(1, options.topK ?? 40),
         top_p: Math.max(0, Math.min(options.topP ?? 0.95, 1)),
-        stop: STOP_WORDS,
+        // llama.rn may normalize or extend the array in-place for a chat
+        // template. Never share the module-level defaults between requests.
+        stop: [...STOP_WORDS],
         jinja: true,
         tools: options.tools,
       }, (data) => options.onToken?.(data.token ?? data.content ?? ''));
