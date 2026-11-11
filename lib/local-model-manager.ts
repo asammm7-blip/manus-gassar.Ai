@@ -65,7 +65,6 @@ interface CachedModel {
   context: GgufContext;
   info: GgufModelInfo;
   loadedAt: number;
-  memoryUsage: number;
 }
 
 const MODEL_STORAGE_KEY = 'localModels';
@@ -220,15 +219,21 @@ export class LocalModelManager {
       await new Promise((resolve) => setTimeout(resolve, 250));
       this.updateState({ status: 'initializing', message: 'جاري تهيئة llama.cpp للنموذج', progress: 0 });
 
-      if (!this.modelCache.has(model.id)) await this.initializeModel(model);
-
+      // Do not initialize a second multi-GB context while the previous one is
+      // still resident. This is the main crash/ANR path on phones with 3–8 GB
+      // RAM. Activation is serialized, so releasing here cannot race another
+      // model switch or generation request.
       if (this.activeModel && this.activeModel.id !== model.id) {
         const previous = this.modelCache.get(this.activeModel.id);
         if (previous) await previous.context.release();
         this.modelCache.delete(this.activeModel.id);
         this.activeModel.isActive = false;
         this.activeModel.isLoaded = false;
+        this.activeModel = null;
+        this.updateState({ status: 'initializing', message: 'تم تفريغ النموذج السابق لتوفير الذاكرة…', progress: 0 });
       }
+
+      if (!this.modelCache.has(model.id)) await this.initializeModel(model);
       this.activeModel = model;
       model.isActive = true;
       model.isLoaded = true;
@@ -310,7 +315,6 @@ export class LocalModelManager {
       context,
       info,
       loadedAt: Date.now(),
-      memoryUsage: Math.min(model.size * 0.25, 1024 * 1024 * 1024),
     });
     this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 100 });
   }

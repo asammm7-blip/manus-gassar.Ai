@@ -117,6 +117,7 @@ export function isTextExtractableMime(mimeType: string): boolean {
 
 export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<PreparedInlineAttachment[]> {
   const prepared: PreparedInlineAttachment[] = [];
+  let totalInlineBytes = 0;
   for (const [index, attachment] of attachments.entries()) {
     const name = attachment.name || attachment.data.name || 'مرفق';
     onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'reading' });
@@ -133,6 +134,14 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
     }
     const FileSystem = await import('expo-file-system/legacy');
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
+    const actualBytes = typeof size === 'number' && Number.isFinite(size) && size >= 0
+      ? size
+      : Math.floor(base64.length * 0.75);
+    if (totalInlineBytes + actualBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+      onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
+      throw new Error('إجمالي المرفقات المضمنة يتجاوز 64 MB؛ أرسل الملفات على دفعات.');
+    }
+    totalInlineBytes += actualBytes;
     prepared.push({ type: attachment.type === 'image' || attachment.type === 'camera' ? 'image' : 'file', name, mimeType, base64 });
     onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'ready' });
   }
