@@ -23,6 +23,7 @@ class GassarDeviceTelemetryModule : Module() {
       val manager = appContext.reactContext?.getSystemService(NotificationManager::class.java)
       manager?.areNotificationsEnabled() == true && (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel(GassarServerService.CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
     }
+    Function("isServerServiceActive") { GassarServerService.active }
     AsyncFunction("updateServerService") { url: String, paused: Boolean, overlay: Boolean ->
       val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
       val intent = Intent(context, GassarServerService::class.java).putExtra("url", url).putExtra("paused", paused).putExtra("overlay", overlay)

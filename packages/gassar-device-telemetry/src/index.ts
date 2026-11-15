@@ -18,6 +18,7 @@ interface GassarNative {
   getDeviceTelemetry(): Promise<DeviceTelemetry>;
   canDrawOverlays(): boolean;
   isNotificationChannelEnabled(): boolean;
+  isServerServiceActive(): boolean;
   updateServerService(
     url: string,
     paused: boolean,
@@ -34,6 +35,7 @@ export const getDeviceTelemetry = async (): Promise<DeviceTelemetry | null> =>
 export const canDrawOverlays = () => native?.canDrawOverlays() ?? false;
 export const isNotificationChannelEnabled = () =>
   native?.isNotificationChannelEnabled() ?? false;
+export const isServerServiceActive = () => native?.isServerServiceActive() ?? false;
 export async function updateServerService(
   url: string,
   paused: boolean,
@@ -44,9 +46,19 @@ export async function updateServerService(
       "تحتاج خدمة الخادم إلى بناء Android جديد عبر EAS/Prebuild.",
     );
   await native.updateServerService(url, paused, overlay);
+  const deadline = Date.now() + 2_000;
+  while (!native.isServerServiceActive() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (!native.isServerServiceActive()) throw new Error("لم تؤكد خدمة Android الأصلية بدء الخادم.");
 }
 export async function stopServerService(): Promise<void> {
-  await native?.stopServerService();
+  if (!native) return;
+  await native.stopServerService();
+  const deadline = Date.now() + 2_000;
+  while (native.isServerServiceActive() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 export function subscribeServerActions(
   listener: (event: { action: string }) => void,
