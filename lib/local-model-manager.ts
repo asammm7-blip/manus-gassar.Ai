@@ -70,6 +70,8 @@ interface CachedModel {
 const MODEL_STORAGE_KEY = 'localModels';
 const MODEL_ROOT = 'gassar-models/';
 const STOP_WORDS = ['</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>', '<|im_end|>', '<|eot|>'];
+const MIN_FREE_STORAGE_BUFFER = 512 * 1024 * 1024;
+const MIN_RUNTIME_MEMORY_BUFFER = 512 * 1024 * 1024;
 
 export class LocalModelManager {
   readonly ready: Promise<void>;
@@ -149,6 +151,7 @@ export class LocalModelManager {
       const sourceName = originalName || modelPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'model.gguf';
       const validationError = validateModelMetadata(sourceName, fileInfo.size);
       if (validationError) throw new Error(validationError);
+      await this.assertResourceBudget(fileInfo.size, !this.isOwnedPersistentPath(modelPath));
 
       const stablePath = await this.copyToPersistentStorage(modelPath, sourceName);
       const stableInfo = await FileSystem.getInfoAsync(stablePath);
@@ -226,6 +229,7 @@ export class LocalModelManager {
       const model = this.models.get(modelId);
       if (!model) throw new Error('نموذج GGUF غير موجود');
       await this.ensureStableModelPath(model);
+      await this.assertResourceBudget(model.size, false);
 
       this.updateState({ status: 'initializing', message: 'جاري تفعيل النموذج المحدد…', progress: 0, selectedModel: model, error: undefined });
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -344,6 +348,36 @@ export class LocalModelManager {
     if (!copiedInfo.exists || copiedInfo.isDirectory) throw new Error('تعذر تثبيت ملف GGUF في التخزين الدائم');
     model.size = copiedInfo.size;
     await this.saveModelsToStorage();
+  }
+
+  private async assertResourceBudget(modelBytes: number, requiresCopy: boolean): Promise<void> {
+    if (!Number.isFinite(modelBytes) || modelBytes <= 0) throw new Error('حجم نموذج GGUF غير صالح.');
+
+    if (requiresCopy) {
+      try {
+        const freeBytes = await FileSystem.getFreeDiskStorageAsync();
+        if (Number.isFinite(freeBytes) && freeBytes < modelBytes + MIN_FREE_STORAGE_BUFFER) {
+          throw new Error('لا توجد مساحة تخزين كافية لنسخ نموذج GGUF مع مساحة أمان 512MB. حرر مساحة ثم أعد المحاولة.');
+        }
+      } catch (error) {
+        if (String(error).includes('لا توجد مساحة تخزين')) throw error;
+        // Some web/test runtimes do not expose disk telemetry; file metadata
+        // validation still protects the import in those environments.
+      }
+    }
+
+    try {
+      const telemetry = await (await import('gassar-device-telemetry')).getDeviceTelemetry();
+      const total = telemetry?.memory.totalBytes;
+      const used = telemetry?.memory.usedBytes;
+      if (total && used && total > used && total - used < Math.max(MIN_RUNTIME_MEMORY_BUFFER, modelBytes * 0.5)) {
+        throw new Error('الذاكرة المتاحة حالياً لا تكفي لتهيئة نموذج GGUF بهذا الحجم. أغلق التطبيقات الأخرى أو اختر نموذجاً أصغر.');
+      }
+    } catch (error) {
+      if (String(error).includes('الذاكرة المتاحة')) throw error;
+      // Native telemetry is optional until an Android Development Build is
+      // installed; absence of a sample must not make source tests fail.
+    }
   }
 
   private async copyToPersistentStorage(source: string, sourceName: string): Promise<string> {
