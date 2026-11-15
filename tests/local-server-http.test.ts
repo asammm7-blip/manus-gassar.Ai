@@ -12,6 +12,7 @@ vi.mock('expo-file-system/legacy', () => ({
   EncodingType: { Base64: 'base64', UTF8: 'utf8' },
   makeDirectoryAsync: async () => undefined,
   writeAsStringAsync: async () => undefined,
+  deleteAsync: async () => undefined,
 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: async () => null, setItem: async () => undefined } }));
 vi.mock('react-native-tcp-socket', () => ({ default: { createServer: (callback: any) => createServer(callback) } }));

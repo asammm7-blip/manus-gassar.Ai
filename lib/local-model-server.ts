@@ -260,17 +260,18 @@ export class LocalModelServer {
       }
       if (epoch !== this.epoch) throw new Error("تم إلغاء تشغيل الخادم.");
       this.settings = settings;
-      const url = `http://${host}:${settings.port}`;
+      const advertisedHost = settings.bindHost === "0.0.0.0" ? host : "127.0.0.1";
+      const url = `http://${advertisedHost}:${settings.port}`;
       if (Platform.OS === "android") {
         const native = await import("gassar-device-telemetry");
         await native.updateServerService(url, false, settings.overlayEnabled);
       }
       this.update({
         status: "running",
-        host,
+        host: advertisedHost,
         token,
         url,
-        dashboardUrl: `http://${host}:${settings.dashboardPort}`,
+        dashboardUrl: `http://${advertisedHost}:${settings.dashboardPort}`,
       });
       void this.refreshTelemetry();
       this.telemetryTimer = setInterval(() => {
@@ -379,6 +380,7 @@ export class LocalModelServer {
   }
   private async materializeContent(
     content: string | Array<Record<string, any>>,
+    createdPaths: string[] = [],
   ): Promise<string | GgufContentPart[]> {
     if (typeof content === "string") return content;
     const result: GgufContentPart[] = [];
@@ -424,6 +426,7 @@ export class LocalModelServer {
         await FileSystem.writeAsStringAsync(path, encoded.base64, {
           encoding: FileSystem.EncodingType.Base64,
         });
+        createdPaths.push(path);
         if (isAudio) result.push({ type: "input_audio", input_audio: { format: part.input_audio.format, url: `file://${path}` } });
         else result.push({ type: "image_url", image_url: { url: `file://${path}` } });
         continue;
@@ -656,14 +659,22 @@ export class LocalModelServer {
       throw new Error("النموذج الحالي لا يعلن دعم الصوت المدخل مع Projector فعّال.");
     }
     const prompt = textContent(latestContent);
-    const history = await Promise.all(messages
-      .slice(0, -1)
-      .filter((message) => message.role !== "system")
-      .map(async (message) => ({
-        role: message.role as "user" | "assistant",
-        content: await this.materializeContent(message.content),
-      })));
-    const userContent = await this.materializeContent(latestContent);
+    const createdMediaPaths: string[] = [];
+    let history: { role: "user" | "assistant"; content: string | GgufContentPart[] }[];
+    let userContent: string | GgufContentPart[];
+    try {
+      history = await Promise.all(messages
+        .slice(0, -1)
+        .filter((message) => message.role !== "system")
+        .map(async (message) => ({
+          role: message.role as "user" | "assistant",
+          content: await this.materializeContent(message.content, createdMediaPaths),
+        })));
+      userContent = await this.materializeContent(latestContent, createdMediaPaths);
+    } catch (error) {
+      await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+      throw error;
+    }
     const system =
       body.system ||
       messages
@@ -819,6 +830,7 @@ export class LocalModelServer {
       }
     } finally {
       clearTimeout(timeout);
+      await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
       if (epoch === this.epoch) {
         this.ownsGeneration = false;
         this.updateMetrics({ activeSessions: 0 });
