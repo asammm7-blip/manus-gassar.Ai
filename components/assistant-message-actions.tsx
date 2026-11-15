@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Platform, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { MaterialIcons } from '@expo/vector-icons';
 import { getTtsSettings, pauseSpeaking, resumeSpeaking, speakResponse, stopSpeaking } from '@/lib/tts-service';
@@ -76,7 +76,7 @@ export function AssistantMessageActions({
   };
 
   useEffect(() => {
-    if (!isLatest || generationStatus === 'pending' || generationStatus === 'failed' || generationStatus === 'cancelled' || !content.trim() || content === lastAutoReadRef.current) return;
+    if (!isLatest || generationStatus !== 'complete' || !content.trim() || content === lastAutoReadRef.current) return;
     let cancelled = false;
     void getTtsSettings().then((settings) => {
       if (cancelled) return;
@@ -101,9 +101,11 @@ export function AssistantMessageActions({
     <View style={styles.container}>
       {isLatest && autoReadEnabled && isSpeaking && (
         <View style={styles.floatingSpeechControls}>
-          <TouchableOpacity accessibilityLabel={isPaused ? 'استئناف القراءة' : 'إيقاف القراءة مؤقتاً'} style={styles.floatingButton} onPress={() => void handlePauseResume()}>
-            <MaterialIcons name={isPaused ? 'play-arrow' : 'pause'} size={16} color="#FFFFFF" />
-          </TouchableOpacity>
+          {Platform.OS !== 'android' && (
+            <TouchableOpacity accessibilityLabel={isPaused ? 'استئناف القراءة' : 'إيقاف القراءة مؤقتاً'} style={styles.floatingButton} onPress={() => void handlePauseResume()}>
+              <MaterialIcons name={isPaused ? 'play-arrow' : 'pause'} size={16} color="#FFFFFF" />
+            </TouchableOpacity>
+          )}
           <TouchableOpacity accessibilityLabel="كتم القراءة الصوتية" style={[styles.floatingButton, styles.muteButton]} onPress={() => void handleMute()}>
             <MaterialIcons name="volume-off" size={16} color="#FFFFFF" />
           </TouchableOpacity>
