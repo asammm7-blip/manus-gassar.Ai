@@ -15,6 +15,7 @@ interface AssistantMessageActionsProps {
   onVersionChange: (version: number) => void;
   isLatest?: boolean;
   generationDisabled?: boolean;
+  generationStatus?: 'pending' | 'complete' | 'failed' | 'cancelled';
 }
 
 export function AssistantMessageActions({
@@ -28,6 +29,7 @@ export function AssistantMessageActions({
   onVersionChange,
   isLatest = false,
   generationDisabled = false,
+  generationStatus,
 }: AssistantMessageActionsProps) {
   const muted = isDark ? '#A7B0C0' : '#687076';
   const active = '#4285F4';
@@ -74,7 +76,7 @@ export function AssistantMessageActions({
   };
 
   useEffect(() => {
-    if (!isLatest || !content.trim() || content === lastAutoReadRef.current) return;
+    if (!isLatest || generationStatus === 'pending' || generationStatus === 'failed' || generationStatus === 'cancelled' || !content.trim() || content === lastAutoReadRef.current) return;
     let cancelled = false;
     void getTtsSettings().then((settings) => {
       if (cancelled) return;
@@ -91,7 +93,7 @@ export function AssistantMessageActions({
       });
     });
     return () => { cancelled = true; };
-  }, [content, isLatest]);
+  }, [content, generationStatus, isLatest]);
 
   useEffect(() => () => { void stopSpeaking(); }, []);
 

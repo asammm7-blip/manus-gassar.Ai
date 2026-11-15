@@ -405,6 +405,7 @@ export default function ChatScreen() {
                     onRegenerate={() => void runGenerationAction(() => regenerateResponse(message.id))}
                     onVersionChange={(activeVersion) => void updateMessage(message.id, { activeVersion, content: (message.versions ?? [message.content])[activeVersion] }).catch(notifyFailure)}
                     isLatest={message.id === state.currentConversation?.messages.filter((item) => item.role === 'assistant').at(-1)?.id}
+                    generationStatus={message.generationStatus}
                   />
                 )}
               </Animated.View>
