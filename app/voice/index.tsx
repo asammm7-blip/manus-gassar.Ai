@@ -15,10 +15,10 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
-import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
+import { getTtsSettings, speakResponse, stopSpeaking } from '@/lib/tts-service';
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
 
@@ -71,7 +71,7 @@ export default function VoiceScreen() {
   useEffect(() => {
     return () => {
       if (Platform.OS !== 'web' && speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
-      if (Platform.OS !== 'web') void Speech.stop();
+      if (Platform.OS !== 'web') void stopSpeaking();
     };
   }, []);
 
@@ -117,7 +117,7 @@ export default function VoiceScreen() {
       return;
     }
     if (voiceState === 'speaking') {
-      if (Platform.OS !== 'web') void Speech.stop();
+      if (Platform.OS !== 'web') void stopSpeaking();
       setVoiceState('idle');
       return;
     }
@@ -198,10 +198,13 @@ export default function VoiceScreen() {
         if (result.status === 'complete') {
           setTranscript('');
           setAiResponse(result.message.content);
-          startedSpeaking = true;
-          setVoiceState('speaking');
-          if (Platform.OS !== 'web') Speech.speak(result.message.content, { language: 'ar-SA', onDone: () => setVoiceState('idle'), onStopped: () => setVoiceState('idle'), onError: () => setVoiceState('idle') });
-          else setVoiceState('idle');
+          if (Platform.OS !== 'web') {
+            const ttsSettings = await getTtsSettings();
+            startedSpeaking = true;
+            setVoiceState('speaking');
+            await speakResponse(result.message.content, ttsSettings);
+            setVoiceState('idle');
+          } else setVoiceState('idle');
         }
         else Alert.alert('لم يكتمل الطلب', result.reason);
       } catch { Alert.alert('خطأ', 'تعذر إرسال النص؛ أعد المحاولة.'); }
@@ -220,7 +223,7 @@ export default function VoiceScreen() {
 
   const endSession = useCallback(() => {
     speechSessionRef.current = false;
-    if (Platform.OS !== 'web') { ExpoSpeechRecognitionModule.abort(); void Speech.stop(); }
+    if (Platform.OS !== 'web') { ExpoSpeechRecognitionModule.abort(); void stopSpeaking(); }
     setVoiceState('idle');
     router.back();
   }, [router]);
@@ -323,7 +326,7 @@ export default function VoiceScreen() {
           <TouchableOpacity style={styles.endControl} onPress={endSession} accessibilityLabel="إنهاء المحادثة الصوتية">
             <MaterialIcons name="call-end" size={22} color="#FFFFFF" />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => { if (Platform.OS !== 'web' && aiResponse) Speech.speak(aiResponse, { language: 'ar-SA' }); }} accessibilityLabel="إعادة تشغيل الرد الصوتي">
+          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => { if (Platform.OS !== 'web' && aiResponse) void getTtsSettings().then((settings) => speakResponse(aiResponse, settings)); }} accessibilityLabel="إعادة تشغيل الرد الصوتي">
             <MaterialIcons name="volume-up" size={22} color="#7C4DFF" />
             <Text style={[styles.voiceControlText, { color: isDark ? '#E8EAED' : '#202124' }]}>إعادة الرد</Text>
           </TouchableOpacity>
@@ -363,9 +366,7 @@ export default function VoiceScreen() {
             </Text>
             <View style={styles.responseActions}>
               <TouchableOpacity style={styles.responseAction} onPress={() => {
-                if (Platform.OS !== 'web') {
-                  Speech.speak(aiResponse, { language: 'ar-SA' });
-                }
+                if (Platform.OS !== 'web') void getTtsSettings().then((settings) => speakResponse(aiResponse, settings));
               }}>
                 <MaterialIcons name="volume-up" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
               </TouchableOpacity>
