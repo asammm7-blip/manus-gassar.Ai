@@ -47,14 +47,18 @@ function getParentDomain(hostname: string): string | undefined {
 export function getSessionCookieOptions(
   req: Request,
 ): Pick<CookieOptions, "domain" | "httpOnly" | "path" | "sameSite" | "secure"> {
-  const hostname = req.hostname;
+  const hostname = typeof req.hostname === "string" && req.hostname.trim()
+    ? req.hostname.trim().toLowerCase()
+    : "localhost";
+  const secure = isSecureRequest(req);
   const domain = getParentDomain(hostname);
 
   return {
     domain,
     httpOnly: true,
     path: "/",
-    sameSite: "none",
-    secure: isSecureRequest(req),
+    // SameSite=None is rejected by browsers unless Secure is also set.
+    sameSite: secure ? "none" : "lax",
+    secure,
   };
 }
