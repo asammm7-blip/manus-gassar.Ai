@@ -25,6 +25,7 @@ const DEFAULT_TTS_SETTINGS: TtsSettings = {
   voice: 'default',
   volume: 1,
 };
+let speechGeneration = 0;
 
 export async function getTtsSettings(): Promise<TtsSettings> {
   const values = await AsyncStorage.multiGet(Object.values(TTS_SETTINGS_KEYS));
@@ -46,11 +47,13 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
   const resolved = settings ?? await getTtsSettings();
   if (!text.trim() || resolved.volume <= 0) return;
 
+  const generation = ++speechGeneration;
   await Speech.stop();
   const maxLength = Math.max(500, Math.min(Speech.maxSpeechInputLength || 3500, 3500));
   const chunks = splitForSpeech(text.trim(), maxLength);
 
   for (const chunk of chunks) {
+    if (generation !== speechGeneration) return;
     await new Promise<void>((resolve, reject) => {
       const speechOptions: Speech.SpeechOptions = {
         // ترك اللغة غير محددة يترك اختيار اللغة والصوت لمحرك Android الافتراضي.
@@ -63,10 +66,12 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
       };
       Speech.speak(chunk, speechOptions);
     });
+    if (generation !== speechGeneration) return;
   }
 }
 
 export async function stopSpeaking(): Promise<void> {
+  ++speechGeneration;
   await Speech.stop();
 }
 
