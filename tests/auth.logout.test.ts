@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appRouter } from "../server/routers";
 import { COOKIE_NAME } from "../shared/const";
+import { getSessionCookieOptions } from "../server/_core/cookies";
 import type { TrpcContext } from "../server/_core/context";
 
 type CookieCall = {
@@ -58,5 +59,21 @@ describe("auth.logout", () => {
       httpOnly: true,
       path: "/",
     });
+  });
+
+  it("shares cookies only with an approved Manus parent domain", () => {
+    const trusted = getSessionCookieOptions({
+      hostname: "3000-preview.manus.computer",
+      protocol: "https",
+      headers: {},
+    } as TrpcContext["req"]);
+    const untrusted = getSessionCookieOptions({
+      hostname: "api.example.com",
+      protocol: "https",
+      headers: {},
+    } as TrpcContext["req"]);
+
+    expect(trusted.domain).toBe(".manus.computer");
+    expect(untrusted.domain).toBeUndefined();
   });
 });

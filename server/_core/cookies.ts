@@ -1,6 +1,7 @@
 import type { CookieOptions, Request } from "express";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+const TRUSTED_PARENT_DOMAINS = ["manuspre.computer", "manus.computer", "manus.space"] as const;
 
 function isIpAddress(host: string) {
   // Basic IPv4 check and IPv6 presence detection.
@@ -30,18 +31,17 @@ function getParentDomain(hostname: string): string | undefined {
     return undefined;
   }
 
-  // Split hostname into parts
-  const parts = hostname.split(".");
+  const configured = process.env.COOKIE_PARENT_DOMAIN?.trim().toLowerCase();
+  const trustedDomain = configured && isTrustedSubdomain(hostname, configured)
+    ? configured
+    : TRUSTED_PARENT_DOMAINS.find((domain) => isTrustedSubdomain(hostname, domain));
 
-  // Need at least 3 parts for a subdomain (e.g., "3000-xxx.manuspre.computer")
-  // For "manuspre.computer", we can't set a parent domain
-  if (parts.length < 3) {
-    return undefined;
-  }
+  return trustedDomain ? `.${trustedDomain}` : undefined;
+}
 
-  // Return parent domain with leading dot (e.g., ".manuspre.computer")
-  // This allows cookie to be shared across all subdomains
-  return "." + parts.slice(-2).join(".");
+function isTrustedSubdomain(hostname: string, parentDomain: string): boolean {
+  const normalizedParent = parentDomain.replace(/^\.+/, "");
+  return hostname.endsWith(`.${normalizedParent}`) && hostname !== normalizedParent;
 }
 
 export function getSessionCookieOptions(
