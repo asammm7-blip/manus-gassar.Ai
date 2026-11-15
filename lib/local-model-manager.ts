@@ -97,9 +97,21 @@ export class LocalModelManager {
       const saved = await AsyncStorage.getItem(MODEL_STORAGE_KEY);
       if (!saved) return;
       const modelsArray = JSON.parse(saved) as LocalModel[];
-      modelsArray
-        .filter((model) => getModelExtension(model.name) === 'gguf')
-        .forEach((model) => this.models.set(model.id, { ...model, isActive: false, isLoaded: false }));
+      const candidates = modelsArray.filter((model) => getModelExtension(model.name) === 'gguf');
+      let pruned = candidates.length !== modelsArray.length;
+      const available = await Promise.all(candidates.map(async (model) => {
+        const info = await FileSystem.getInfoAsync(model.path);
+        if (!info.exists || info.isDirectory) { pruned = true; return null; }
+        if (model.multimodalProjector) {
+          const projector = await FileSystem.getInfoAsync(model.multimodalProjector);
+          if (!projector.exists || projector.isDirectory) { pruned = true; return { ...model, multimodalProjector: undefined }; }
+        }
+        return model;
+      }));
+      available.filter((model): model is LocalModel => Boolean(model)).forEach((model) => {
+        this.models.set(model.id, { ...model, isActive: false, isLoaded: false });
+      });
+      if (pruned) await this.saveModelsToStorage();
     } catch (error) {
       console.error('خطأ في تحميل نماذج GGUF المحفوظة:', error);
     }
@@ -343,6 +355,11 @@ export class LocalModelManager {
     return destination;
   }
 
+  private isOwnedPersistentPath(path: string | undefined): path is string {
+    const root = FileSystem.documentDirectory;
+    return Boolean(root && path?.startsWith(`${root}${MODEL_ROOT}`));
+  }
+
   async generateResponseWithModel(userMessage: string, options: LocalGenerationOptions = {}): Promise<string> {
     await this.ready;
     if (this.generating) throw new Error('النموذج مشغول بطلب آخر. حاول بعد انتهاء التوليد.');
@@ -440,8 +457,10 @@ export class LocalModelManager {
     const cached = this.modelCache.get(modelId);
     if (cached) await cached.context.release();
     this.modelCache.delete(modelId);
-    const documentDirectory = FileSystem.documentDirectory;
-    if (documentDirectory && model.path.startsWith(`${documentDirectory}${MODEL_ROOT}`)) {
+    if (this.isOwnedPersistentPath(model.multimodalProjector)) {
+      await FileSystem.deleteAsync(model.multimodalProjector, { idempotent: true });
+    }
+    if (this.isOwnedPersistentPath(model.path)) {
       await FileSystem.deleteAsync(model.path, { idempotent: true });
     }
     this.models.delete(modelId);
