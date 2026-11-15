@@ -76,6 +76,7 @@ export default function HomeScreen() {
     navigationLock.current = true;
     const convId = createNewConversation();
     if (!convId) { navigationLock.current = false; return; }
+    const rollback = () => { void deleteConversation(convId).catch(() => undefined); };
     try {
       const draftId = createChatDraft(text, selectedAttachments);
       setIsSendingTransition(true);
@@ -84,14 +85,19 @@ export default function HomeScreen() {
         Animated.timing(transitionOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
         Animated.timing(transitionTranslateY, { toValue: 18, duration: 180, useNativeDriver: true }),
       ]).start(({ finished }) => {
-        if (finished) router.push(chatDraftRoute(convId, draftId));
+        if (!finished) { rollback(); return; }
+        try { router.push(chatDraftRoute(convId, draftId)); }
+        catch { rollback(); Alert.alert('خطأ', 'تعذر فتح نافذة المحادثة؛ تم التراجع عن السجل الفارغ.'); }
       });
-    } catch { Alert.alert('خطأ', 'تعذر نقل المسودة؛ النص والمرفقات ما زالا محفوظين هنا.'); }
+    } catch {
+      rollback();
+      Alert.alert('خطأ', 'تعذر نقل المسودة؛ تم التراجع عن السجل الفارغ والنص ما زال في مربع الإدخال.');
+    }
     finally {
       // The destination owns the draft and performs the single automatic send.
       setTimeout(() => { navigationLock.current = false; }, 260);
     }
-  }, [attachments, createNewConversation, router, transitionOpacity, transitionTranslateY]);
+  }, [attachments, createNewConversation, deleteConversation, router, transitionOpacity, transitionTranslateY]);
 
   const handleMediaSelected = useCallback((type: 'camera' | 'image' | 'file' | 'link', data: any) => {
     setAttachments((current) => [...current, { type, data, name: data?.name }]);

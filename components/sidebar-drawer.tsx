@@ -33,14 +33,18 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
   const { state, listConversations } = useChatContext();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'recent' | 'favorite' | 'archived'>('recent');
+  const [isMounted, setIsMounted] = useState(isOpen);
   const conversations = listConversations({ query, favorite: filter === 'favorite', archived: filter === 'archived' });
   const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const opacity = useRef(new Animated.Value(0)).current;
+  const latestOpenRef = useRef(isOpen);
 
   const isDark = colors.background === '#0D0D1A';
 
   useEffect(() => {
+    latestOpenRef.current = isOpen;
     if (isOpen) {
+      setIsMounted(true);
       Animated.parallel([
         Animated.timing(translateX, {
           toValue: 0,
@@ -65,11 +69,13 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
           duration: 250,
           useNativeDriver: true,
         }),
-      ]).start();
+      ]).start(({ finished }) => {
+        if (finished && !latestOpenRef.current) setIsMounted(false);
+      });
     }
   }, [isOpen, opacity, translateX]);
 
-  if (!isOpen && !translateX) return null;
+  if (!isMounted) return null;
 
   const renderConvItem = ({ item }: { item: Conversation }) => (
     <TouchableOpacity
