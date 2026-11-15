@@ -26,6 +26,27 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
   throw new Error(`No available port found starting from ${startPort}`);
 }
 
+function isAllowedOrigin(origin: string): boolean {
+  const configured = (process.env.CORS_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (configured.includes(origin)) return true;
+
+  try {
+    const url = new URL(origin);
+    const hostname = url.hostname.toLowerCase();
+    const isLocal = (url.protocol === 'http:' || url.protocol === 'https:')
+      && ['localhost', '127.0.0.1', '::1'].includes(hostname);
+    if (isLocal) return true;
+    if (url.protocol !== 'https:') return false;
+    return ['manuspre.computer', 'manus.computer', 'manus.space']
+      .some((domain) => hostname.endsWith(`.${domain}`));
+  } catch {
+    return false;
+  }
+}
+
 async function startServer() {
   const app = express();
   const server = createServer(app);
@@ -34,7 +55,12 @@ async function startServer() {
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin) {
+      if (!isAllowedOrigin(origin)) {
+        res.status(403).json({ error: 'Origin is not allowed' });
+        return;
+      }
       res.header("Access-Control-Allow-Origin", origin);
+      res.header("Vary", "Origin");
     }
     res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     res.header(

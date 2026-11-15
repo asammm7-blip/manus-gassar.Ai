@@ -33,18 +33,18 @@ export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
 export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 
-const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'video/', 'text/'];
+// Keep this allowlist aligned with document-extractor and request-builder.
+// Audio/video and Office word-processing/presentation files are not yet
+// materialized or extracted by the app, so accepting them here only creates a
+// late, confusing failure after the user has already selected the file.
+const ALLOWED_MIME_PREFIXES = ['image/', 'text/'];
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'application/json',
   'application/xml',
   'application/rtf',
-  'application/msword',
   'application/vnd.ms-excel',
-  'application/vnd.ms-powerpoint',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
 export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment {
