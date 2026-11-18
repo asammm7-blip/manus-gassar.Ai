@@ -138,9 +138,9 @@ export class LocalModelManager {
     try {
       await this.ready;
       this.updateState({
-        status: 'selecting',
-        message: 'هل تريد اختيار نموذج GGUF؟',
-        progress: 0,
+        status: 'loading',
+        message: 'جاري فحص ملف GGUF وتجهيز الاستيراد…',
+        progress: 5,
         error: undefined,
       });
 
@@ -153,7 +153,13 @@ export class LocalModelManager {
       if (validationError) throw new Error(validationError);
       await this.assertResourceBudget(fileInfo.size, !this.isOwnedPersistentPath(modelPath));
 
-      const stablePath = await this.copyToPersistentStorage(modelPath, sourceName);
+      const stablePath = await this.copyToPersistentStorage(modelPath, sourceName, (progress) => {
+        this.updateState({
+          status: 'loading',
+          message: 'جاري نسخ نموذج GGUF إلى التخزين الدائم…',
+          progress: 10 + Math.round(progress * 75),
+        });
+      });
       const stableInfo = await FileSystem.getInfoAsync(stablePath);
       if (!stableInfo.exists || stableInfo.isDirectory) {
         throw new Error('تعذر التحقق من نسخة نموذج GGUF');
@@ -179,8 +185,8 @@ export class LocalModelManager {
       this.models.set(modelId, newModel);
       this.updateState({
         status: 'selecting',
-        message: 'تم تحميل نموذج GGUF بنجاح',
-        progress: 0,
+        message: 'تم استيراد نموذج GGUF بنجاح',
+        progress: 100,
         selectedModel: newModel,
       });
       await this.saveModelsToStorage();
@@ -263,10 +269,10 @@ export class LocalModelManager {
   }
 
   private async initializeModel(model: LocalModel): Promise<void> {
-    this.updateState({ status: 'initializing', message: 'جاري قراءة metadata وقدرات نموذج GGUF', progress: 0 });
-    const info = await loadGgufModelInfo(model.path);
-    model.capabilities = this.capabilitiesFromInfo(model, info);
-    this.updateState({ status: 'initializing', message: 'جاري فتح النموذج باستخدام mmap دون تحميل الملف كاملاً إلى الذاكرة', progress: 0 });
+      this.updateState({ status: 'initializing', message: 'جاري قراءة metadata وقدرات نموذج GGUF', progress: 5 });
+      const info = await loadGgufModelInfo(model.path);
+      model.capabilities = this.capabilitiesFromInfo(model, info);
+      this.updateState({ status: 'initializing', message: 'جاري فتح النموذج باستخدام mmap دون تحميل الملف كاملاً إلى الذاكرة', progress: 10 });
 
     let context: GgufContext;
     try {
@@ -281,10 +287,10 @@ export class LocalModelManager {
         n_parallel: 1,
         n_gpu_layers: 99,
         no_extra_bufts: true,
-      }, (progress) => this.updateState({ status: 'initializing', message: 'جاري تحميل أوزان النموذج فعلياً…', progress: Math.round(Math.max(0, Math.min(1, progress)) * 100) }));
+      }, (progress) => this.updateState({ status: 'initializing', message: 'جاري تحميل أوزان النموذج فعلياً…', progress: 10 + Math.round(Math.max(0, Math.min(1, progress)) * 80) }));
     } catch (gpuError) {
       // A model may be valid while a particular phone cannot offload it.
-      this.updateState({ status: 'initializing', message: 'تعذر استخدام تسريع GPU؛ تتم إعادة المحاولة على CPU', progress: 0 });
+      this.updateState({ status: 'initializing', message: 'تعذر استخدام تسريع GPU؛ تتم إعادة المحاولة على CPU', progress: 10 });
       context = await initGgufModel({
         model: model.path,
         use_mmap: true,
@@ -296,7 +302,7 @@ export class LocalModelManager {
         n_parallel: 1,
         n_gpu_layers: 0,
         no_extra_bufts: true,
-      }, (progress) => this.updateState({ status: 'initializing', message: 'جاري تحميل أوزان النموذج على CPU فعلياً…', progress: Math.round(Math.max(0, Math.min(1, progress)) * 100) }));
+      }, (progress) => this.updateState({ status: 'initializing', message: 'جاري تحميل أوزان النموذج على CPU فعلياً…', progress: 10 + Math.round(Math.max(0, Math.min(1, progress)) * 80) }));
       console.warn('تم تشغيل GGUF على CPU بعد فشل GPU:', gpuError);
     }
 
@@ -308,7 +314,7 @@ export class LocalModelManager {
       if (!context.initMultimodal) {
         throw new Error('إصدار llama.rn الحالي لا يوفّر واجهة Multimodal المطلوبة.');
       }
-      this.updateState({ status: 'initializing', message: 'جاري تهيئة Projector للصور والصوت', progress: 0 });
+      this.updateState({ status: 'initializing', message: 'جاري تهيئة Projector للصور والصوت', progress: 90 });
       const enabled = await context.initMultimodal({
         path: model.multimodalProjector,
         use_gpu: true,
@@ -380,12 +386,32 @@ export class LocalModelManager {
     }
   }
 
-  private async copyToPersistentStorage(source: string, sourceName: string): Promise<string> {
+  private async copyToPersistentStorage(source: string, sourceName: string, onProgress?: (progress: number) => void): Promise<string> {
     const root = FileSystem.documentDirectory;
     if (!root) throw new Error('تخزين التطبيق الدائم غير متاح');
     const destination = `${root}${MODEL_ROOT}${Date.now()}-${sanitizeModelFileName(sourceName)}`;
     await FileSystem.makeDirectoryAsync(`${root}${MODEL_ROOT}`, { intermediates: true });
-    await FileSystem.copyAsync({ from: source, to: destination });
+    const sourceInfo = await FileSystem.getInfoAsync(source);
+    const expectedBytes = Number('size' in sourceInfo ? sourceInfo.size : 0);
+    let settled = false;
+    const poll = async () => {
+      if (settled || !Number.isFinite(expectedBytes) || expectedBytes <= 0) return;
+      try {
+        const destinationInfo = await FileSystem.getInfoAsync(destination);
+        const copiedBytes = Number('size' in destinationInfo ? destinationInfo.size : 0);
+        if (Number.isFinite(copiedBytes)) onProgress?.(Math.max(0, Math.min(1, copiedBytes / expectedBytes)));
+      } catch {
+        // The destination may not be visible until the native copy starts.
+      }
+    };
+    const timer = setInterval(() => { void poll(); }, 200);
+    try {
+      await FileSystem.copyAsync({ from: source, to: destination });
+      onProgress?.(1);
+    } finally {
+      settled = true;
+      clearInterval(timer);
+    }
     return destination;
   }
 

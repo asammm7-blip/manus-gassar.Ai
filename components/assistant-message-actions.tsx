@@ -5,6 +5,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { getTtsSettings, pauseSpeaking, resumeSpeaking, speakResponse, stopSpeaking } from '@/lib/tts-service';
 
 interface AssistantMessageActionsProps {
+  messageId?: string;
   content: string;
   feedback?: 'up' | 'down' | null;
   versions?: string[];
@@ -19,6 +20,7 @@ interface AssistantMessageActionsProps {
 }
 
 export function AssistantMessageActions({
+  messageId,
   content,
   feedback,
   versions = [content],
@@ -76,13 +78,14 @@ export function AssistantMessageActions({
   };
 
   useEffect(() => {
-    if (!isLatest || generationStatus !== 'complete' || !content.trim() || content === lastAutoReadRef.current) return;
+    const readKey = `${messageId ?? 'message'}:${content}`;
+    if (!isLatest || generationStatus !== 'complete' || !content.trim() || readKey === lastAutoReadRef.current) return;
     let cancelled = false;
     void getTtsSettings().then((settings) => {
       if (cancelled) return;
       setAutoReadEnabled(settings.autoRead);
       if (!settings.enabled || !settings.autoRead) return;
-      lastAutoReadRef.current = content;
+      lastAutoReadRef.current = readKey;
       setIsSpeaking(true);
       setIsPaused(false);
       void speakResponse(content, settings).finally(() => {
@@ -93,7 +96,7 @@ export function AssistantMessageActions({
       });
     });
     return () => { cancelled = true; };
-  }, [content, generationStatus, isLatest]);
+  }, [content, generationStatus, isLatest, messageId]);
 
   useEffect(() => () => { void stopSpeaking(); }, []);
 

@@ -34,6 +34,7 @@ import { useAppSettings } from '@/lib/app-settings-context';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import type { AttachmentProgressCallback } from '@/lib/attachment-service';
 import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
+import { ProcessingBubbles } from '@/components/processing-bubbles';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -352,6 +353,7 @@ export default function ChatScreen() {
               <Text style={[styles.autoSendStatusText, { color: isDark ? '#D7E5FF' : '#2457A6' }]}>جاري إرسال السؤال إلى النموذج…</Text>
             </View>
           )}
+          <ProcessingBubbles isThinking={routeLoading} attachmentProgress={attachmentProgress} isDark={isDark} />
           {/* المحادثات */}
           {state.currentConversation && state.currentConversation.messages.length > 0 ? (
             state.currentConversation.messages.map((message) => (
@@ -401,6 +403,7 @@ export default function ChatScreen() {
                   </View>
                 ) : (
                   <AssistantMessageActions
+                    messageId={message.id}
                     content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
                     feedback={message.feedback}
                     versions={message.versions ?? [message.content]}

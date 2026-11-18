@@ -49,7 +49,13 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
 
   const generation = ++speechGeneration;
   await Speech.stop();
-  const maxLength = Math.max(500, Math.min(Speech.maxSpeechInputLength || 3500, 3500));
+  // Some Expo/native builds do not expose maxSpeechInputLength. Passing NaN to
+  // the chunker would make its loop never advance and no utterance would reach
+  // Android's default Google/Samsung engine.
+  const nativeLimit = Number(Speech.maxSpeechInputLength);
+  const maxLength = Number.isFinite(nativeLimit) && nativeLimit > 0
+    ? Math.max(500, Math.min(nativeLimit, 3500))
+    : 3500;
   const chunks = splitForSpeech(text.trim(), maxLength);
 
   for (const chunk of chunks) {
