@@ -55,7 +55,7 @@ export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSe
       vision: model.capabilities.vision,
       thinking: model.capabilities.reasoning,
       tools: model.capabilities.tools,
-      embeddings: false,
+      embeddings: model.capabilities.embeddings,
     },
   });
 

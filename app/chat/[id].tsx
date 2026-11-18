@@ -209,6 +209,12 @@ export default function ChatScreen() {
     if (id) router.replace(`/chat/${id}` as any);
   };
 
+  const handleBackToHome = () => {
+    // The chat can be opened from a draft, a modal, or a deep link. The tabs
+    // route is the stable home destination in all of those cases.
+    router.replace('/(tabs)' as any);
+  };
+
   const handleRename = async () => {
     if (!conversationId || !renameText.trim()) return;
     const id = renameIdRef.current; if (!id) return;
@@ -309,7 +315,7 @@ export default function ChatScreen() {
         <View style={[styles.header, { paddingTop: Math.max(8, insets.top + 4), borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}> 
           <TouchableOpacity
             style={styles.headerIconButton}
-            onPress={() => router.canGoBack() ? router.back() : router.replace('/')}
+            onPress={handleBackToHome}
             accessibilityLabel="العودة إلى الشاشة السابقة"
           >
             <MaterialIcons name="arrow-back" size={22} color={isDark ? '#E8EAED' : '#202124'} />

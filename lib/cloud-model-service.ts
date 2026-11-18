@@ -10,7 +10,7 @@ export interface CloudModelDefinition {
   model: string;
   name: string;
   description: string;
-  capabilities: { vision: boolean; tools: boolean; reasoning: boolean };
+  capabilities: { vision: boolean; tools: boolean; reasoning: boolean; thinking: boolean; embeddings: boolean };
 }
 
 export interface CloudGenerationOptions {
@@ -36,7 +36,7 @@ const CLOUD_MODELS: CloudModelDefinition[] = [
     model: 'gemini-2.5-flash',
     name: 'Gemini 2.5 Flash',
     description: 'سريع ومتوازن من Google Gemini',
-    capabilities: { vision: true, tools: true, reasoning: true },
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
   },
   {
     id: 'cloud-gemini-2-5-flash-lite',
@@ -44,7 +44,7 @@ const CLOUD_MODELS: CloudModelDefinition[] = [
     model: 'gemini-2.5-flash-lite',
     name: 'Gemini 2.5 Flash-Lite',
     description: 'خفيف وسريع للاستخدام اليومي',
-    capabilities: { vision: true, tools: true, reasoning: false },
+    capabilities: { vision: true, tools: true, reasoning: false, thinking: false, embeddings: false },
   },
   {
     id: 'cloud-openai-gpt-4o-mini',
@@ -52,7 +52,7 @@ const CLOUD_MODELS: CloudModelDefinition[] = [
     model: 'gpt-4o-mini',
     name: 'GPT-4o mini',
     description: 'نموذج OpenAI سريع واقتصادي',
-    capabilities: { vision: true, tools: true, reasoning: false },
+    capabilities: { vision: true, tools: true, reasoning: false, thinking: false, embeddings: false },
   },
   {
     id: 'cloud-openai-gpt-4-1-mini',
@@ -60,7 +60,7 @@ const CLOUD_MODELS: CloudModelDefinition[] = [
     model: 'gpt-4.1-mini',
     name: 'GPT-4.1 mini',
     description: 'فهم قوي وسياق طويل عبر OpenAI',
-    capabilities: { vision: true, tools: true, reasoning: true },
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
   },
   {
     id: 'cloud-anthropic-haiku',
@@ -68,7 +68,7 @@ const CLOUD_MODELS: CloudModelDefinition[] = [
     model: 'claude-3-5-haiku-latest',
     name: 'Claude 3.5 Haiku',
     description: 'ردود سريعة وكتابة جيدة من Anthropic',
-    capabilities: { vision: false, tools: true, reasoning: false },
+    capabilities: { vision: false, tools: true, reasoning: false, thinking: false, embeddings: false },
   },
   {
     id: 'cloud-openrouter-deepseek',
@@ -76,7 +76,7 @@ const CLOUD_MODELS: CloudModelDefinition[] = [
     model: 'deepseek/deepseek-chat',
     name: 'DeepSeek Chat',
     description: 'نموذج متعدد الخيارات عبر OpenRouter',
-    capabilities: { vision: false, tools: false, reasoning: true },
+    capabilities: { vision: false, tools: false, reasoning: true, thinking: true, embeddings: false },
   },
 ];
 
@@ -128,7 +128,10 @@ async function parseError(response: Response, provider: CloudProvider): Promise<
   } catch {
     detail = '';
   }
-  return new Error(`${providerLabels[provider]} رفض الطلب (${response.status})${detail ? `: ${detail}` : ''}`);
+  const billingHint = provider === 'gemini' && response.status === 403 && /billing|free tier|paid tier|project/i.test(detail)
+    ? '؛ مشروع Google لا يملك فوترة أو وصولاً إلى Gemini API. فعّل Billing في Google AI Studio أو اختر مزوداً سحابياً آخر.'
+    : '';
+  return new Error(`${providerLabels[provider]} رفض الطلب (${response.status})${detail ? `: ${detail}` : ''}${billingHint}`);
 }
 
 async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<Response> {

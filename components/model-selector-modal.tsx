@@ -116,12 +116,12 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
         source: 'cloud',
         provider: model.provider,
         remoteModel: model.model,
-        capabilities: {
-          vision: model.capabilities.vision,
-          thinking: model.capabilities.reasoning,
-          tools: model.capabilities.tools,
-          embeddings: false,
-        },
+          capabilities: {
+            vision: model.capabilities.vision,
+            thinking: model.capabilities.reasoning,
+            tools: model.capabilities.tools,
+            embeddings: model.capabilities.embeddings,
+          },
       });
       onClose();
     } catch (error) {
