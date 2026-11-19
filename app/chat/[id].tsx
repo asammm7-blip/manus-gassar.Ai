@@ -492,7 +492,11 @@ export default function ChatScreen() {
             </View>
           )}
 
-          <View style={styles.inputContainer}>
+          <View style={styles.toolsRow}>
+            <View style={styles.toolsLabelWrap}>
+              <MaterialIcons name="auto-awesome" size={15} color={isDark ? '#A9B9FF' : '#6374C8'} />
+              <Text style={[styles.toolsLabel, { color: isDark ? '#B8C4E8' : '#667085' }]}>أدوات الرد</Text>
+            </View>
             <TouchableOpacity
               style={[styles.featureButton, thinkingEnabled && styles.featureButtonActive]}
               onPress={() => setThinkingEnabled((value) => !value)}
@@ -500,7 +504,7 @@ export default function ChatScreen() {
               accessibilityLabel={thinkingEnabled ? 'إيقاف وضع التفكير' : 'تفعيل وضع التفكير'}
             >
               <MaterialIcons name="psychology" size={19} color={thinkingEnabled ? '#FFFFFF' : '#7C4DFF'} />
-              <Text style={[styles.featureButtonText, thinkingEnabled && styles.featureButtonTextActive]}>تفكير</Text>
+              <Text style={[styles.featureButtonText, thinkingEnabled && styles.featureButtonTextActive]}>التفكير</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.featureButton, webEnabled && styles.webButtonActive]}
@@ -509,8 +513,11 @@ export default function ChatScreen() {
               accessibilityLabel={webEnabled ? 'إيقاف البحث في الويب' : 'تفعيل البحث في الويب'}
             >
               <MaterialIcons name="language" size={18} color={webEnabled ? '#FFFFFF' : '#0F9D8A'} />
-              <Text style={[styles.featureButtonText, webEnabled && styles.featureButtonTextActive]}>الويب</Text>
+              <Text style={[styles.featureButtonText, webEnabled && styles.featureButtonTextActive]}>بحث الويب</Text>
             </TouchableOpacity>
+          </View>
+
+          <View style={styles.inputContainer}>
             <TouchableOpacity style={styles.mediaButton} onPress={() => setIsMediaMenuOpen(true)} disabled={state.isLoading}>
               <MaterialIcons name="add" size={22} color="#4285F4" />
             </TouchableOpacity>
@@ -820,6 +827,24 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingHorizontal: 16,
     paddingVertical: 12,
+  },
+  toolsRow: {
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 9,
+    paddingHorizontal: 2,
+  },
+  toolsLabelWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginRight: 'auto',
+  },
+  toolsLabel: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   errorBanner: {
     flexDirection: 'row',
