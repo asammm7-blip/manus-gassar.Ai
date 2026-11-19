@@ -1,6 +1,6 @@
 import { chatReducer, EMPTY_STORE, DEFAULT_MODEL_SETTINGS, modelSettingsSchema, modelSchema, preserveBranch, type ChatStore, type Conversation, type Message, type ModelSettings } from './chat-data';
 import { ChatRepository, emptyEnvelope, namespaceFor, envelopeSchema, type DataIdentity, type DataEnvelope } from './chat-repository';
-import { buildRequest, type BuiltRequest, type AttachmentReader } from './request-builder';
+import { buildRequest, type BuiltRequest, type AttachmentReader, type RequestFeatures } from './request-builder';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
 import type { ChatAttachment, AttachmentProgressCallback } from '../../lib/attachment-service';
@@ -9,7 +9,7 @@ export type SendResult = { status: 'complete'; accepted: true; requestId: string
 export interface ControllerState { store: ChatStore; hydrated: boolean; namespace: string; saveHistory: boolean; activeModel: LocalModel | null;
   modelSettings: ModelSettings; settingsByModel: Record<string, ModelSettings>; connectionMode: ConnectionMode; error: string | null;
   pending: { requestId: string; conversationId: string } | null; userMessages: string[]; warnings: string[]; }
-export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal): Promise<string>;
+export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal): Promise<string | { text: string; reasoning?: string }>;
   cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; reader?: AttachmentReader;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
@@ -118,13 +118,13 @@ export class ChatController {
     if (op.route === 'local') await this.deps.cancelLocal?.();
     // Keep admission lock until underlying generation settles; a late stop may never stop a newer request.
   }
-  sendMessage(content: string, attachments: ChatAttachment[] = [], progress?: AttachmentProgressCallback): Promise<SendResult> {
-    return this.run({ kind: 'send', content, attachments, progress });
+  sendMessage(content: string, attachments: ChatAttachment[] = [], progress?: AttachmentProgressCallback, features?: Partial<RequestFeatures>): Promise<SendResult> {
+    return this.run({ kind: 'send', content, attachments, progress, features });
   }
   retryMessage(messageId: string): Promise<SendResult> { return this.run({ kind: 'retry', messageId }); }
   regenerateResponse(messageId: string): Promise<SendResult> { return this.run({ kind: 'regenerate', messageId }); }
   editUserMessage(messageId: string, content: string, attachments?: ChatAttachment[]): Promise<SendResult> { return this.run({ kind: 'edit', messageId, content, attachments }); }
-  private async run(input: { kind: 'send' | 'retry' | 'regenerate' | 'edit'; content?: string; attachments?: ChatAttachment[]; messageId?: string; progress?: AttachmentProgressCallback }): Promise<SendResult> {
+  private async run(input: { kind: 'send' | 'retry' | 'regenerate' | 'edit'; content?: string; attachments?: ChatAttachment[]; messageId?: string; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures> }): Promise<SendResult> {
     const c = this.current(); if (!this.state.hydrated || !c || this.operation || this.modelLock) return { status: 'refused', accepted: false, reason: 'المحادثة غير جاهزة أو يوجد طلب قيد التنفيذ.' };
     let index = input.kind === 'send' ? c.messages.length : c.messages.findIndex(m => m.id === input.messageId);
     let originalAssistant: Message | undefined;
@@ -141,7 +141,7 @@ export class ChatController {
     const owns = () => this.operation === op && this.epoch === op.epoch && !!this.state.store.byId[c.id] && !op.abort.signal.aborted;
     try {
       const request = await buildRequest({ mode: this.state.connectionMode, model: this.state.activeModel, settings: this.state.modelSettings, target,
-        before: c.messages.slice(0, index), reader: this.deps.reader, progress: input.progress }); op.route = request.route;
+        before: c.messages.slice(0, index), reader: this.deps.reader, progress: input.progress, features: input.features }); op.route = request.route;
       if (!owns()) return { status: 'cancelled', accepted: false, reason: 'ألغي الطلب قبل الإرسال.' };
       const branch = this.state.store.byId[c.id];
       if ((branch.branches?.length ?? 0) >= 100 && input.kind !== 'send') throw new Error('branch-limit');
@@ -151,12 +151,14 @@ export class ChatController {
       if (input.kind !== 'send') { next = preserveBranch(next, this.deps.uuid(), input.kind === 'edit' ? 'قبل تعديل السؤال' : 'قبل إعادة التوليد'); next = { ...next, messages: next.messages.slice(0, index) }; }
       this.reduce({ type: 'put', conversation: { ...next, title: !next.messages.length ? target.content.trim().replace(/\s+/g, ' ').slice(0, 56) : next.title, messages: [...next.messages, target], updatedAt: Date.now() } }); accepted = true;
       await this.save(); if (!owns()) throw new Error('cancelled');
-      const text = await this.deps.generate(request, op.abort.signal);
+      const generated = await this.deps.generate(request, op.abort.signal);
+      const text = typeof generated === 'string' ? generated : generated.text;
+      const reasoning = typeof generated === 'string' ? undefined : generated.reasoning;
       if (!owns()) return { status: 'cancelled', accepted, reason: 'ألغي الطلب؛ النتيجة المتأخرة لم تحفظ.', conversationId: c.id, userMessageId: target.id };
       if (!text.trim()) throw new Error('empty');
       const versions = originalAssistant ? [...(originalAssistant.versions ?? [originalAssistant.content]), text] : undefined;
       const message: Message = { id: this.deps.uuid(), role: 'assistant', content: text, timestamp: Date.now(), modelName: request.model.name,
-        generationStatus: 'complete', requestId: op.requestId, ...(versions ? { versions, activeVersion: versions.length - 1, feedback: null } : {}) };
+        generationStatus: 'complete', requestId: op.requestId, ...(reasoning ? { reasoning } : {}), ...(versions ? { versions, activeVersion: versions.length - 1, feedback: null } : {}) };
       this.reduce({ type: 'patchMessage', id: c.id, messageId: target.id, patch: { generationStatus: 'complete' } });
       this.reduce({ type: 'append', id: c.id, message }); await this.save();
       if (!owns()) return { status: 'cancelled', accepted: true, reason: 'انتهى ملك الطلب؛ لم تُعرض النتيجة في النطاق الجديد.', requestId: op.requestId, conversationId: c.id, userMessageId: target.id };

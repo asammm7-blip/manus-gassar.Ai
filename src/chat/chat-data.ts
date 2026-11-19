@@ -26,7 +26,7 @@ export interface AttachmentSnapshot { version: 1; context: string; inline: Prepa
 const snapshotSchema = z.object({ version: z.literal(1), context: z.string().max(2000000), inline: z.array(inlineSchema).max(16) });
 export const messageSchema = z.object({ id, role: z.enum(['user', 'assistant']), content: z.string().max(2000000), timestamp: time,
   attachments: z.array(attachmentSchema).max(16).optional(), attachmentSnapshot: snapshotSchema.optional(),
-  feedback: z.enum(['up', 'down']).nullable().optional(), versions: z.array(z.string().max(2000000)).min(1).max(100).optional(),
+  reasoning: z.string().max(2000000).optional(), feedback: z.enum(['up', 'down']).nullable().optional(), versions: z.array(z.string().max(2000000)).min(1).max(100).optional(),
   activeVersion: z.number().int().nonnegative().optional(), modelName: z.string().max(1024).optional(),
   generationStatus: z.enum(['pending', 'complete', 'failed', 'cancelled']).optional(), requestId: id.optional(),
 }).superRefine((m, ctx) => { if (m.activeVersion !== undefined && (!m.versions || m.activeVersion >= m.versions.length))

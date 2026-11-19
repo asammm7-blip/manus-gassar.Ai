@@ -31,10 +31,11 @@ function makeController() {
             ? [{ type: 'text' as const, text }, ...images.map((image) => ({ type: 'image_url' as const, image_url: { url: `data:${image.mimeType};base64,${image.base64}` } }))]
             : text;
         };
-        return localModelManager.generateResponseWithModel(request.prompt, {
+        return localModelManager.generateResponseWithModelDetailed(request.prompt, {
           systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP, nPredict: s.nPredict,
           userContent: makeContent(request.prompt, request.attachments),
           history: request.history.map((item) => ({ ...item, content: makeContent(item.content, item.attachments) })),
+          tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
         });
       }
       return cloudModelService.generateResponse({ provider: request.model.provider!, model: request.model.remoteModel!,

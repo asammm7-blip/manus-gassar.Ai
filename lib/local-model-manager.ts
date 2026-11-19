@@ -47,6 +47,8 @@ export interface ModelLoadingState {
   error?: string;
 }
 
+export interface LocalGenerationResult { text: string; reasoning?: string; }
+
 export interface LocalGenerationOptions {
   systemInstructions?: string;
   temperature?: number;
@@ -420,7 +422,7 @@ export class LocalModelManager {
     return Boolean(root && path?.startsWith(`${root}${MODEL_ROOT}`));
   }
 
-  async generateResponseWithModel(userMessage: string, options: LocalGenerationOptions = {}): Promise<string> {
+  async generateResponseWithModelDetailed(userMessage: string, options: LocalGenerationOptions = {}): Promise<LocalGenerationResult> {
     await this.ready;
     if (this.generating) throw new Error('النموذج مشغول بطلب آخر. حاول بعد انتهاء التوليد.');
     if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
@@ -451,12 +453,16 @@ export class LocalModelManager {
       const speed = Number(result.timings?.predicted_per_second);
       if (result.tool_calls?.length) options.onToolCalls?.(result.tool_calls);
       if (Number.isFinite(count) && count >= 0) options.onStats?.({ tokens: count, tokensPerSecond: Number.isFinite(speed) ? speed : 0 });
-      return (result.content ?? result.text).trim();
+      return { text: (result.content ?? result.text).trim(), reasoning: result.reasoning_content?.trim() || undefined };
     } catch (error) {
       throw new Error(`فشل توليد GGUF عبر llama.cpp: ${String(error)}`);
     } finally {
       this.generating = false;
     }
+  }
+
+  async generateResponseWithModel(userMessage: string, options: LocalGenerationOptions = {}): Promise<string> {
+    return (await this.generateResponseWithModelDetailed(userMessage, options)).text;
   }
 
   isGenerating(): boolean { return this.generating; }

@@ -12,10 +12,12 @@ type AttachmentProgress = {
 export function ProcessingBubbles({
   isThinking,
   attachmentProgress,
+  reasoning,
   isDark,
 }: {
   isThinking: boolean;
   attachmentProgress: AttachmentProgress | null;
+  reasoning?: string;
   isDark: boolean;
 }) {
   const [thinkingExpanded, setThinkingExpanded] = useState(false);
@@ -33,7 +35,7 @@ export function ProcessingBubbles({
     };
   }, [attachmentProgress, isThinking, rotation]);
 
-  if (!isThinking && !attachmentProgress) return null;
+  if (!isThinking && !attachmentProgress && !reasoning) return null;
   const spin = rotation.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   const current = attachmentProgress ? Math.max(0, attachmentProgress.current) : 0;
   const total = attachmentProgress ? Math.max(1, attachmentProgress.total) : 1;
@@ -74,6 +76,18 @@ export function ProcessingBubbles({
           <View style={styles.dots}><View style={styles.dot} /><View style={[styles.dot, { opacity: 0.65 }]} /><View style={[styles.dot, { opacity: 0.35 }]} /></View>
         </View>
       )}
+      {reasoning && (
+        <View style={[styles.bubble, { backgroundColor: isDark ? '#211D3A' : '#FAF7FF', borderColor: isDark ? '#493B76' : '#E6DAFF' }]}>
+          <MaterialIcons name="psychology" size={18} color="#7C4DFF" />
+          <View style={styles.body}>
+            <TouchableOpacity onPress={() => setThinkingExpanded((value) => !value)} style={styles.thinkingHeader} accessibilityLabel={thinkingExpanded ? 'طي reasoning' : 'عرض reasoning'}>
+              <Text style={[styles.title, { color: isDark ? '#EEE8FF' : '#4D347A' }]}>تفكير النموذج الفعلي</Text>
+              <MaterialIcons name={thinkingExpanded ? 'expand-less' : 'expand-more'} size={18} color="#7C4DFF" />
+            </TouchableOpacity>
+            {thinkingExpanded && <Text selectable style={[styles.reasoningText, { color: isDark ? '#E7DFFF' : '#4D347A' }]}>{reasoning}</Text>}
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -84,6 +98,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 3 },
   title: { fontSize: 12, fontWeight: '800' },
   subtitle: { fontSize: 11, lineHeight: 16 },
+  reasoningText: { fontSize: 12, lineHeight: 19, marginTop: 6 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden', marginTop: 4 },
   fill: { height: '100%', borderRadius: 2, backgroundColor: '#4285F4' },
   percent: { fontSize: 11, fontWeight: '800', minWidth: 32, textAlign: 'right' },

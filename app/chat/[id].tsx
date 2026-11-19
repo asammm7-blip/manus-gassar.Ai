@@ -52,6 +52,8 @@ export default function ChatScreen() {
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' } | null>(null);
+  const [thinkingEnabled, setThinkingEnabled] = useState(false);
+  const [webEnabled, setWebEnabled] = useState(false);
   const [isAutoSendingDraft, setIsAutoSendingDraft] = useState(false);
   const [transitionMessageId, setTransitionMessageId] = useState<string | null>(null);
   const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
@@ -124,7 +126,7 @@ export default function ChatScreen() {
       try {
         const result = await sendMessage(draft.content, draft.attachments, (progress) => {
           if (isCurrent()) setAttachmentProgress(progress);
-        });
+        }, { thinking: thinkingEnabled, web: webEnabled });
         if (!isCurrent()) return;
         if (result.accepted) {
           setTransitionMessageId(result.userMessageId ?? null);
@@ -147,7 +149,7 @@ export default function ChatScreen() {
 
     void sendDraftAutomatically();
     return () => { cancelled = true; };
-  }, [conversationId, params.draftId, sendMessage, state.currentConversation?.id]);
+  }, [conversationId, params.draftId, sendMessage, state.currentConversation?.id, thinkingEnabled, webEnabled]);
 
   useEffect(() => {
     if (!transitionMessageId) return;
@@ -183,7 +185,7 @@ export default function ChatScreen() {
       const onAttachmentProgress: AttachmentProgressCallback = (progress) => { if (isCurrent()) setAttachmentProgress(progress); };
       const result = editingMessageId
         ? await editUserMessage(editingMessageId, inputText, attachments)
-        : await sendMessage(inputText, attachments, onAttachmentProgress);
+        : await sendMessage(inputText, attachments, onAttachmentProgress, { thinking: thinkingEnabled, web: webEnabled });
       if (!isCurrent()) return;
       if (result.accepted) {
         setInputText(''); setAttachments([]); setEditingMessageId(null);
@@ -375,6 +377,9 @@ export default function ChatScreen() {
                     <Text selectable style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>{message.modelName || state.activeModel?.name || 'Gassar.AI'}</Text>
                   </View>
                 )}
+                {message.role === 'assistant' && message.reasoning && (
+                  <ProcessingBubbles isThinking={false} attachmentProgress={null} reasoning={message.reasoning} isDark={isDark} />
+                )}
                 <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
                   backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
                   borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
@@ -488,6 +493,24 @@ export default function ChatScreen() {
           )}
 
           <View style={styles.inputContainer}>
+            <TouchableOpacity
+              style={[styles.featureButton, thinkingEnabled && styles.featureButtonActive]}
+              onPress={() => setThinkingEnabled((value) => !value)}
+              disabled={state.isLoading}
+              accessibilityLabel={thinkingEnabled ? 'إيقاف وضع التفكير' : 'تفعيل وضع التفكير'}
+            >
+              <MaterialIcons name="psychology" size={19} color={thinkingEnabled ? '#FFFFFF' : '#7C4DFF'} />
+              <Text style={[styles.featureButtonText, thinkingEnabled && styles.featureButtonTextActive]}>تفكير</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.featureButton, webEnabled && styles.webButtonActive]}
+              onPress={() => setWebEnabled((value) => !value)}
+              disabled={state.isLoading}
+              accessibilityLabel={webEnabled ? 'إيقاف البحث في الويب' : 'تفعيل البحث في الويب'}
+            >
+              <MaterialIcons name="language" size={18} color={webEnabled ? '#FFFFFF' : '#0F9D8A'} />
+              <Text style={[styles.featureButtonText, webEnabled && styles.featureButtonTextActive]}>الويب</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.mediaButton} onPress={() => setIsMediaMenuOpen(true)} disabled={state.isLoading}>
               <MaterialIcons name="add" size={22} color="#4285F4" />
             </TouchableOpacity>
@@ -839,6 +862,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#F1F3F4',
   },
+  featureButton: {
+    minWidth: 56,
+    height: 40,
+    paddingHorizontal: 8,
+    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    backgroundColor: '#F1F3F4',
+    borderWidth: 1,
+    borderColor: '#E3E7EF',
+  },
+  featureButtonActive: { backgroundColor: '#7C4DFF', borderColor: '#7C4DFF' },
+  webButtonActive: { backgroundColor: '#0F9D8A', borderColor: '#0F9D8A' },
+  featureButtonText: { fontSize: 11, fontWeight: '800', color: '#344054' },
+  featureButtonTextActive: { color: '#FFFFFF' },
   listeningButton: {
     backgroundColor: '#EA433522',
   },
