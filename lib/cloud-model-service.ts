@@ -25,58 +25,91 @@ export interface CloudGenerationOptions {
   maxOutputTokens?: number;
   timeoutMs?: number;
   attachments?: PreparedInlineAttachment[];
+  thinking?: boolean;
 }
 
 const CLOUD_KEY_PREFIX = 'gassar_cloud_api_key_';
 
 const CLOUD_MODELS: CloudModelDefinition[] = [
   {
-    id: 'cloud-gemini-2-5-flash',
-    provider: 'gemini',
-    model: 'gemini-2.5-flash',
-    name: 'Gemini 2.5 Flash',
-    description: 'سريع ومتوازن من Google Gemini',
+    id: 'cloud-gemini-3-8-flash', provider: 'gemini', model: 'gemini-3.8-flash',
+    name: 'Gemini 3.8 Flash', description: 'نموذج Google السريع متعدد الوسائط مع أدوات وتفكير متقدم',
     capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
   },
   {
-    id: 'cloud-gemini-2-5-flash-lite',
-    provider: 'gemini',
-    model: 'gemini-2.5-flash-lite',
-    name: 'Gemini 2.5 Flash-Lite',
-    description: 'خفيف وسريع للاستخدام اليومي',
-    capabilities: { vision: true, tools: true, reasoning: false, thinking: false, embeddings: false },
-  },
-  {
-    id: 'cloud-openai-gpt-4o-mini',
-    provider: 'openai',
-    model: 'gpt-4o-mini',
-    name: 'GPT-4o mini',
-    description: 'نموذج OpenAI سريع واقتصادي',
-    capabilities: { vision: true, tools: true, reasoning: false, thinking: false, embeddings: false },
-  },
-  {
-    id: 'cloud-openai-gpt-4-1-mini',
-    provider: 'openai',
-    model: 'gpt-4.1-mini',
-    name: 'GPT-4.1 mini',
-    description: 'فهم قوي وسياق طويل عبر OpenAI',
+    id: 'cloud-gemini-3-6-flash', provider: 'gemini', model: 'gemini-3.6-flash',
+    name: 'Gemini 3.6 Flash', description: 'سرعة عالية وتوازن ممتاز للمهام اليومية',
     capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
   },
   {
-    id: 'cloud-anthropic-haiku',
-    provider: 'anthropic',
-    model: 'claude-3-5-haiku-latest',
-    name: 'Claude 3.5 Haiku',
-    description: 'ردود سريعة وكتابة جيدة من Anthropic',
-    capabilities: { vision: false, tools: true, reasoning: false, thinking: false, embeddings: false },
+    id: 'cloud-gemini-3-5-flash-lite', provider: 'gemini', model: 'gemini-3.5-flash-lite',
+    name: 'Gemini 3.5 Flash-Lite', description: 'خيار اقتصادي سريع للطلبات الكثيفة',
+    capabilities: { vision: true, tools: true, reasoning: false, thinking: false, embeddings: false },
   },
   {
-    id: 'cloud-openrouter-deepseek',
-    provider: 'openrouter',
-    model: 'deepseek/deepseek-chat',
-    name: 'DeepSeek Chat',
-    description: 'نموذج متعدد الخيارات عبر OpenRouter',
-    capabilities: { vision: false, tools: false, reasoning: true, thinking: true, embeddings: false },
+    id: 'cloud-gemma-4-31b', provider: 'gemini', model: 'gemma-4-31b-it',
+    name: 'Gemma 4 31B IT', description: 'نموذج Google المفتوح للتفكير والبرمجة والمهام متعددة الوسائط',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-gemma-4-26b-a4b', provider: 'gemini', model: 'gemma-4-26b-a4b-it',
+    name: 'Gemma 4 26B A4B IT', description: 'Gemma مفتوح أخف مع دعم التفكير والصور والأدوات',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-gemini-3-1-pro-preview', provider: 'gemini', model: 'gemini-3.1-pro-preview',
+    name: 'Gemini 3.1 Pro Preview', description: 'للمهام المعقدة والبرمجة والاستدلال المتقدم',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-openai-gpt-6-2-astra', provider: 'openai', model: 'gpt-6.2-astra',
+    name: 'GPT-6.2 Astra', description: 'أقوى نماذج OpenAI للاستدلال والبرمجة والوكلاء',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-openai-gpt-6-2-sol', provider: 'openai', model: 'gpt-6.2-sol',
+    name: 'GPT-6.2 Sol', description: 'نموذج OpenAI متوازن للاستخدام اليومي والوكلاء',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-openai-gpt-6-1-terra', provider: 'openai', model: 'gpt-6.1-terra',
+    name: 'GPT-6.1 Terra', description: 'سريع وفعال للاستدلال البصري والكتابة الدقيقة',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-openai-gpt-6-luna', provider: 'openai', model: 'gpt-6-luna',
+    name: 'GPT-6 Luna', description: 'خيار اقتصادي للمهام الكثيفة والاستجابات السريعة',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-anthropic-fable-5-2', provider: 'anthropic', model: 'claude-fable-5-2',
+    name: 'Claude Fable 5.2', description: 'استدلال عميق ووكلاء للمهام طويلة الأفق',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-anthropic-opus-5-5', provider: 'anthropic', model: 'claude-opus-5-5',
+    name: 'Claude Opus 5.5', description: 'أعمال البرمجة والمعرفة والوكلاء طويلة التشغيل',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-anthropic-sonnet-5-5', provider: 'anthropic', model: 'claude-sonnet-5-5',
+    name: 'Claude Sonnet 5.5', description: 'توازن قوي بين السرعة والذكاء',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-anthropic-haiku-5-5', provider: 'anthropic', model: 'claude-haiku-5-5',
+    name: 'Claude Haiku 5.5', description: 'الأسرع للمهام عالية الحجم والاستخراج والتصنيف',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-openrouter-auto', provider: 'openrouter', model: 'openrouter/auto',
+    name: 'OpenRouter Auto', description: 'اختيار تلقائي لنموذج مناسب عبر OpenRouter',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
+  },
+  {
+    id: 'cloud-openrouter-free', provider: 'openrouter', model: 'openrouter/free',
+    name: 'OpenRouter Free Router', description: 'موجّه النماذج المجانية المتاحة لحسابك',
+    capabilities: { vision: true, tools: true, reasoning: true, thinking: true, embeddings: false },
   },
 ];
 
@@ -179,7 +212,7 @@ export class CloudModelService {
 
     switch (options.provider) {
       case 'gemini': return this.generateGemini(apiKey, options);
-      case 'openai': return this.generateOpenAI(apiKey, options);
+      case 'openai': return /^gpt-6(?:\.|-|$)/.test(options.model) ? this.generateOpenAIResponses(apiKey, options) : this.generateOpenAI(apiKey, options);
       case 'anthropic': return this.generateAnthropic(apiKey, options);
       case 'openrouter': return this.generateOpenAI(apiKey, options, 'https://openrouter.ai/api/v1/chat/completions');
     }
@@ -209,6 +242,7 @@ export class CloudModelService {
           temperature: options.temperature ?? 0.7,
           topP: options.topP ?? 0.95,
           maxOutputTokens: options.maxOutputTokens ?? 2048,
+          ...(options.thinking && /^gemma-4/.test(options.model) ? { thinkingConfig: { thinkingLevel: 'high' } } : {}),
         },
       }),
     }, options.timeoutMs);
@@ -216,6 +250,25 @@ export class CloudModelService {
     const data = await response.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
     if (!text) throw new Error('لم يرجع Gemini نصاً صالحاً');
+    return text;
+  }
+
+
+  private async generateOpenAIResponses(apiKey: string, options: CloudGenerationOptions): Promise<string> {
+    const input = [
+      ...(options.systemPrompt ? [{ role: 'system', content: [{ type: 'input_text', text: options.systemPrompt }] }] : []),
+      ...(options.history || []).map((message) => ({ role: message.role, content: [{ type: message.role === 'user' ? 'input_text' : 'output_text', text: message.content }] })),
+      { role: 'user', content: [{ type: 'input_text', text: options.userMessage }, ...(options.attachments || []).filter((a) => a.type === 'image').map((a) => ({ type: 'input_image', image_url: `data:${a.mimeType};base64,${a.base64}` }))] },
+    ];
+    const response = await fetchWithTimeout('https://api.openai.com/v1/responses', {
+      method: 'POST', signal: options.signal,
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: options.model, input, max_output_tokens: options.maxOutputTokens ?? 2048, ...(options.thinking ? { reasoning: { effort: 'high' } } : {}) }),
+    }, options.timeoutMs);
+    if (!response.ok) throw await parseError(response, 'openai');
+    const data = await response.json() as { output_text?: string; output?: { content?: { type?: string; text?: string }[] }[] };
+    const text = data.output_text?.trim() || data.output?.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text || '').join('').trim();
+    if (!text) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
     return text;
   }
 
@@ -270,7 +323,7 @@ export class CloudModelService {
       signal: options.signal,
       headers: {
         'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
+        'anthropic-version': '2026-10-21',
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -285,6 +338,7 @@ export class CloudModelService {
         temperature: options.temperature ?? 0.7,
         top_p: options.topP ?? 0.95,
         max_tokens: options.maxOutputTokens ?? 2048,
+        ...(options.thinking ? { thinking: { type: 'adaptive' } } : {}),
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'anthropic');
