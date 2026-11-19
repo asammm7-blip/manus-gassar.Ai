@@ -11,6 +11,7 @@ import { ChatController } from '@/src/chat/chat-controller';
 import { selectConversations } from '@/src/chat/chat-data';
 import { exportBackup, parseBackup, previewBackup } from '@/src/chat/backup';
 import type { ConnectionMode } from '@/src/chat/connection-mode';
+import { formatWebContext, searchWeb } from './web-search-service';
 export type { Message, Conversation, ModelSettings } from '@/src/chat/chat-data';
 export type { SendResult } from '@/src/chat/chat-controller';
 
@@ -24,6 +25,8 @@ function makeController() {
     generate: async (request, signal) => {
       if (signal.aborted) throw new Error('cancelled');
       const s = request.settings;
+      const webContext = request.features.web ? formatWebContext(await searchWeb(request.prompt)) : '';
+      const promptWithWeb = request.prompt + webContext;
       if (request.route === 'local') {
         const makeContent = (text: string, attachments?: { type: 'image' | 'file'; mimeType: string; base64: string }[]) => {
           const images = (attachments ?? []).filter((attachment) => attachment.type === 'image');
@@ -31,15 +34,15 @@ function makeController() {
             ? [{ type: 'text' as const, text }, ...images.map((image) => ({ type: 'image_url' as const, image_url: { url: `data:${image.mimeType};base64,${image.base64}` } }))]
             : text;
         };
-        return localModelManager.generateResponseWithModelDetailed(request.prompt, {
+        return localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
           systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP, nPredict: s.nPredict,
-          userContent: makeContent(request.prompt, request.attachments),
+          userContent: makeContent(promptWithWeb, request.attachments),
           history: request.history.map((item) => ({ ...item, content: makeContent(item.content, item.attachments) })),
           tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
         });
       }
       return cloudModelService.generateResponse({ provider: request.model.provider!, model: request.model.remoteModel!,
-        userMessage: request.prompt, systemPrompt: s.systemInstructions, history: request.history, attachments: request.attachments,
+        userMessage: promptWithWeb, systemPrompt: s.systemInstructions, history: request.history, attachments: request.attachments,
         temperature: s.temperature, topP: s.topP, maxOutputTokens: s.nPredict, signal });
     },
   });
