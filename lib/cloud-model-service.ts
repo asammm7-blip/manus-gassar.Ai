@@ -28,6 +28,8 @@ export interface CloudGenerationOptions {
   thinking?: boolean;
 }
 
+export type CloudGenerationResult = { text: string; reasoning?: string };
+
 export type CloudAccessCode = 'missing_key' | 'billing_required' | 'forbidden' | 'not_found' | 'network' | 'invalid_key' | 'unknown';
 
 export type CloudAccessResult =
@@ -200,6 +202,12 @@ function accessMessage(provider: CloudProvider, code: CloudAccessCode, status?: 
   return `${prefix}${detail ? `: ${detail}` : ''}`;
 }
 
+function makeGenerationResult(text: string, reasoning?: string): string | CloudGenerationResult {
+  const cleanText = text.trim();
+  const cleanReasoning = reasoning?.trim();
+  return cleanReasoning ? { text: cleanText, reasoning: cleanReasoning } : cleanText;
+}
+
 async function parseError(response: Response, provider: CloudProvider): Promise<CloudProviderError> {
   const detail = await readErrorDetail(response);
   const code = classifyAccessError(provider, response.status, detail);
@@ -277,7 +285,7 @@ export class CloudModelService {
     }
   }
 
-  async generateResponse(options: CloudGenerationOptions): Promise<string> {
+  async generateResponse(options: CloudGenerationOptions): Promise<string | CloudGenerationResult> {
     const apiKey = await getStoredApiKey(keyName(options.provider));
     if (!apiKey) throw new Error(`لم يتم حفظ مفتاح ${providerLabels[options.provider]}`);
 
@@ -289,7 +297,7 @@ export class CloudModelService {
     }
   }
 
-  private async generateGemini(apiKey: string, options: CloudGenerationOptions): Promise<string> {
+  private async generateGemini(apiKey: string, options: CloudGenerationOptions): Promise<string | CloudGenerationResult> {
     const history = (options.history || []).map((message) => ({
       role: message.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: message.content }, ...(message.attachments || []).map(a => ({ inlineData: { mimeType: a.mimeType, data: a.base64 } }))],
@@ -318,14 +326,16 @@ export class CloudModelService {
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'gemini');
-    const data = await response.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
+    const data = await response.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    const text = parts.filter((part) => !part.thought).map((part) => part.text || '').join('').trim();
+    const reasoning = parts.filter((part) => part.thought).map((part) => part.text || '').join('').trim();
     if (!text) throw new Error('لم يرجع Gemini نصاً صالحاً');
-    return text;
+    return makeGenerationResult(text, reasoning);
   }
 
 
-  private async generateOpenAIResponses(apiKey: string, options: CloudGenerationOptions): Promise<string> {
+  private async generateOpenAIResponses(apiKey: string, options: CloudGenerationOptions): Promise<string | CloudGenerationResult> {
     const input = [
       ...(options.systemPrompt ? [{ role: 'system', content: [{ type: 'input_text', text: options.systemPrompt }] }] : []),
       ...(options.history || []).map((message) => ({ role: message.role, content: [{ type: message.role === 'user' ? 'input_text' : 'output_text', text: message.content }] })),
@@ -337,13 +347,15 @@ export class CloudModelService {
       body: JSON.stringify({ model: options.model, input, max_output_tokens: options.maxOutputTokens ?? 2048, ...(options.thinking ? { reasoning: { effort: 'high' } } : {}) }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'openai');
-    const data = await response.json() as { output_text?: string; output?: { content?: { type?: string; text?: string }[] }[] };
-    const text = data.output_text?.trim() || data.output?.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text || '').join('').trim();
+    const data = await response.json() as { output_text?: string; output?: { type?: string; summary?: { text?: string }[]; content?: { type?: string; text?: string }[] }[] };
+    const output = data.output || [];
+    const text = data.output_text?.trim() || output.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text || '').join('').trim();
+    const reasoning = output.filter((item) => item.type === 'reasoning').flatMap((item) => item.summary || []).map((item) => item.text || '').join('\n').trim();
     if (!text) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
-    return text;
+    return makeGenerationResult(text, reasoning);
   }
 
-  private async generateOpenAI(apiKey: string, options: CloudGenerationOptions, endpoint = 'https://api.openai.com/v1/chat/completions'): Promise<string> {
+  private async generateOpenAI(apiKey: string, options: CloudGenerationOptions, endpoint = 'https://api.openai.com/v1/chat/completions'): Promise<string | CloudGenerationResult> {
     const userContent = [
       { type: 'text', text: options.userMessage },
       ...(options.attachments || []).filter((attachment) => attachment.type === 'image').map((attachment) => ({
@@ -375,13 +387,14 @@ export class CloudModelService {
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, options.provider);
-    const data = await response.json() as { choices?: { message?: { content?: string } }[] };
-    const text = data.choices?.[0]?.message?.content?.trim();
+    const data = await response.json() as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
+    const message = data.choices?.[0]?.message;
+    const text = message?.content?.trim();
     if (!text) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
-    return text;
+    return makeGenerationResult(text, message?.reasoning_content);
   }
 
-  private async generateAnthropic(apiKey: string, options: CloudGenerationOptions): Promise<string> {
+  private async generateAnthropic(apiKey: string, options: CloudGenerationOptions): Promise<string | CloudGenerationResult> {
     const userContent = [
       { type: 'text', text: options.userMessage },
       ...(options.attachments || []).filter((attachment) => attachment.type === 'image').map((attachment) => ({
@@ -413,10 +426,11 @@ export class CloudModelService {
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'anthropic');
-    const data = await response.json() as { content?: { type?: string; text?: string }[] };
+    const data = await response.json() as { content?: { type?: string; text?: string; thinking?: string }[] };
     const text = data.content?.filter((part) => part.type === 'text').map((part) => part.text || '').join('').trim();
+    const reasoning = data.content?.filter((part) => part.type === 'thinking').map((part) => part.thinking || part.text || '').join('\n').trim();
     if (!text) throw new Error('لم يرجع Claude نصاً صالحاً');
-    return text;
+    return makeGenerationResult(text, reasoning);
   }
 }
 

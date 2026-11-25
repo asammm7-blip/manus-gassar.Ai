@@ -34,7 +34,7 @@ import { useAppSettings } from '@/lib/app-settings-context';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import type { AttachmentProgressCallback } from '@/lib/attachment-service';
 import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
-import { ProcessingBubbles } from '@/components/processing-bubbles';
+import { AttachmentProcessingBubble, ReasoningBubble, ThinkingProgressBubble } from '@/components/processing-bubbles';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -355,7 +355,6 @@ export default function ChatScreen() {
               <Text style={[styles.autoSendStatusText, { color: isDark ? '#D7E5FF' : '#2457A6' }]}>جاري إرسال السؤال إلى النموذج…</Text>
             </View>
           )}
-          <ProcessingBubbles isThinking={routeLoading} attachmentProgress={attachmentProgress} isDark={isDark} />
           {/* المحادثات */}
           {state.currentConversation && state.currentConversation.messages.length > 0 ? (
             state.currentConversation.messages.map((message) => (
@@ -377,9 +376,7 @@ export default function ChatScreen() {
                     <Text selectable style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>{message.modelName || state.activeModel?.name || 'Gassar.AI'}</Text>
                   </View>
                 )}
-                {message.role === 'assistant' && message.reasoning && (
-                  <ProcessingBubbles isThinking={false} attachmentProgress={null} reasoning={message.reasoning} isDark={isDark} />
-                )}
+                {message.role === 'assistant' && <ReasoningBubble reasoning={message.reasoning} isDark={isDark} />}
                 <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
                   backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
                   borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
@@ -404,6 +401,12 @@ export default function ChatScreen() {
                 {message.role === 'user' ? (
                   <View>
                     <UserMessageActions content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
+                    {message.generationStatus === 'pending' && routeLoading && (
+                      <View style={styles.messageProcessingGroup}>
+                        <AttachmentProcessingBubble progress={attachmentProgress} isDark={isDark} />
+                        <ThinkingProgressBubble isDark={isDark} />
+                      </View>
+                    )}
                     {(message.generationStatus === 'failed' || message.generationStatus === 'cancelled') && <TouchableOpacity disabled={state.isLoading} onPress={() => void runGenerationAction(() => retryMessage(message.id))} accessibilityLabel="إعادة محاولة السؤال دون تكراره"><Text style={{ color: '#4285F4', padding: 12 }}>إعادة المحاولة</Text></TouchableOpacity>}
                   </View>
                 ) : (
@@ -762,6 +765,11 @@ const styles = StyleSheet.create({
   assistantMessageGroup: {
     alignItems: 'flex-start',
     marginBottom: 18,
+  },
+  messageProcessingGroup: {
+    width: '100%',
+    marginTop: 4,
+    gap: 8,
   },
   assistantMeta: {
     flexDirection: 'row',

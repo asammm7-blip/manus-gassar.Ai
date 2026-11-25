@@ -67,6 +67,20 @@ describe('CloudModelService', () => {
     await expect(service.testConnection('openai')).resolves.toMatchObject({ ok: false, code: 'missing_key' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('keeps Gemini thought parts separate from the assistant answer', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [
+        { text: 'تحليل داخلي', thought: true },
+        { text: 'الإجابة النهائية' },
+      ] } }] }),
+    })));
+
+    const result = await new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'سؤال', thinking: true });
+    expect(result).toEqual({ text: 'الإجابة النهائية', reasoning: 'تحليل داخلي' });
+  });
 });
 
 describe('stage02 historic attachment payload integration', () => {
