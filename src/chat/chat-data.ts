@@ -36,7 +36,7 @@ const modelSchema = z.object({ id, name: z.string().max(1024), path: z.string().
   type: z.enum(['language', 'vision', 'embedding', 'image-generation']), isLoaded: z.boolean(), isActive: z.boolean(),
   version: z.string().max(256), description: z.string().max(16000), source: z.enum(['local', 'cloud']).optional(),
   provider: z.enum(['gemini', 'openai', 'anthropic', 'openrouter']).optional(), remoteModel: z.string().max(256).optional(),
-  capabilities: z.object({ vision: z.boolean(), thinking: z.boolean(), tools: z.boolean(), embeddings: z.boolean(),
+  capabilities: z.object({ vision: z.boolean().default(false), thinking: z.boolean().default(false), tools: z.boolean().default(false), embeddings: z.boolean().default(false),
     multimodalProjector: z.string().max(8192).optional() }).optional() });
 const branchSchema = z.object({ id, label: z.string().max(256), createdAt: time, messages: z.array(messageSchema).max(10000) })
   .refine(b => new Set(b.messages.map(m => m.id)).size === b.messages.length, 'معرف رسالة فرع مكرر');

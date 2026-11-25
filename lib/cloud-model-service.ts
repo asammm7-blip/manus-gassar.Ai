@@ -28,6 +28,26 @@ export interface CloudGenerationOptions {
   thinking?: boolean;
 }
 
+export type CloudAccessCode = 'missing_key' | 'billing_required' | 'forbidden' | 'not_found' | 'network' | 'invalid_key' | 'unknown';
+
+export type CloudAccessResult =
+  | { ok: true; provider: CloudProvider; model: string }
+  | { ok: false; provider: CloudProvider; model: string; code: CloudAccessCode; status?: number; message: string };
+
+export class CloudProviderError extends Error {
+  readonly provider: CloudProvider;
+  readonly status?: number;
+  readonly code: CloudAccessCode;
+
+  constructor(provider: CloudProvider, code: CloudAccessCode, message: string, status?: number) {
+    super(message);
+    this.name = 'CloudProviderError';
+    this.provider = provider;
+    this.status = status;
+    this.code = code;
+  }
+}
+
 const CLOUD_KEY_PREFIX = 'gassar_cloud_api_key_';
 
 const CLOUD_MODELS: CloudModelDefinition[] = [
@@ -152,7 +172,7 @@ async function deleteStoredApiKey(key: string): Promise<void> {
   webApiKeys.delete(key);
 }
 
-async function parseError(response: Response, provider: CloudProvider): Promise<Error> {
+async function readErrorDetail(response: Response): Promise<string> {
   let detail = '';
   try {
     const data = await response.json() as { error?: { message?: string } | string; message?: string };
@@ -161,10 +181,29 @@ async function parseError(response: Response, provider: CloudProvider): Promise<
   } catch {
     detail = '';
   }
-  const billingHint = provider === 'gemini' && response.status === 403 && /billing|free tier|paid tier|project/i.test(detail)
-    ? '؛ مشروع Google لا يملك فوترة أو وصولاً إلى Gemini API. فعّل Billing في Google AI Studio أو اختر مزوداً سحابياً آخر.'
-    : '';
-  return new Error(`${providerLabels[provider]} رفض الطلب (${response.status})${detail ? `: ${detail}` : ''}${billingHint}`);
+  return detail;
+}
+
+function classifyAccessError(provider: CloudProvider, status: number, detail: string): CloudAccessCode {
+  if (status === 401) return 'invalid_key';
+  if (status === 403 && (provider === 'gemini' || /billing|free tier|paid tier|project|quota/i.test(detail))) return 'billing_required';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'not_found';
+  return 'unknown';
+}
+
+function accessMessage(provider: CloudProvider, code: CloudAccessCode, status?: number, detail = ''): string {
+  if (provider === 'gemini' && code === 'billing_required') {
+    return 'Google لا يملك فوترة أو صلاحية Gemini API لهذا المشروع. فعّل Billing في Google AI Studio أو اختر مزوداً سحابياً آخر.';
+  }
+  const prefix = `${providerLabels[provider]} رفض اختبار الاتصال${status ? ` (${status})` : ''}`;
+  return `${prefix}${detail ? `: ${detail}` : ''}`;
+}
+
+async function parseError(response: Response, provider: CloudProvider): Promise<CloudProviderError> {
+  const detail = await readErrorDetail(response);
+  const code = classifyAccessError(provider, response.status, detail);
+  return new CloudProviderError(provider, code, accessMessage(provider, code, response.status, detail), response.status);
 }
 
 async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<Response> {
@@ -204,6 +243,38 @@ export class CloudModelService {
 
   async removeApiKey(provider: CloudProvider): Promise<void> {
     await deleteStoredApiKey(keyName(provider));
+  }
+
+  async testConnection(provider: CloudProvider, model?: string): Promise<CloudAccessResult> {
+    const selectedModel = model || this.getAvailableModels().find((item) => item.provider === provider)?.model || '';
+    const apiKey = await getStoredApiKey(keyName(provider));
+    if (!apiKey) return { ok: false, provider, model: selectedModel, code: 'missing_key', message: `لم يتم حفظ مفتاح ${providerLabels[provider]}.` };
+
+    let url: string;
+    let headers: Record<string, string>;
+    if (provider === 'gemini') {
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}?key=${encodeURIComponent(apiKey)}`;
+      headers = {};
+    } else if (provider === 'openai') {
+      url = `https://api.openai.com/v1/models/${encodeURIComponent(selectedModel)}`;
+      headers = { Authorization: `Bearer ${apiKey}` };
+    } else if (provider === 'anthropic') {
+      url = `https://api.anthropic.com/v1/models/${encodeURIComponent(selectedModel)}`;
+      headers = { 'x-api-key': apiKey, 'anthropic-version': '2026-10-21' };
+    } else {
+      url = `https://openrouter.ai/api/v1/models/${encodeURIComponent(selectedModel)}`;
+      headers = { Authorization: `Bearer ${apiKey}`, 'HTTP-Referer': 'https://gassar.ai', 'X-Title': 'Gassar.AI' };
+    }
+
+    try {
+      const response = await fetchWithTimeout(url, { method: 'GET', headers }, 15_000);
+      if (response.ok) return { ok: true, provider, model: selectedModel };
+      const error = await parseError(response, provider);
+      return { ok: false, provider, model: selectedModel, code: error.code, status: error.status, message: error.message };
+    } catch (error) {
+      if (error instanceof CloudProviderError) return { ok: false, provider, model: selectedModel, code: error.code, status: error.status, message: error.message };
+      return { ok: false, provider, model: selectedModel, code: 'network', message: error instanceof Error ? error.message : 'تعذر الوصول إلى مزود الخدمة.' };
+    }
   }
 
   async generateResponse(options: CloudGenerationOptions): Promise<string> {
