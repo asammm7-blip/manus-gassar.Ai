@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ChatController } from '@/src/chat/chat-controller';
+import { ChatController, separateEmbeddedReasoning } from '@/src/chat/chat-controller';
 import { ChatRepository, dataKey, emptyEnvelope, namespaceFor, type Storage } from '@/src/chat/chat-repository';
 import { chatReducer, EMPTY_STORE, DEFAULT_MODEL_SETTINGS, conversationSchema, selectConversations, type Conversation, type Message } from '@/src/chat/chat-data';
 import { buildRequest, type BuiltRequest } from '@/src/chat/request-builder';
@@ -23,6 +23,13 @@ async function setup(generate = vi.fn(async (_request: BuiltRequest, _signal: Ab
   return { ...m, repo, c, generate };
 }
 describe('production normalized reducer and selectors', () => {
+  it('separates embedded think tags from visible assistant content', () => {
+    expect(separateEmbeddedReasoning('<think>اختيار الخطة</think>\nالنتيجة النهائية')).toEqual({
+      text: 'النتيجة النهائية', reasoning: 'اختيار الخطة',
+    });
+    expect(separateEmbeddedReasoning('النتيجة', 'تفكير صريح')).toEqual({ text: 'النتيجة', reasoning: 'تفكير صريح' });
+  });
+
   it('updates one record across select-away/back and persists feedback/versions', () => {
     let state = chatReducer(EMPTY_STORE, { type: 'hydrate', conversations: [conversation('A', [assistant()]), conversation('B')] });
     state = chatReducer(state, { type: 'patchMessage', id: 'A', messageId: 'a', patch: { content: 'new', feedback: 'up', versions: ['answer', 'new'], activeVersion: 1 } });

@@ -26,6 +26,25 @@ export type TtsVoice = {
   quality?: string;
 };
 
+function speechOptionsForVoice(voice: string): Pick<Speech.SpeechOptions, 'voice' | 'language'> {
+  if (voice === 'default') return {};
+  // Keep compatibility with the old language-only choices. Device voice
+  // identifiers must be passed through `voice`, not `language`.
+  if (voice === 'ar-SA' || voice === 'en-US') return { language: voice };
+  return { voice };
+}
+
+function describeSpeechError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  if (typeof error === 'string') return new Error(error);
+  if (error && typeof error === 'object') {
+    const value = error as { message?: unknown; error?: unknown };
+    const message = value.message ?? value.error;
+    if (typeof message === 'string' && message.trim()) return new Error(message);
+  }
+  return new Error('فشل محرك تحويل النص إلى كلام في Android. تحقق من تثبيت محرك Google أو Samsung وتنزيل اللغة المطلوبة.');
+}
+
 export type TtsPlaybackState = {
   activeId: string | null;
   status: 'idle' | 'speaking';
@@ -117,17 +136,17 @@ export async function speakResponseFor(id: string | null, text: string, settings
         const speechOptions: Speech.SpeechOptions = {
           // Do not force a vendor. Leaving language and voice unset delegates to
           // the Android default Google/Samsung TTS engine selected by the user.
-          ...(resolved.voice === 'default' ? {} : { language: resolved.voice }),
+          ...speechOptionsForVoice(resolved.voice),
           rate: resolved.rate,
           volume: resolved.volume,
           onDone: resolve,
           onStopped: resolve,
-          onError: (error) => reject(error instanceof Error ? error : new Error('فشل محرك تحويل النص إلى كلام.')),
+          onError: (error) => reject(describeSpeechError(error)),
         };
         try {
           Speech.speak(chunk, speechOptions);
         } catch (error) {
-          reject(error instanceof Error ? error : new Error(String(error)));
+          reject(describeSpeechError(error));
         }
       });
       if (generation !== speechGeneration) return;

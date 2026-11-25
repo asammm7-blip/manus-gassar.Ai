@@ -13,6 +13,17 @@ export interface ChatDependencies { repository: ChatRepository; uuid(): string; 
   cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; reader?: AttachmentReader;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
+
+/** Normalize providers that embed private reasoning in the visible content. */
+export function separateEmbeddedReasoning(text: string, reasoning?: string): { text: string; reasoning?: string } {
+  const explicit = reasoning?.trim();
+  const matches = [...text.matchAll(/<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi)];
+  const embedded = matches.map((match) => match[1].trim()).filter(Boolean).join('\n\n');
+  const visible = text.replace(/<(?:think|thinking|reasoning)>\s*[\s\S]*?\s*<\/(?:think|thinking|reasoning)>/gi, '').trim();
+  const combined = [explicit, embedded].filter(Boolean).join('\n\n').trim();
+  return combined ? { text: visible, reasoning: combined } : { text: visible };
+}
+
 export class ChatController {
   private state: ControllerState = { store: EMPTY_STORE, hydrated: false, namespace: 'guest', saveHistory: true, activeModel: null,
     modelSettings: { ...DEFAULT_MODEL_SETTINGS }, settingsByModel: {}, connectionMode: 'auto', error: null, pending: null, userMessages: [], warnings: [] };
@@ -152,8 +163,11 @@ export class ChatController {
       this.reduce({ type: 'put', conversation: { ...next, title: !next.messages.length ? target.content.trim().replace(/\s+/g, ' ').slice(0, 56) : next.title, messages: [...next.messages, target], updatedAt: Date.now() } }); accepted = true;
       await this.save(); if (!owns()) throw new Error('cancelled');
       const generated = await this.deps.generate(request, op.abort.signal);
-      const text = typeof generated === 'string' ? generated : generated.text;
-      const reasoning = typeof generated === 'string' ? undefined : generated.reasoning;
+      const generatedText = typeof generated === 'string' ? generated : generated.text;
+      const generatedReasoning = typeof generated === 'string' ? undefined : generated.reasoning;
+      const separated = separateEmbeddedReasoning(generatedText, generatedReasoning);
+      const text = separated.text;
+      const reasoning = separated.reasoning;
       if (!owns()) return { status: 'cancelled', accepted, reason: 'ألغي الطلب؛ النتيجة المتأخرة لم تحفظ.', conversationId: c.id, userMessageId: target.id };
       if (!text.trim()) throw new Error('empty');
       const versions = originalAssistant ? [...(originalAssistant.versions ?? [originalAssistant.content]), text] : undefined;

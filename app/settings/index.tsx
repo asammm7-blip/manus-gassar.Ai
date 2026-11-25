@@ -526,6 +526,7 @@ export default function SettingsScreen() {
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إعدادات الصوت</Text>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نوع الصوت</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تظهر هنا الأصوات المثبتة فعلياً في محرك Google أو Samsung. لا يضيف التطبيق حزمة صوت وهمية أو يحمّل صوتاً غير مثبت.</Text>
             <View style={styles.choiceRow}>
               {[
                 { id: 'default', label: 'افتراضي (محرك Android)' },
@@ -786,6 +787,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'right',
     marginTop: 4,
+  },
+  modalHint: {
+    fontSize: 11,
+    lineHeight: 17,
+    textAlign: 'right',
   },
   choiceRow: {
     flexDirection: 'row',

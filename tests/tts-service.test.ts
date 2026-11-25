@@ -57,4 +57,12 @@ describe('tts-service cancellation', () => {
 
     expect(speechState.speak).toHaveBeenCalledTimes(2);
   });
+
+  it('passes an installed Android voice identifier as voice, not language', async () => {
+    const pending = speakResponse('new response', { ...settings, voice: 'com.google.android.tts:eng-USA' });
+    await pending;
+    const options = speechState.speak.mock.calls[0][1] as { voice?: string; language?: string };
+    expect(options.voice).toBe('com.google.android.tts:eng-USA');
+    expect(options.language).toBeUndefined();
+  });
 });
