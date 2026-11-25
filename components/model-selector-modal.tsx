@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { localModelManager, LocalModel, ModelLoadingState } from '@/lib/local-model-manager';
@@ -103,6 +104,21 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
         return;
       }
       setSelectedModelId(model.id);
+      const access = await cloudModelService.testConnection(model.provider, model.model);
+      if (!access.ok) {
+        setSelectedModelId(null);
+        Alert.alert(
+          'تعذر تفعيل النموذج السحابي',
+          access.message + '\n\nلن يتم تفعيل النموذج أو حفظه كنموذج نشط حتى ينجح اختبار الاتصال.',
+          access.code === 'billing_required' && model.provider === 'gemini'
+            ? [
+              { text: 'إلغاء', style: 'cancel' as const },
+              { text: 'فتح Billing', onPress: () => void Linking.openURL('https://aistudio.google.com/billing') },
+            ]
+            : [{ text: 'حسناً', style: 'cancel' as const }],
+        );
+        return;
+      }
       onModelSelected({
         id: model.id,
         name: model.name,

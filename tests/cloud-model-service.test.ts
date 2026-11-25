@@ -43,6 +43,30 @@ describe('CloudModelService', () => {
     await service.removeApiKey('gemini');
     expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('gassar_cloud_api_key_gemini');
   });
+
+  it('returns a structured billing result instead of allowing Gemini activation after 403', async () => {
+    const service = new CloudModelService();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: { message: 'The Gemini API free tier is not available for this project. Please set up billing.' } }),
+    })));
+
+    const result = await service.testConnection('gemini', 'gemini-3.8-flash');
+    expect(result).toMatchObject({ ok: false, code: 'billing_required', status: 403 });
+    if (!result.ok) expect(result.message).toContain('Billing');
+  });
+
+  it('reports a missing key without making a network request', async () => {
+    const service = new CloudModelService();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(service.testConnection('openai')).resolves.toMatchObject({ ok: false, code: 'missing_key' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('stage02 historic attachment payload integration', () => {

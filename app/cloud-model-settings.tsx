@@ -13,7 +13,7 @@ import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
-import { cloudModelService, type CloudProvider } from '@/lib/cloud-model-service';
+import { cloudModelService, type CloudAccessResult, type CloudProvider } from '@/lib/cloud-model-service';
 
 const PROVIDERS: { id: CloudProvider; label: string; hint: string; icon: keyof typeof MaterialIcons.glyphMap; color: string }[] = [
   { id: 'gemini', label: 'Google Gemini', hint: 'AIza...', icon: 'auto-awesome', color: '#4285F4' },
@@ -30,8 +30,10 @@ export default function CloudModelSettingsScreen() {
   const [activeProvider, setActiveProvider] = useState<CloudProvider>('gemini');
   const [keyInput, setKeyInput] = useState('');
   const [configured, setConfigured] = useState<Record<CloudProvider, boolean>>({ gemini: false, openai: false, anthropic: false, openrouter: false });
+  const [connectionStatus, setConnectionStatus] = useState<Partial<Record<CloudProvider, CloudAccessResult>>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -43,6 +45,17 @@ export default function CloudModelSettingsScreen() {
     return () => { mounted = false; };
   }, []);
 
+  const testProvider = async (providerId: CloudProvider) => {
+    setIsTesting(true);
+    try {
+      const result = await cloudModelService.testConnection(providerId);
+      setConnectionStatus((current) => ({ ...current, [providerId]: result }));
+      return result;
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
   const handleSave = async () => {
     if (!keyInput.trim()) {
       Alert.alert('مفتاح API', 'أدخل المفتاح أولاً. لا يتم إرسال المفتاح إلى خادم Gassar.AI.');
@@ -53,12 +66,28 @@ export default function CloudModelSettingsScreen() {
       await cloudModelService.saveApiKey(activeProvider, keyInput);
       setConfigured((current) => ({ ...current, [activeProvider]: true }));
       setKeyInput('');
-      Alert.alert('تم الحفظ', `تم حفظ مفتاح ${cloudModelService.getProviderLabel(activeProvider)} بأمان على هذا الجهاز.`);
+      const result = await testProvider(activeProvider);
+      Alert.alert(
+        result.ok ? 'تم الحفظ والاتصال' : 'تم حفظ المفتاح لكن الاتصال غير متاح',
+        result.ok
+          ? `تم التحقق من الوصول إلى ${cloudModelService.getProviderLabel(activeProvider)} ويمكن اختيار النموذج الآن.`
+          : `${result.message}\n\nلن يتم تفعيل نموذج سحابي حتى ينجح الاختبار.`,
+      );
     } catch (error) {
       Alert.alert('تعذر الحفظ', String(error));
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleTest = async () => {
+    if (!configured[activeProvider]) {
+      Alert.alert('مفتاح API مطلوب', 'احفظ المفتاح أولاً ثم أعد اختبار الاتصال.');
+      return;
+    }
+    const result = await testProvider(activeProvider);
+    if (!result.ok) Alert.alert('فشل اختبار الاتصال', result.message);
+    else Alert.alert('الاتصال متاح', `يمكن الآن تفعيل نماذج ${cloudModelService.getProviderLabel(activeProvider)}.`);
   };
 
   const handleRemove = () => {
@@ -80,6 +109,7 @@ export default function CloudModelSettingsScreen() {
   };
 
   const provider = PROVIDERS.find((item) => item.id === activeProvider) || PROVIDERS[0];
+  const accessCode = (result?: CloudAccessResult) => result && !result.ok ? result.code : undefined;
 
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA', paddingTop: insets.top }]}>
@@ -114,8 +144,10 @@ export default function CloudModelSettingsScreen() {
                 <View style={[styles.providerIcon, { backgroundColor: `${item.color}22` }]}><MaterialIcons name={item.icon} size={22} color={item.color} /></View>
                 <Text style={[styles.providerLabel, { color: isDark ? '#E8EAED' : '#202124' }]}>{item.label}</Text>
                 <View style={styles.statusRow}>
-                  <View style={[styles.statusDot, { backgroundColor: configured[item.id] ? '#34A853' : '#9AA0A6' }]} />
-                  <Text style={[styles.statusText, { color: configured[item.id] ? '#34A853' : (isDark ? '#9AA0A6' : '#687076') }]}>{configured[item.id] ? 'مضبوط' : 'غير مضبوط'}</Text>
+                  <View style={[styles.statusDot, { backgroundColor: connectionStatus[item.id]?.ok ? '#34A853' : accessCode(connectionStatus[item.id]) === 'billing_required' ? '#D97706' : configured[item.id] ? '#4285F4' : '#9AA0A6' }]} />
+                  <Text style={[styles.statusText, { color: connectionStatus[item.id]?.ok ? '#34A853' : accessCode(connectionStatus[item.id]) === 'billing_required' ? '#D97706' : configured[item.id] ? '#4285F4' : (isDark ? '#9AA0A6' : '#687076') }]}>
+                    {connectionStatus[item.id]?.ok ? 'متاح' : accessCode(connectionStatus[item.id]) === 'billing_required' ? 'يحتاج Billing' : configured[item.id] ? 'مفتاح محفوظ · يحتاج اختبار' : 'غير مضبوط'}
+                  </Text>
                 </View>
               </TouchableOpacity>
             ))}
@@ -139,6 +171,10 @@ export default function CloudModelSettingsScreen() {
               <TouchableOpacity style={styles.saveButton} onPress={() => void handleSave()} disabled={isSaving}>
                 {isSaving ? <ActivityIndicator color="#FFFFFF" size="small" /> : <><MaterialIcons name="save" size={18} color="#FFFFFF" /><Text style={styles.saveText}>حفظ المفتاح</Text></>}
               </TouchableOpacity>
+              {configured[activeProvider] && <TouchableOpacity style={[styles.testButton, { borderColor: '#34A853' }]} onPress={() => void handleTest()} disabled={isTesting}>
+                {isTesting ? <ActivityIndicator color="#34A853" size="small" /> : <MaterialIcons name="wifi-tethering" size={18} color="#34A853" />}
+                <Text style={styles.testText}>اختبار الاتصال</Text>
+              </TouchableOpacity>}
               {configured[activeProvider] && <TouchableOpacity style={[styles.removeButton, { borderColor: '#EA4335' }]} onPress={handleRemove}><MaterialIcons name="delete-outline" size={18} color="#EA4335" /><Text style={styles.removeText}>حذف</Text></TouchableOpacity>}
             </View>
           </View>
@@ -174,6 +210,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 },
   saveButton: { minHeight: 42, borderRadius: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#4285F4' },
   saveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  testButton: { minHeight: 42, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  testText: { color: '#34A853', fontSize: 13, fontWeight: '700' },
   removeButton: { minHeight: 42, borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 5 },
   removeText: { color: '#EA4335', fontSize: 13, fontWeight: '700' },
 });
