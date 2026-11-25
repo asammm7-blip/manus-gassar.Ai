@@ -26,6 +26,7 @@ vi.mock('@/lib/app-settings-context', () => ({ useAppSettings: () => ({ fontScal
 vi.mock('expo-speech-recognition', () => ({ useSpeechRecognitionEvent: vi.fn(), ExpoSpeechRecognitionModule: { abort: vi.fn() } }));
 vi.mock('@/lib/android-speech-settings', () => ({ openSpeechRecognitionSettings: vi.fn() }));
 vi.mock('@/lib/chat-drafts', () => ({ getChatDraft: vi.fn(), removeChatDraft: vi.fn() }));
+vi.mock('@/lib/tts-service', () => ({ stopSpeaking: vi.fn() }));
 vi.mock('@/components/screen-container', () => ({ ScreenContainer: 'ScreenContainer' }));
 vi.mock('@/components/model-selector-modal', () => ({ ModelSelectorModal: 'ModelSelectorModal' }));
 vi.mock('@/components/media-menu', () => ({ MediaMenu: 'MediaMenu' }));

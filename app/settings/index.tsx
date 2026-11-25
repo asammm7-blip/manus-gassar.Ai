@@ -22,6 +22,7 @@ import { useThemeContext } from '@/lib/theme-provider';
 import { authService } from '@/lib/auth-service';
 import { useAppSettings, type FontFamily } from '@/lib/app-settings-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getAvailableTtsVoices, type TtsVoice } from '@/lib/tts-service';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -41,6 +42,7 @@ export default function SettingsScreen() {
   const [ttsRate, setTtsRate] = useState(0.95);
   const [ttsVolume, setTtsVolume] = useState(1);
   const [ttsVoice, setTtsVoice] = useState('default');
+  const [availableTtsVoices, setAvailableTtsVoices] = useState<TtsVoice[]>([]);
   const [saveHistory, setSaveHistory] = useState(true);
   const [showVoiceSettings, setShowVoiceSettings] = useState(false);
   const [showFontSettings, setShowFontSettings] = useState(false);
@@ -49,6 +51,13 @@ export default function SettingsScreen() {
   const isDark = colors.background === '#0D0D1A';
 
   useEffect(() => { setSaveHistory(state.saveHistory); }, [state.saveHistory]);
+  useEffect(() => {
+    let cancelled = false;
+    void getAvailableTtsVoices().then((voices) => {
+      if (!cancelled) setAvailableTtsVoices(voices);
+    });
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => {
     const loadLanguage = async () => {
       const [savedLanguage, savedName, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedHistory] = await Promise.all([
@@ -518,9 +527,15 @@ export default function SettingsScreen() {
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إعدادات الصوت</Text>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نوع الصوت</Text>
             <View style={styles.choiceRow}>
-              {(['default', 'ar-SA', 'en-US'] as const).map((voice) => (
-                <TouchableOpacity key={voice} style={[styles.choice, { backgroundColor: ttsVoice === voice ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveVoiceSettings(ttsRate, voice, ttsVolume)}>
-                  <Text style={{ color: ttsVoice === voice ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{voice === 'default' ? 'افتراضي' : voice === 'ar-SA' ? 'عربي' : 'English'}</Text>
+              {[
+                { id: 'default', label: 'افتراضي (محرك Android)' },
+                ...availableTtsVoices.map((voice) => ({
+                  id: voice.identifier,
+                  label: `${voice.name || voice.identifier}${voice.language ? ` · ${voice.language}` : ''}`,
+                })),
+              ].map((voice) => (
+                <TouchableOpacity key={voice.id} style={[styles.choice, { backgroundColor: ttsVoice === voice.id ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveVoiceSettings(ttsRate, voice.id, ttsVolume)}>
+                  <Text style={{ color: ttsVoice === voice.id ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{voice.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>

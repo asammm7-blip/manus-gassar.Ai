@@ -1,32 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { MaterialIcons } from '@expo/vector-icons';
-import { getTtsSettings, speakResponse, stopSpeaking } from '@/lib/tts-service';
+import { getTtsPlaybackState, getTtsSettings, speakResponseFor, subscribeTtsPlayback, stopSpeaking } from '@/lib/tts-service';
 
 interface UserMessageActionsProps {
+  messageId: string;
   content: string;
   isDark: boolean;
   onEdit: () => void;
 }
 
-export function UserMessageActions({ content, isDark, onEdit }: UserMessageActionsProps) {
+export function UserMessageActions({ messageId, content, isDark, onEdit }: UserMessageActionsProps) {
   const muted = isDark ? '#A7B0C0' : '#687076';
   const surface = isDark ? '#20263A' : '#F1F5FA';
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [playback, setPlayback] = useState(getTtsPlaybackState);
+  const isSpeaking = playback.activeId === messageId && playback.status === 'speaking';
+  useEffect(() => subscribeTtsPlayback(setPlayback), []);
   const handleSpeak = async () => {
     if (isSpeaking) {
       await stopSpeaking();
-      setIsSpeaking(false);
       return;
     }
-    setIsSpeaking(true);
     try {
-      await speakResponse(content, await getTtsSettings());
+      await speakResponseFor(messageId, content, await getTtsSettings());
     } catch (error) {
       Alert.alert('تعذر تشغيل القراءة', `تحقق من محرك تحويل النص إلى كلام في Android.\n${String(error)}`);
     } finally {
-      setIsSpeaking(false);
     }
   };
   return (

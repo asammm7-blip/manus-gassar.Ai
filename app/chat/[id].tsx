@@ -35,6 +35,7 @@ import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import type { AttachmentProgressCallback } from '@/lib/attachment-service';
 import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
 import { AttachmentProcessingBubble, ReasoningBubble, ThinkingProgressBubble } from '@/components/processing-bubbles';
+import { stopSpeaking } from '@/lib/tts-service';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -104,6 +105,8 @@ export default function ChatScreen() {
   useEffect(() => {
     loadedDraftRef.current = null; setInputText(''); setAttachments([]); setEditingMessageId(null);
   }, [conversationId, state.namespace]);
+
+  useEffect(() => () => { void stopSpeaking(); }, [conversationId, state.namespace]);
 
   useEffect(() => {
     if (conversationId && state.hydrated) selectConversation(conversationId);
@@ -400,7 +403,7 @@ export default function ChatScreen() {
                 </View>
                 {message.role === 'user' ? (
                   <View>
-                    <UserMessageActions content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
+                    <UserMessageActions messageId={message.id} content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
                     {message.generationStatus === 'pending' && routeLoading && (
                       <View style={styles.messageProcessingGroup}>
                         <AttachmentProcessingBubble progress={attachmentProgress} isDark={isDark} />

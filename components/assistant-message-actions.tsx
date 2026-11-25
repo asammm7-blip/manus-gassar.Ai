@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { MaterialIcons } from '@expo/vector-icons';
-import { getTtsSettings, pauseSpeaking, resumeSpeaking, speakResponse, stopSpeaking } from '@/lib/tts-service';
+import { getTtsPlaybackState, getTtsSettings, pauseSpeaking, resumeSpeaking, speakResponseFor, subscribeTtsPlayback, stopSpeaking } from '@/lib/tts-service';
 
 interface AssistantMessageActionsProps {
-  messageId?: string;
+  messageId: string;
   content: string;
   feedback?: 'up' | 'down' | null;
   versions?: string[];
@@ -36,26 +36,26 @@ export function AssistantMessageActions({
   const muted = isDark ? '#A7B0C0' : '#687076';
   const active = '#4285F4';
   const surface = isDark ? '#20263A' : '#F1F5FA';
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [autoReadEnabled, setAutoReadEnabled] = useState(false);
   const lastAutoReadRef = useRef('');
+  const [playback, setPlayback] = useState(getTtsPlaybackState);
+  const isSpeaking = playback.activeId === messageId && playback.status === 'speaking';
+
+  useEffect(() => subscribeTtsPlayback(setPlayback), []);
 
   const handleSpeak = async () => {
     if (isSpeaking) {
       await stopSpeaking();
-      setIsSpeaking(false);
       return;
     }
     const settings = await getTtsSettings();
-    setIsSpeaking(true);
     setIsPaused(false);
     try {
-      await speakResponse(content, settings);
+      await speakResponseFor(messageId, content, settings);
     } catch (error) {
       Alert.alert('تعذر تشغيل القراءة', `تحقق من محرك تحويل النص إلى كلام في Android.\n${String(error)}`);
     } finally {
-      setIsSpeaking(false);
       setIsPaused(false);
     }
   };
@@ -73,12 +73,11 @@ export function AssistantMessageActions({
 
   const handleMute = async () => {
     await stopSpeaking();
-    setIsSpeaking(false);
     setIsPaused(false);
   };
 
   useEffect(() => {
-    const readKey = `${messageId ?? 'message'}:${content}`;
+    const readKey = `${messageId}:${content}`;
     if (!isLatest || generationStatus !== 'complete' || !content.trim() || readKey === lastAutoReadRef.current) return;
     let cancelled = false;
     void getTtsSettings().then((settings) => {
@@ -86,19 +85,15 @@ export function AssistantMessageActions({
       setAutoReadEnabled(settings.autoRead);
       if (!settings.enabled || !settings.autoRead) return;
       lastAutoReadRef.current = readKey;
-      setIsSpeaking(true);
       setIsPaused(false);
-      void speakResponse(content, settings).finally(() => {
+      void speakResponseFor(messageId, content, settings).finally(() => {
         if (!cancelled) {
-          setIsSpeaking(false);
           setIsPaused(false);
         }
       });
     });
     return () => { cancelled = true; };
   }, [content, generationStatus, isLatest, messageId]);
-
-  useEffect(() => () => { void stopSpeaking(); }, []);
 
   return (
     <View style={styles.container}>
