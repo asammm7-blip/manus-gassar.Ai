@@ -34,7 +34,7 @@ import { useAppSettings } from '@/lib/app-settings-context';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import type { AttachmentProgressCallback } from '@/lib/attachment-service';
 import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
-import { AttachmentProcessingBubble, ReasoningBubble, ThinkingProgressBubble } from '@/components/processing-bubbles';
+import { AttachmentProcessingBubble, ReasoningCodeBlock, ThinkingProgressBubble } from '@/components/processing-bubbles';
 import { stopSpeaking } from '@/lib/tts-service';
 
 export default function ChatScreen() {
@@ -68,6 +68,7 @@ export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string; draftId?: string }>();
   const conversationId = Array.isArray(params.id) ? params.id[0] : params.id;
   const routeLoading = state.pending?.conversationId === conversationId;
+  const thinkingSupported = Boolean(state.activeModel?.capabilities?.thinking);
   const screenOwner = useRef({ conversationId, namespace: state.namespace });
   screenOwner.current = { conversationId, namespace: state.namespace };
   const notifyFailure = () => Alert.alert('خطأ', 'تعذر إكمال العملية أو حفظها؛ أعد المحاولة.');
@@ -106,6 +107,10 @@ export default function ChatScreen() {
     loadedDraftRef.current = null; setInputText(''); setAttachments([]); setEditingMessageId(null);
   }, [conversationId, state.namespace]);
 
+  useEffect(() => {
+    if (!thinkingSupported && thinkingEnabled) setThinkingEnabled(false);
+  }, [thinkingEnabled, thinkingSupported]);
+
   useEffect(() => () => { void stopSpeaking(); }, [conversationId, state.namespace]);
 
   useEffect(() => {
@@ -129,7 +134,7 @@ export default function ChatScreen() {
       try {
         const result = await sendMessage(draft.content, draft.attachments, (progress) => {
           if (isCurrent()) setAttachmentProgress(progress);
-        }, { thinking: thinkingEnabled, web: webEnabled });
+        }, { thinking: thinkingEnabled && thinkingSupported, web: webEnabled });
         if (!isCurrent()) return;
         if (result.accepted) {
           setTransitionMessageId(result.userMessageId ?? null);
@@ -152,7 +157,7 @@ export default function ChatScreen() {
 
     void sendDraftAutomatically();
     return () => { cancelled = true; };
-  }, [conversationId, params.draftId, sendMessage, state.currentConversation?.id, thinkingEnabled, webEnabled]);
+  }, [conversationId, params.draftId, sendMessage, state.currentConversation?.id, thinkingEnabled, thinkingSupported, webEnabled]);
 
   useEffect(() => {
     if (!transitionMessageId) return;
@@ -188,7 +193,7 @@ export default function ChatScreen() {
       const onAttachmentProgress: AttachmentProgressCallback = (progress) => { if (isCurrent()) setAttachmentProgress(progress); };
       const result = editingMessageId
         ? await editUserMessage(editingMessageId, inputText, attachments)
-        : await sendMessage(inputText, attachments, onAttachmentProgress, { thinking: thinkingEnabled, web: webEnabled });
+        : await sendMessage(inputText, attachments, onAttachmentProgress, { thinking: thinkingEnabled && thinkingSupported, web: webEnabled });
       if (!isCurrent()) return;
       if (result.accepted) {
         setInputText(''); setAttachments([]); setEditingMessageId(null);
@@ -379,7 +384,6 @@ export default function ChatScreen() {
                     <Text selectable style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>{message.modelName || state.activeModel?.name || 'Gassar.AI'}</Text>
                   </View>
                 )}
-                {message.role === 'assistant' && <ReasoningBubble reasoning={message.reasoning} isDark={isDark} />}
                 <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
                   backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
                   borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
@@ -397,6 +401,7 @@ export default function ChatScreen() {
                       ))}
                     </View>
                   )}
+                    {message.role === 'assistant' && <ReasoningCodeBlock reasoning={message.reasoning} isDark={isDark} visible={thinkingEnabled && thinkingSupported} />}
                     <Text selectable style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
                     {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
                   </Text>
@@ -504,13 +509,14 @@ export default function ChatScreen() {
               <Text style={[styles.toolsLabel, { color: isDark ? '#B8C4E8' : '#667085' }]}>أدوات الرد</Text>
             </View>
             <TouchableOpacity
-              style={[styles.featureButton, thinkingEnabled && styles.featureButtonActive]}
-              onPress={() => setThinkingEnabled((value) => !value)}
-              disabled={state.isLoading}
-              accessibilityLabel={thinkingEnabled ? 'إيقاف وضع التفكير' : 'تفعيل وضع التفكير'}
+              style={[styles.featureButton, thinkingEnabled && styles.featureButtonActive, !thinkingSupported && styles.featureButtonDisabled]}
+              onPress={() => { if (thinkingSupported) setThinkingEnabled((value) => !value); }}
+              disabled={state.isLoading || !thinkingSupported}
+              accessibilityLabel={!thinkingSupported ? 'التفكير غير مدعوم في النموذج النشط' : thinkingEnabled ? 'إيقاف وضع التفكير' : 'تفعيل وضع التفكير'}
+              accessibilityState={{ disabled: state.isLoading || !thinkingSupported, selected: thinkingEnabled }}
             >
-              <MaterialIcons name="psychology" size={19} color={thinkingEnabled ? '#FFFFFF' : '#7C4DFF'} />
-              <Text style={[styles.featureButtonText, thinkingEnabled && styles.featureButtonTextActive]}>التفكير</Text>
+              <MaterialIcons name="psychology" size={19} color={thinkingEnabled ? '#FFFFFF' : !thinkingSupported ? '#98A2B3' : '#7C4DFF'} />
+              <Text style={[styles.featureButtonText, thinkingEnabled && styles.featureButtonTextActive, !thinkingSupported && styles.featureButtonTextDisabled]}>{thinkingSupported ? 'التفكير' : 'غير مدعوم'}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.featureButton, webEnabled && styles.webButtonActive]}
@@ -912,9 +918,11 @@ const styles = StyleSheet.create({
     borderColor: '#E3E7EF',
   },
   featureButtonActive: { backgroundColor: '#7C4DFF', borderColor: '#7C4DFF' },
+  featureButtonDisabled: { opacity: 0.55 },
   webButtonActive: { backgroundColor: '#0F9D8A', borderColor: '#0F9D8A' },
   featureButtonText: { fontSize: 11, fontWeight: '800', color: '#344054' },
   featureButtonTextActive: { color: '#FFFFFF' },
+  featureButtonTextDisabled: { color: '#98A2B3' },
   listeningButton: {
     backgroundColor: '#EA433522',
   },

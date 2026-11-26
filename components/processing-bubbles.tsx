@@ -84,30 +84,27 @@ export function ThinkingProgressBubble({ isDark }: ThemeProps) {
   );
 }
 
-export function ReasoningBubble({ reasoning, isDark }: { reasoning?: string | null; } & ThemeProps) {
+export function ReasoningCodeBlock({ reasoning, isDark, visible = true }: { reasoning?: string | null; visible?: boolean; } & ThemeProps) {
   const [expanded, setExpanded] = useState(false);
   const cleanReasoning = reasoning?.trim();
-  if (!cleanReasoning) return null;
+  if (!visible || !cleanReasoning) return null;
 
   return (
-    <View style={[styles.bubble, styles.reasoningBubble, { backgroundColor: isDark ? '#211D3A' : '#FAF7FF', borderColor: isDark ? '#493B76' : '#E6DAFF' }]}>
-      <MaterialIcons name="psychology" size={18} color="#7C4DFF" />
-      <View style={styles.body}>
+    <View style={[styles.reasoningCodeBlock, { backgroundColor: isDark ? '#121827' : '#F6F8FC', borderColor: isDark ? '#3C4661' : '#D8E0EE' }]}>
+      <View style={styles.reasoningCodeHeader}>
+        <MaterialIcons name="code" size={16} color="#7C4DFF" />
         <TouchableOpacity
           onPress={() => setExpanded((value) => !value)}
-          style={styles.thinkingHeader}
+          style={styles.reasoningCodeToggle}
           accessibilityRole="button"
-          accessibilityLabel={expanded ? 'طي تفكير النموذج' : 'توسيع تفكير النموذج'}
+          accessibilityLabel={expanded ? 'طي كتلة تفكير النموذج' : 'توسيع كتلة تفكير النموذج'}
           accessibilityState={{ expanded }}
         >
-          <Text style={[styles.title, { color: isDark ? '#EEE8FF' : '#4D347A' }]}>تفكير النموذج</Text>
+          <Text style={[styles.reasoningCodeTitle, { color: isDark ? '#D8DDF0' : '#35415A' }]}>تفكير النموذج</Text>
           <MaterialIcons name={expanded ? 'expand-less' : 'expand-more'} size={18} color="#7C4DFF" />
         </TouchableOpacity>
-        {expanded && (
-          <Text selectable style={[styles.reasoningText, { color: isDark ? '#E7DFFF' : '#4D347A' }]}>{cleanReasoning}</Text>
-        )}
-        {!expanded && <Text style={[styles.subtitle, { color: isDark ? '#C6BAE8' : '#75628F' }]}>اضغط لعرض خطوات التفكير</Text>}
       </View>
+      {expanded && <Text selectable style={[styles.reasoningCodeText, { color: isDark ? '#C9D4EF' : '#44516A' }]}>{cleanReasoning}</Text>}
     </View>
   );
 }
@@ -124,7 +121,7 @@ export function ProcessingBubbles({ isThinking, attachmentProgress, reasoning, i
     <View style={styles.container}>
       <AttachmentProcessingBubble progress={attachmentProgress} isDark={isDark} />
       {isThinking && <ThinkingProgressBubble isDark={isDark} />}
-      <ReasoningBubble reasoning={reasoning} isDark={isDark} />
+      {reasoning && <ReasoningCodeBlock reasoning={reasoning} isDark={isDark} />}
     </View>
   );
 }
@@ -134,11 +131,14 @@ const styles = StyleSheet.create({
   bubble: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 10 },
   attachmentBubble: { minHeight: 68 },
   thinkingBubble: { minHeight: 58 },
-  reasoningBubble: { alignItems: 'flex-start', minHeight: 56 },
+  reasoningCodeBlock: { borderWidth: 1, borderRadius: 10, marginTop: 8, overflow: 'hidden' },
   body: { flex: 1, gap: 3 },
   title: { fontSize: 12, fontWeight: '800' },
   subtitle: { fontSize: 11, lineHeight: 16 },
-  reasoningText: { fontSize: 12, lineHeight: 19, marginTop: 7 },
+  reasoningCodeHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 8 },
+  reasoningCodeToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  reasoningCodeTitle: { fontSize: 11, fontWeight: '800' },
+  reasoningCodeText: { borderTopWidth: 1, borderTopColor: '#7C4DFF44', paddingHorizontal: 10, paddingVertical: 9, fontFamily: 'monospace', fontSize: 11, lineHeight: 18 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden', marginTop: 4 },
   fill: { height: '100%', borderRadius: 2, backgroundColor: '#4285F4' },
   percent: { color: '#4285F4', fontSize: 11, fontWeight: '800', minWidth: 32, textAlign: 'right' },
