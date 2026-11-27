@@ -1,0 +1,14 @@
+name: Build Android Preview
+
+# التشغيل اليدوي مقصود حتى لا يستهلك كل push حصة Expo Build تلقائياً.
+on:
+  workflow_dispatch:
+
+jobs:
+  build_android_preview:
+    name: Build Android Preview APK
+    type: build
+    params:
+      platform: android
+      profile: preview
+      message: Gassar.AI Android Preview APK
