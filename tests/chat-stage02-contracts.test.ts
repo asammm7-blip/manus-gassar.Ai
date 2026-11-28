@@ -141,9 +141,9 @@ describe('production controller additional async ownership edges', () => {
     const gate = deferred<string>(); const repo = new ChatRepository(mocked.storage); let n = 0;
     const c = new ChatController({ repository: repo, uuid: () => `r-${++n}`, generate: () => gate.promise });
     await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto'); const a = c.createNewConversation(); const pending = c.sendMessage('A-only');
-    await vi.waitFor(() => expect(c.getSnapshot().store.byId[a].messages).toHaveLength(1)); await repo.flush();
+    await vi.waitFor(() => expect(c.getSnapshot().store.byId[a].messages).toHaveLength(2)); await repo.flush();
     const b = c.createNewConversation(); gate.reject(new Error('network')); expect((await pending).status).toBe('failed');
-    expect(c.getSnapshot().store.byId[a].messages[0].generationStatus).toBe('failed'); expect(c.getSnapshot().store.byId[b].messages).toEqual([]); expect(c.getSnapshot().error).toBeNull();
+    expect(c.getSnapshot().store.byId[a].messages[1].generationStatus).toBe('failed'); expect(c.getSnapshot().store.byId[b].messages).toEqual([]); expect(c.getSnapshot().error).toBeNull();
   });
   it('failed no-save policy write remains disabled across later identity hydration', async () => {
     const { c } = await controller(); mocked.values.set('gassar_save_history', 'true');

@@ -34,7 +34,7 @@ import { useAppSettings } from '@/lib/app-settings-context';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import type { AttachmentProgressCallback } from '@/lib/attachment-service';
 import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
-import { AttachmentProcessingBubble, ReasoningCodeBlock, ThinkingProgressBubble } from '@/components/processing-bubbles';
+import { ReasoningCodeBlock } from '@/components/processing-bubbles';
 import { stopSpeaking } from '@/lib/tts-service';
 
 export default function ChatScreen() {
@@ -319,11 +319,11 @@ export default function ChatScreen() {
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}
       >
-      <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF' }]}> 
+      <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#FFFFFF' }]}>
         {/* Header */}
-        <View style={[styles.header, { paddingTop: Math.max(8, insets.top + 4), borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}> 
+        <View style={[styles.header, { paddingTop: Math.max(8, insets.top + 4), borderBottomColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
           <TouchableOpacity
             style={styles.headerIconButton}
             onPress={handleBackToHome}
@@ -354,7 +354,9 @@ export default function ChatScreen() {
         <ScrollView
           ref={scrollViewRef}
           style={styles.messagesArea}
-          contentContainerStyle={styles.messagesContent}
+          contentContainerStyle={[styles.messagesContent, { paddingBottom: 20 + Math.max(0, insets.bottom) }]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
         >
           {isAutoSendingDraft && (
@@ -387,7 +389,7 @@ export default function ChatScreen() {
                 <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
                   backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
                   borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
-                }]}> 
+                }]}>
                   {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
                     <View style={styles.messageAttachments}>
                       {message.attachments.map((attachment, attachmentIndex) => (
@@ -402,19 +404,19 @@ export default function ChatScreen() {
                     </View>
                   )}
                     {message.role === 'assistant' && <ReasoningCodeBlock reasoning={message.reasoning} isDark={isDark} visible={thinkingEnabled && thinkingSupported} />}
-                    <Text selectable style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}> 
+                  {message.role === 'assistant' && message.generationStatus === 'pending' && !message.content && !message.reasoning && (
+                    <View style={styles.inlineGenerating}>
+                      <ActivityIndicator size="small" color="#7C4DFF" />
+                      <Text style={[styles.inlineGeneratingText, { color: isDark ? '#C9D4EF' : '#52627A' }]}>جاري توليد الرد…</Text>
+                    </View>
+                  )}
+                  {Boolean(message.content) && <Text selectable style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}>
                     {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
-                  </Text>
+                  </Text>}
                 </View>
                 {message.role === 'user' ? (
                   <View>
                     <UserMessageActions messageId={message.id} content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
-                    {message.generationStatus === 'pending' && routeLoading && (
-                      <View style={styles.messageProcessingGroup}>
-                        <AttachmentProcessingBubble progress={attachmentProgress} isDark={isDark} />
-                        <ThinkingProgressBubble isDark={isDark} />
-                      </View>
-                    )}
                     {(message.generationStatus === 'failed' || message.generationStatus === 'cancelled') && <TouchableOpacity disabled={state.isLoading} onPress={() => void runGenerationAction(() => retryMessage(message.id))} accessibilityLabel="إعادة محاولة السؤال دون تكراره"><Text style={{ color: '#4285F4', padding: 12 }}>إعادة المحاولة</Text></TouchableOpacity>}
                   </View>
                 ) : (
@@ -442,10 +444,10 @@ export default function ChatScreen() {
                 size={48}
                 color={isDark ? '#9AA0A6' : '#5F6368'}
               />
-              <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.emptyText.fontSize * fontScaleFactor }]}> 
+              <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.emptyText.fontSize * fontScaleFactor }]}>
                 لا توجد رسائل بعد
               </Text>
-              <Text style={[styles.emptySubtext, { color: isDark ? '#687076' : '#9AA0A6', fontSize: styles.emptySubtext.fontSize * fontScaleFactor }]}> 
+              <Text style={[styles.emptySubtext, { color: isDark ? '#687076' : '#9AA0A6', fontSize: styles.emptySubtext.fontSize * fontScaleFactor }]}>
                 {state.connectionMode === 'offline'
                   ? 'ابدأ محادثة جديدة مع النموذج المحلي'
                   : 'ابدأ محادثة جديدة مع Gassar.AI'}
@@ -453,18 +455,10 @@ export default function ChatScreen() {
             </View>
           )}
 
-          {routeLoading && (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator color="#4285F4" size="large" />
-              <Text style={[styles.loadingText, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.loadingText.fontSize * fontScaleFactor }]}> 
-                جاري معالجة الرسالة...
-              </Text>
-            </View>
-          )}
         </ScrollView>
 
         {/* Input Area */}
-        <View style={[styles.inputArea, { borderTopColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+        <View style={[styles.inputArea, { borderTopColor: isDark ? '#2D2D44' : '#E8EAED', paddingBottom: Math.max(10, insets.bottom) }]}>
           {attachments.length > 0 && (
             <FlatList
               horizontal
@@ -779,6 +773,16 @@ const styles = StyleSheet.create({
     width: '100%',
     marginTop: 4,
     gap: 8,
+  },
+  inlineGenerating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 24,
+  },
+  inlineGeneratingText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   assistantMeta: {
     flexDirection: 'row',

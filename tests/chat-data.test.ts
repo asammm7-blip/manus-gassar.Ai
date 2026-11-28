@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ChatController, separateEmbeddedReasoning } from '@/src/chat/chat-controller';
+import { ChatController, separateEmbeddedReasoning, type ChatDependencies } from '@/src/chat/chat-controller';
 import { ChatRepository, dataKey, emptyEnvelope, namespaceFor, type Storage } from '@/src/chat/chat-repository';
 import { chatReducer, EMPTY_STORE, DEFAULT_MODEL_SETTINGS, conversationSchema, selectConversations, type Conversation, type Message } from '@/src/chat/chat-data';
 import { buildRequest, type BuiltRequest } from '@/src/chat/request-builder';
@@ -17,10 +17,10 @@ function memory(initial: Record<string, string> = {}) {
   const storage: Storage = { getItem: vi.fn(async k => values.get(k) ?? null), setItem: vi.fn(async (k, v) => { values.set(k, v); }), removeItem: vi.fn(async k => { values.delete(k); }) };
   return { values, storage };
 }
-async function setup(generate = vi.fn(async (_request: BuiltRequest, _signal: AbortSignal) => 'answer'), initial: Record<string, string> = {}) {
+async function setup(generate: ChatDependencies['generate'] = vi.fn(async (_request: BuiltRequest, _signal: AbortSignal) => 'answer'), initial: Record<string, string> = {}) {
   const m = memory(initial); const repo = new ChatRepository(m.storage); let n = 0;
   const c = new ChatController({ repository: repo, uuid: () => `uuid-${++n}`, generate }); await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto');
-  return { ...m, repo, c, generate };
+  return { ...m, repo, c, generate: generate as any };
 }
 describe('production normalized reducer and selectors', () => {
   it('separates embedded think tags from visible assistant content', () => {
@@ -28,6 +28,19 @@ describe('production normalized reducer and selectors', () => {
       text: 'النتيجة النهائية', reasoning: 'اختيار الخطة',
     });
     expect(separateEmbeddedReasoning('النتيجة', 'تفكير صريح')).toEqual({ text: 'النتيجة', reasoning: 'تفكير صريح' });
+  });
+
+  it('updates one pending assistant message from streaming text and reasoning deltas', async () => {
+    const generate = vi.fn(async (_request: BuiltRequest, _signal: AbortSignal, onDelta?: (delta: { text?: string; reasoning?: string }) => void) => {
+      onDelta?.({ reasoning: 'تحليل ' }); onDelta?.({ reasoning: 'الخطة' });
+      onDelta?.({ text: 'النتيجة ' }); onDelta?.({ text: 'النهائية' });
+      return { text: 'النتيجة النهائية', reasoning: 'تحليل الخطة' };
+    });
+    const { c } = await setup(generate); const id = c.createNewConversation();
+    const result = await c.sendMessage('سؤال'); expect(result.status).toBe('complete');
+    const messages = c.getSnapshot().store.byId[id].messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toMatchObject({ role: 'assistant', content: 'النتيجة النهائية', reasoning: 'تحليل الخطة', generationStatus: 'complete' });
   });
 
   it('updates one record across select-away/back and persists feedback/versions', () => {
@@ -115,7 +128,7 @@ describe('production controller request ownership and branch semantics', () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); const a = s.c.createNewConversation(); const pending = s.c.sendMessage('q');
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.cancelGeneration();
     expect((await s.c.sendMessage('new')).status).toBe('refused'); await expect(s.c.selectModel(cloud)).rejects.toThrow(); gate.resolve('late'); expect((await pending).status).toBe('cancelled');
-    expect(s.c.getSnapshot().store.byId[a].messages).toHaveLength(1); expect(s.c.getSnapshot().store.byId[a].messages[0].generationStatus).toBe('cancelled');
+    expect(s.c.getSnapshot().store.byId[a].messages).toHaveLength(2); expect(s.c.getSnapshot().store.byId[a].messages[1].generationStatus).toBe('cancelled');
   });
   it('namespace switch rejects a late response and never shares an old draft/result', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); s.c.createNewConversation(); const pending = s.c.sendMessage('secret-A');

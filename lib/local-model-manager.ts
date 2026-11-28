@@ -60,6 +60,7 @@ export interface LocalGenerationOptions {
   tools?: unknown[];
   onToolCalls?: (calls: Array<{ type: 'function'; function: { name: string; arguments: string }; id?: string }>) => void;
   onToken?: (token: string) => void;
+  onReasoning?: (token: string) => void;
   onStats?: (stats: { tokens: number; tokensPerSecond: number }) => void;
 }
 
@@ -448,7 +449,11 @@ export class LocalModelManager {
         stop: [...STOP_WORDS],
         jinja: true,
         tools: options.tools,
-      }, (data) => options.onToken?.(data.token ?? data.content ?? ''));
+      }, (data) => {
+        const reasoning = data.reasoning_content ?? data.reasoning;
+        if (reasoning) options.onReasoning?.(reasoning);
+        else options.onToken?.(data.token ?? data.content ?? '');
+      });
       const count = Number(result.timings?.predicted_n);
       const speed = Number(result.timings?.predicted_per_second);
       if (result.tool_calls?.length) options.onToolCalls?.(result.tool_calls);

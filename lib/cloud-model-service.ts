@@ -26,6 +26,7 @@ export interface CloudGenerationOptions {
   timeoutMs?: number;
   attachments?: PreparedInlineAttachment[];
   thinking?: boolean;
+  onDelta?: (delta: { text?: string; reasoning?: string }) => void;
 }
 
 export type CloudGenerationResult = { text: string; reasoning?: string };
@@ -229,6 +230,25 @@ async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, tim
   }
 }
 
+async function readSse(response: Response, onEvent: (data: any) => void): Promise<void> {
+  if (!response.body) return;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    buffer += decoder.decode(chunk.value, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || '';
+    for (const line of lines) {
+      const value = line.replace(/^data:\s?/, '').trim();
+      if (!value || value === '[DONE]') continue;
+      try { onEvent(JSON.parse(value)); } catch { /* Ignore keep-alives and split JSON. */ }
+    }
+  }
+}
+
 export class CloudModelService {
   getAvailableModels(): CloudModelDefinition[] {
     return CLOUD_MODELS.map((model) => ({ ...model, capabilities: { ...model.capabilities } }));
@@ -302,7 +322,8 @@ export class CloudModelService {
       role: message.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: message.content }, ...(message.attachments || []).map(a => ({ inlineData: { mimeType: a.mimeType, data: a.base64 } }))],
     }));
-    const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const operation = options.onDelta ? 'streamGenerateContent?alt=sse' : 'generateContent?';
+    const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:${operation}key=${encodeURIComponent(apiKey)}`, {
       method: 'POST',
       signal: options.signal,
       headers: { 'Content-Type': 'application/json' },
@@ -326,6 +347,19 @@ export class CloudModelService {
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'gemini');
+    if (options.onDelta && response.body) {
+      let text = ''; let reasoning = '';
+      await readSse(response, (event) => {
+        const parts = event.candidates?.[0]?.content?.parts || [];
+        for (const part of parts) {
+          const value = part.text || '';
+          if (part.thought) { reasoning += value; options.onDelta?.({ reasoning: value }); }
+          else { text += value; options.onDelta?.({ text: value }); }
+        }
+      });
+      if (!text.trim()) throw new Error('لم يرجع Gemini نصاً صالحاً');
+      return makeGenerationResult(text, reasoning);
+    }
     const data = await response.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
     const parts = data.candidates?.[0]?.content?.parts || [];
     const text = parts.filter((part) => !part.thought).map((part) => part.text || '').join('').trim();
@@ -344,9 +378,19 @@ export class CloudModelService {
     const response = await fetchWithTimeout('https://api.openai.com/v1/responses', {
       method: 'POST', signal: options.signal,
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: options.model, input, max_output_tokens: options.maxOutputTokens ?? 2048, ...(options.thinking ? { reasoning: { effort: 'high' } } : {}) }),
+      body: JSON.stringify({ model: options.model, input, max_output_tokens: options.maxOutputTokens ?? 2048, ...(options.thinking ? { reasoning: { effort: 'high' } } : {}), ...(options.onDelta ? { stream: true } : {}) }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'openai');
+    if (options.onDelta && response.body) {
+      let text = ''; let reasoning = '';
+      await readSse(response, (event) => {
+        const value = event.delta || event.output_text?.delta || event.text || '';
+        if (event.type?.includes('reasoning')) { reasoning += value; options.onDelta?.({ reasoning: value }); }
+        else if (value) { text += value; options.onDelta?.({ text: value }); }
+      });
+      if (!text.trim()) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
+      return makeGenerationResult(text, reasoning);
+    }
     const data = await response.json() as { output_text?: string; output?: { type?: string; summary?: { text?: string }[]; content?: { type?: string; text?: string }[] }[] };
     const output = data.output || [];
     const text = data.output_text?.trim() || output.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text || '').join('').trim();
@@ -384,9 +428,22 @@ export class CloudModelService {
         temperature: options.temperature ?? 0.7,
         top_p: options.topP ?? 0.95,
         max_tokens: options.maxOutputTokens ?? 2048,
+        ...(options.onDelta ? { stream: true } : {}),
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, options.provider);
+    if (options.onDelta && response.body) {
+      let text = ''; let reasoning = '';
+      await readSse(response, (event) => {
+        const delta = event.choices?.[0]?.delta || {};
+        const value = delta.content || '';
+        const thought = delta.reasoning_content || delta.reasoning || '';
+        if (value) { text += value; options.onDelta?.({ text: value }); }
+        if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
+      });
+      if (!text.trim()) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
+      return makeGenerationResult(text, reasoning);
+    }
     const data = await response.json() as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
     const message = data.choices?.[0]?.message;
     const text = message?.content?.trim();
@@ -423,9 +480,21 @@ export class CloudModelService {
         top_p: options.topP ?? 0.95,
         max_tokens: options.maxOutputTokens ?? 2048,
         ...(options.thinking ? { thinking: { type: 'adaptive' } } : {}),
+        ...(options.onDelta ? { stream: true } : {}),
       }),
     }, options.timeoutMs);
     if (!response.ok) throw await parseError(response, 'anthropic');
+    if (options.onDelta && response.body) {
+      let text = ''; let reasoning = '';
+      await readSse(response, (event) => {
+        const value = event.delta?.text || event.content_block?.text || '';
+        const thought = event.delta?.thinking || event.content_block?.thinking || '';
+        if (value) { text += value; options.onDelta?.({ text: value }); }
+        if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
+      });
+      if (!text.trim()) throw new Error('لم يرجع Claude نصاً صالحاً');
+      return makeGenerationResult(text, reasoning);
+    }
     const data = await response.json() as { content?: { type?: string; text?: string; thinking?: string }[] };
     const text = data.content?.filter((part) => part.type === 'text').map((part) => part.text || '').join('').trim();
     const reasoning = data.content?.filter((part) => part.type === 'thinking').map((part) => part.thinking || part.text || '').join('\n').trim();

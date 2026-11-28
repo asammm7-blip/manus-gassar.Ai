@@ -41,7 +41,7 @@ export interface GgufContext {
       jinja?: boolean;
       tools?: unknown[];
     },
-    onToken?: (data: { token?: string; content?: string }) => void,
+    onToken?: (data: { token?: string; content?: string; reasoning_content?: string; reasoning?: string }) => void,
   ) => Promise<GgufCompletionResult>;
   initMultimodal?: (options: {
     path: string;

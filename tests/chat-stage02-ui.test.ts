@@ -53,7 +53,7 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
   it('A pending locks generation globally but only A route renders loading indicators', () => {
     let tree = render(ChatScreen); expect(tree.find(n => n.type === ('AssistantMessageActions' as any))!.props.generationDisabled).toBe(true);
     expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(0);
-    m.params.id = 'A'; tree = render(ChatScreen); expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(2);
+    m.params.id = 'A'; tree = render(ChatScreen); expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(1);
   });
   it('feedback/version persistence errors and rejected/refused regenerate are handled by actual callbacks', async () => {
     const tree = render(ChatScreen); const actions = tree.find(n => n.type === ('AssistantMessageActions' as any))!.props;

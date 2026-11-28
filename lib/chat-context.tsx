@@ -22,7 +22,7 @@ function makeController() {
     cancelLocal: () => localModelManager.stopGeneration(),
     readSettings: (id, namespace) => getModelSettings(id, namespace),
     saveSettings: (id, settings, namespace) => saveModelSettings(id, settings, namespace),
-    generate: async (request, signal) => {
+    generate: async (request, signal, onDelta) => {
       if (signal.aborted) throw new Error('cancelled');
       const s = request.settings;
       const webContext = request.features.web ? formatWebContext(await searchWeb(request.prompt)) : '';
@@ -39,11 +39,14 @@ function makeController() {
           userContent: makeContent(promptWithWeb, request.attachments),
           history: request.history.map((item) => ({ ...item, content: makeContent(item.content, item.attachments) })),
           tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
+          onToken: (token) => onDelta?.({ text: token }),
+          onReasoning: (reasoning) => onDelta?.({ reasoning }),
         });
       }
       return cloudModelService.generateResponse({ provider: request.model.provider!, model: request.model.remoteModel!,
         userMessage: promptWithWeb, systemPrompt: s.systemInstructions, history: request.history, attachments: request.attachments,
-        temperature: s.temperature, topP: s.topP, maxOutputTokens: s.nPredict, thinking: request.features.thinking, signal });
+        temperature: s.temperature, topP: s.topP, maxOutputTokens: s.nPredict, thinking: request.features.thinking, signal,
+        onDelta });
     },
   });
   return controller;

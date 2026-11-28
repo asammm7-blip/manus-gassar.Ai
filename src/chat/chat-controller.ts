@@ -6,10 +6,11 @@ import type { ConnectionMode } from './connection-mode';
 import type { ChatAttachment, AttachmentProgressCallback } from '../../lib/attachment-service';
 export type SendResult = { status: 'complete'; accepted: true; requestId: string; conversationId: string; userMessageId: string; message: Message }
   | { status: 'refused' | 'failed' | 'cancelled'; accepted: boolean; reason: string; requestId?: string; conversationId?: string; userMessageId?: string };
+export interface GenerationDelta { text?: string; reasoning?: string; }
 export interface ControllerState { store: ChatStore; hydrated: boolean; namespace: string; saveHistory: boolean; activeModel: LocalModel | null;
   modelSettings: ModelSettings; settingsByModel: Record<string, ModelSettings>; connectionMode: ConnectionMode; error: string | null;
   pending: { requestId: string; conversationId: string } | null; userMessages: string[]; warnings: string[]; }
-export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal): Promise<string | { text: string; reasoning?: string }>;
+export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal, onDelta?: (delta: GenerationDelta) => void): Promise<string | { text: string; reasoning?: string }>;
   cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; reader?: AttachmentReader;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
@@ -123,6 +124,15 @@ export class ChatController {
     this.reduce({ type: 'put', conversation: { ...next, messages: branch.messages.map(m => ({ ...m })) } }); await this.save();
   }
   private current() { return this.state.store.currentId ? this.state.store.byId[this.state.store.currentId] : null; }
+
+  private streamParts(rawText: string, rawReasoning: string): { text: string; reasoning?: string } {
+    const completed = [...rawText.matchAll(/<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi)]
+      .map(match => match[1].trim()).filter(Boolean);
+    const open = rawText.match(/<(?:think|thinking|reasoning)>\s*([\s\S]*)$/i);
+    const visible = rawText.replace(/<(?:think|thinking|reasoning)>\s*[\s\S]*?(?:<\/(?:think|thinking|reasoning)>|$)/gi, '').trim();
+    const reasoning = [rawReasoning.trim(), ...completed, open?.[1]?.trim() || ''].filter(Boolean).join('\n\n').trim();
+    return reasoning ? { text: visible, reasoning } : { text: visible };
+  }
   async cancelGeneration() {
     const op = this.operation; if (!op) return;
     op.abort.abort(); // pending remains until settlement: cancel requested is not proof the native work stopped.
@@ -162,7 +172,22 @@ export class ChatController {
       if (input.kind !== 'send') { next = preserveBranch(next, this.deps.uuid(), input.kind === 'edit' ? 'قبل تعديل السؤال' : 'قبل إعادة التوليد'); next = { ...next, messages: next.messages.slice(0, index) }; }
       this.reduce({ type: 'put', conversation: { ...next, title: !next.messages.length ? target.content.trim().replace(/\s+/g, ' ').slice(0, 56) : next.title, messages: [...next.messages, target], updatedAt: Date.now() } }); accepted = true;
       await this.save(); if (!owns()) throw new Error('cancelled');
-      const generated = await this.deps.generate(request, op.abort.signal);
+      const assistantId = this.deps.uuid();
+      let streamedText = '';
+      let streamedReasoning = '';
+      const onDelta = (delta: GenerationDelta) => {
+        if (!owns()) return;
+        if (delta.text) streamedText += delta.text;
+        if (delta.reasoning) streamedReasoning += delta.reasoning;
+        const partial = this.streamParts(streamedText, streamedReasoning);
+        this.reduce({ type: 'patchMessage', id: c.id, messageId: assistantId, patch: {
+          content: partial.text, ...(partial.reasoning ? { reasoning: partial.reasoning } : {}), generationStatus: 'pending',
+        } });
+      };
+      const pendingAssistant: Message = { id: assistantId, role: 'assistant', content: '', timestamp: Date.now(), modelName: request.model.name, generationStatus: 'pending', requestId: op.requestId };
+      this.reduce({ type: 'append', id: c.id, message: pendingAssistant });
+      await this.save();
+      const generated = await this.deps.generate(request, op.abort.signal, onDelta);
       const generatedText = typeof generated === 'string' ? generated : generated.text;
       const generatedReasoning = typeof generated === 'string' ? undefined : generated.reasoning;
       const separated = separateEmbeddedReasoning(generatedText, generatedReasoning);
@@ -171,24 +196,37 @@ export class ChatController {
       if (!owns()) return { status: 'cancelled', accepted, reason: 'ألغي الطلب؛ النتيجة المتأخرة لم تحفظ.', conversationId: c.id, userMessageId: target.id };
       if (!text.trim()) throw new Error('empty');
       const versions = originalAssistant ? [...(originalAssistant.versions ?? [originalAssistant.content]), text] : undefined;
-      const message: Message = { id: this.deps.uuid(), role: 'assistant', content: text, timestamp: Date.now(), modelName: request.model.name,
+      const message: Message = { id: assistantId, role: 'assistant', content: text, timestamp: Date.now(), modelName: request.model.name,
         generationStatus: 'complete', requestId: op.requestId, ...(reasoning ? { reasoning } : {}), ...(versions ? { versions, activeVersion: versions.length - 1, feedback: null } : {}) };
       this.reduce({ type: 'patchMessage', id: c.id, messageId: target.id, patch: { generationStatus: 'complete' } });
-      this.reduce({ type: 'append', id: c.id, message }); await this.save();
+      this.reduce({ type: 'patchMessage', id: c.id, messageId: assistantId, patch: message }); await this.save();
       if (!owns()) return { status: 'cancelled', accepted: true, reason: 'انتهى ملك الطلب؛ لم تُعرض النتيجة في النطاق الجديد.', requestId: op.requestId, conversationId: c.id, userMessageId: target.id };
       return { status: 'complete', accepted: true, requestId: op.requestId, conversationId: c.id, userMessageId: target.id, message };
     } catch (error) {
       const cancelled = op.abort.signal.aborted || op.epoch !== this.epoch;
       const detail = error instanceof Error ? error.message : String(error);
       if (op.epoch === this.epoch && this.state.store.byId[c.id]) {
-        if (accepted) this.reduce({ type: 'patchMessage', id: c.id, messageId: target.id, patch: { generationStatus: cancelled ? 'cancelled' : 'failed' } });
+        if (accepted) {
+          this.reduce({ type: 'patchMessage', id: c.id, messageId: target.id, patch: { generationStatus: cancelled ? 'cancelled' : 'failed' } });
+          const current = this.state.store.byId[c.id];
+          const assistant = current?.messages.find(message => message.role === 'assistant' && message.requestId === op.requestId);
+          if (assistant) this.reduce({ type: 'patchMessage', id: c.id, messageId: assistant.id, patch: { generationStatus: cancelled ? 'cancelled' : 'failed' } });
+        }
         if (this.state.store.currentId === c.id) this.set({ error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
         if (accepted) await this.save().catch(() => undefined);
       }
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };
     } finally {
       if (this.operation === op) { this.operation = null;
-        if (op.epoch === this.epoch) { if (accepted && op.abort.signal.aborted && this.state.store.byId[c.id]) { this.reduce({ type: 'patchMessage', id: c.id, messageId: target.id, patch: { generationStatus: 'cancelled' } }); void this.save().catch(() => undefined); } this.set({ pending: null }); }
+        if (op.epoch === this.epoch) {
+          if (accepted && op.abort.signal.aborted && this.state.store.byId[c.id]) {
+            this.reduce({ type: 'patchMessage', id: c.id, messageId: target.id, patch: { generationStatus: 'cancelled' } });
+            const assistant = this.state.store.byId[c.id].messages.find(message => message.role === 'assistant' && message.requestId === op.requestId);
+            if (assistant) this.reduce({ type: 'patchMessage', id: c.id, messageId: assistant.id, patch: { generationStatus: 'cancelled' } });
+            void this.save().catch(() => undefined);
+          }
+          this.set({ pending: null });
+        }
       }
     }
   }
