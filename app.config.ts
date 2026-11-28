@@ -88,7 +88,7 @@ const config: ExpoConfig = {
   },
   extra: {
     eas: {
-      projectId: "1f955304-7a4e-48d5-81a8-12c7d6beddd0",
+      projectId: "9207b8e3-9afa-4485-a990-634f42acbb04",
     },
   },
   plugins: [
