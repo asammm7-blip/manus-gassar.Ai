@@ -4,12 +4,14 @@ import { buildRequest, type BuiltRequest, type AttachmentReader, type RequestFea
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
 import type { ChatAttachment, AttachmentProgressCallback } from '../../lib/attachment-service';
+import { StreamPacer } from './stream-pacer';
+export type ChatPhase = 'idle' | 'composing' | 'submitting' | 'thinking' | 'streaming' | 'cancelled' | 'error';
 export type SendResult = { status: 'complete'; accepted: true; requestId: string; conversationId: string; userMessageId: string; message: Message }
   | { status: 'refused' | 'failed' | 'cancelled'; accepted: boolean; reason: string; requestId?: string; conversationId?: string; userMessageId?: string };
 export interface GenerationDelta { text?: string; reasoning?: string; }
 export interface ControllerState { store: ChatStore; hydrated: boolean; namespace: string; saveHistory: boolean; activeModel: LocalModel | null;
   modelSettings: ModelSettings; settingsByModel: Record<string, ModelSettings>; connectionMode: ConnectionMode; error: string | null;
-  pending: { requestId: string; conversationId: string } | null; userMessages: string[]; warnings: string[]; }
+  pending: { requestId: string; conversationId: string } | null; phase: ChatPhase; userMessages: string[]; warnings: string[]; }
 export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal, onDelta?: (delta: GenerationDelta) => void): Promise<string | { text: string; reasoning?: string }>;
   cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; reader?: AttachmentReader;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
@@ -27,7 +29,7 @@ export function separateEmbeddedReasoning(text: string, reasoning?: string): { t
 
 export class ChatController {
   private state: ControllerState = { store: EMPTY_STORE, hydrated: false, namespace: 'guest', saveHistory: true, activeModel: null,
-    modelSettings: { ...DEFAULT_MODEL_SETTINGS }, settingsByModel: {}, connectionMode: 'auto', error: null, pending: null, userMessages: [], warnings: [] };
+    modelSettings: { ...DEFAULT_MODEL_SETTINGS }, settingsByModel: {}, connectionMode: 'auto', error: null, pending: null, phase: 'idle', userMessages: [], warnings: [] };
   private listeners = new Set<() => void>();
   private epoch = 0;
   private operation: { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud' } | null = null;
@@ -42,7 +44,7 @@ export class ChatController {
   async switchIdentity(identity: DataIdentity): Promise<void> {
     const active = this.state.activeModel;
     const epoch = ++this.epoch; this.operation?.abort.abort(); // do not release native operation until its completion settles
-    this.set({ hydrated: false, namespace: namespaceFor(identity), store: EMPTY_STORE, pending: null, settingsByModel: {}, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, error: null });
+    this.set({ hydrated: false, namespace: namespaceFor(identity), store: EMPTY_STORE, pending: null, phase: 'idle', settingsByModel: {}, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, error: null });
     const namespace = namespaceFor(identity);
     try { const result = await this.deps.repository.hydrate(namespace); if (epoch !== this.epoch) return;
       const settings = active ? result.data.modelSettings[active.id] ?? await this.deps.readSettings?.(active.id, namespace) ?? DEFAULT_MODEL_SETTINGS : DEFAULT_MODEL_SETTINGS;
@@ -157,7 +159,7 @@ export class ChatController {
     const target: Message = input.kind === 'retry' || input.kind === 'regenerate' ? { ...source } : { id: this.deps.uuid(), role: 'user', content: text, timestamp: Date.now(), attachments: input.attachments ?? source?.attachments };
     if (input.kind === 'edit' && source?.attachmentSnapshot && JSON.stringify(target.attachments ?? []) === JSON.stringify(source.attachments ?? [])) target.attachmentSnapshot = source.attachmentSnapshot;
     const op = { requestId: this.deps.uuid(), conversationId: c.id, epoch: this.epoch, abort: new AbortController(), route: undefined as BuiltRequest['route'] | undefined };
-    this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, error: null }); // synchronous before FIRST await
+    this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null }); // synchronous before FIRST await
     let accepted = false;
     const owns = () => this.operation === op && this.epoch === op.epoch && !!this.state.store.byId[c.id] && !op.abort.signal.aborted;
     try {
@@ -175,19 +177,25 @@ export class ChatController {
       const assistantId = this.deps.uuid();
       let streamedText = '';
       let streamedReasoning = '';
-      const onDelta = (delta: GenerationDelta) => {
+      const applyDelta = (delta: GenerationDelta) => {
         if (!owns()) return;
         if (delta.text) streamedText += delta.text;
         if (delta.reasoning) streamedReasoning += delta.reasoning;
+        this.set({ phase: delta.text ? 'streaming' : 'thinking' });
         const partial = this.streamParts(streamedText, streamedReasoning);
         this.reduce({ type: 'patchMessage', id: c.id, messageId: assistantId, patch: {
           content: partial.text, ...(partial.reasoning ? { reasoning: partial.reasoning } : {}), generationStatus: 'pending',
         } });
       };
+      const pacer = new StreamPacer(applyDelta);
+      const onDelta = (delta: GenerationDelta) => pacer.push(delta);
       const pendingAssistant: Message = { id: assistantId, role: 'assistant', content: '', timestamp: Date.now(), modelName: request.model.name, generationStatus: 'pending', requestId: op.requestId };
       this.reduce({ type: 'append', id: c.id, message: pendingAssistant });
       await this.save();
+      this.set({ phase: 'thinking' });
       const generated = await this.deps.generate(request, op.abort.signal, onDelta);
+      await pacer.drain();
+      pacer.close();
       const generatedText = typeof generated === 'string' ? generated : generated.text;
       const generatedReasoning = typeof generated === 'string' ? undefined : generated.reasoning;
       const separated = separateEmbeddedReasoning(generatedText, generatedReasoning);
@@ -212,7 +220,7 @@ export class ChatController {
           const assistant = current?.messages.find(message => message.role === 'assistant' && message.requestId === op.requestId);
           if (assistant) this.reduce({ type: 'patchMessage', id: c.id, messageId: assistant.id, patch: { generationStatus: cancelled ? 'cancelled' : 'failed' } });
         }
-        if (this.state.store.currentId === c.id) this.set({ error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
+        if (this.state.store.currentId === c.id) this.set({ phase: cancelled ? 'cancelled' : 'error', error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
         if (accepted) await this.save().catch(() => undefined);
       }
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };
@@ -225,7 +233,7 @@ export class ChatController {
             if (assistant) this.reduce({ type: 'patchMessage', id: c.id, messageId: assistant.id, patch: { generationStatus: 'cancelled' } });
             void this.save().catch(() => undefined);
           }
-          this.set({ pending: null });
+          this.set({ pending: null, phase: 'idle' });
         }
       }
     }
