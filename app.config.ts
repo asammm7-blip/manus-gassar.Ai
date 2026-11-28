@@ -30,6 +30,7 @@ const env = {
   // App branding - update these values directly (do not use env vars)
   appName: "Gassar.AI",
   appSlug: "gassar-ai",
+  expoOwner: "asam_asus",
   // S3 URL of the app logo - set this to the URL returned by generate_image when creating custom logo
   // Leave empty to use the default icon from assets/images/icon.png
   logoUrl: "https://d2xsxph8kpxj0f.cloudfront.net/310519663483284129/5M3Y26nSQgf9Xa4dVvgam2/icon-QCRk2imHpcJ9i4XbFQBnpZ.png",
@@ -40,7 +41,7 @@ const env = {
 
 const config: ExpoConfig = {
   name: env.appName,
-  owner: "asam_ali",
+  owner: env.expoOwner,
   slug: env.appSlug,
   version: "1.0.0",
   orientation: "portrait",
