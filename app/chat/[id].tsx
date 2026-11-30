@@ -37,6 +37,7 @@ import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
 import { ReasoningCodeBlock } from '@/components/processing-bubbles';
 import { stopSpeaking } from '@/lib/tts-service';
 import type { Message } from '@/src/chat/chat-data';
+import { MarkdownMessage } from '@/components/markdown-message';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -353,7 +354,18 @@ export default function ChatScreen() {
             <Text style={[styles.inlineGeneratingText, { color: isDark ? '#C9D4EF' : '#52627A' }]}>جاري توليد الرد…</Text>
           </View>
         )}
-        {Boolean(message.content) && <Text selectable style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}>{message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}</Text>}
+        {Boolean(message.content) && (message.role === 'assistant' ? (
+          <MarkdownMessage
+            content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
+            isDark={isDark}
+            color={isDark ? '#F1F5FF' : '#1F2937'}
+            fontSize={styles.messageContent.fontSize * fontScaleFactor}
+            lineHeight={styles.messageContent.lineHeight * fontScaleFactor}
+            fontFamily={fontFamilyValue}
+          />
+        ) : (
+          <Text selectable style={[styles.messageContent, { color: '#FFFFFF', fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue, writingDirection: 'rtl', textAlign: 'right' }]}>{message.content}</Text>
+        ))}
       </View>
       {message.role === 'user' ? (
         <View>
