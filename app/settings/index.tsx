@@ -205,6 +205,16 @@ export default function SettingsScreen() {
     ]);
   };
 
+  const handleSpeechEngineSelect = async (engineId: string) => {
+    const engine = getSpeechEngineOption(engineId);
+    await saveSpeechPreferences({ engine: engine.id });
+    if (engine.supportedByExpoSpeech && (engine.kind === 'system' || engine.kind === 'local-download')) {
+      await openTextToSpeechSettings();
+      return;
+    }
+    Alert.alert('المحرك غير مفعّل داخل التطبيق', engine.availabilityAr);
+  };
+
   const handleCheckLocalSpeech = async () => {
     setIsCheckingLocalSpeech(true);
     try {
@@ -631,7 +641,7 @@ export default function SettingsScreen() {
             <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يستطيع التطبيق استخدام المحرك الذي يختاره Android. المحركات السحابية والمحركات المحلية القابلة للتنزيل ظاهرة كخيارات تعريفية، ولا يتم تثبيتها أو استدعاؤها من التطبيق دون تكامل ومفتاح صريح.</Text>
             <View style={styles.engineList}>
               {SPEECH_ENGINE_OPTIONS.map((engine) => (
-                <TouchableOpacity key={engine.id} style={[styles.engineOption, { borderColor: ttsEngine === engine.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: ttsEngine === engine.id ? '#4285F422' : 'transparent' }]} onPress={() => void saveSpeechPreferences({ engine: engine.id })}>
+                <TouchableOpacity key={engine.id} style={[styles.engineOption, { borderColor: ttsEngine === engine.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: ttsEngine === engine.id ? '#4285F422' : 'transparent' }]} onPress={() => void handleSpeechEngineSelect(engine.id)}>
                   <View style={styles.engineOptionText}>
                     <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: 13, fontWeight: '600', textAlign: 'right' }}>{engine.labelAr}</Text>
                     <Text style={{ color: isDark ? '#9AA0A6' : '#687076', fontSize: 11, textAlign: 'right' }}>{engine.availabilityAr}</Text>
