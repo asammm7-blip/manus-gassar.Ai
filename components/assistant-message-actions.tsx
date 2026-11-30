@@ -49,9 +49,9 @@ export function AssistantMessageActions({
       await stopSpeaking();
       return;
     }
-    const settings = await getTtsSettings();
-    setIsPaused(false);
     try {
+      const settings = await getTtsSettings();
+      setIsPaused(false);
       await speakResponseFor(messageId, content, settings);
     } catch (error) {
       Alert.alert('تعذر تشغيل القراءة', `تحقق من محرك تحويل النص إلى كلام في Android.\n${String(error)}`);
@@ -86,7 +86,9 @@ export function AssistantMessageActions({
       if (!settings.enabled || !settings.autoRead) return;
       lastAutoReadRef.current = readKey;
       setIsPaused(false);
-      void speakResponseFor(messageId, content, settings).finally(() => {
+      void speakResponseFor(messageId, content, settings).catch((error) => {
+        if (!cancelled) Alert.alert('تعذر تشغيل القراءة التلقائية', `تحقق من محرك تحويل النص إلى كلام في Android.\n${String(error)}`);
+      }).finally(() => {
         if (!cancelled) {
           setIsPaused(false);
         }

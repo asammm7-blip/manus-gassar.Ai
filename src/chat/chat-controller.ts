@@ -17,14 +17,66 @@ export interface ChatDependencies { repository: ChatRepository; uuid(): string; 
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
 
+const THOUGHT_BLOCK = /<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi;
+const THOUGHT_OPEN = /<(?:think|thinking|reasoning)>\s*([\s\S]*)$/i;
+const CHANNEL_THOUGHT_OPEN = /<\|channel\s*>\s*thought|<\|channel\s*\|?\s*thought\s*>|<\|channel\s*thought>/i;
+const CHANNEL_BOUNDARY = /<\|?channel\s*\|?>/gi;
+const CONTROL_MARKER = /<\|?(?:channel|end|message|analysis|final)\|?>/gi;
+
+type EmbeddedReasoning = { text: string; reasoning: string[] };
+
+/**
+ * Extract reasoning emitted by providers that put private channels in the
+ * normal text stream. Some GGUF chat templates use `<|channel>thought` and
+ * close it with `<channel|>` (without the second pipe after `channel`).
+ * Keeping this parser in the controller makes persisted messages and live
+ * deltas use exactly the same separation rules.
+ */
+function parseEmbeddedReasoning(raw: string): EmbeddedReasoning {
+  let visible = raw;
+  const reasoning: string[] = [];
+
+  visible = visible.replace(THOUGHT_BLOCK, (_match, body: string) => {
+    if (body.trim()) reasoning.push(body.trim());
+    return '';
+  });
+
+  visible = visible.replace(THOUGHT_OPEN, (_match, body: string) => {
+    if (body.trim()) reasoning.push(body.trim());
+    return '';
+  });
+
+  const thoughtStart = visible.search(CHANNEL_THOUGHT_OPEN);
+  if (thoughtStart >= 0) {
+    const marker = visible.match(CHANNEL_THOUGHT_OPEN);
+    const bodyStart = thoughtStart + (marker?.[0].length ?? 0);
+    const bodyAndAnswer = visible.slice(bodyStart);
+    CHANNEL_BOUNDARY.lastIndex = 0;
+    const boundary = CHANNEL_BOUNDARY.exec(bodyAndAnswer);
+    if (boundary && boundary.index !== undefined) {
+      const body = bodyAndAnswer.slice(0, boundary.index).trim();
+      if (body) reasoning.push(body);
+      visible = bodyAndAnswer.slice(boundary.index + boundary[0].length);
+    } else {
+      // During streaming the final boundary may not have arrived yet. Hide
+      // the open thought channel from the answer until it is complete.
+      const body = bodyAndAnswer.trim();
+      if (body) reasoning.push(body);
+      visible = '';
+    }
+  }
+
+  // A few templates label the answer channel explicitly after the boundary.
+  visible = visible.replace(/^\s*(?:final|answer|response)(?:(?:\s*[:|>]\s*)|\s+)/i, '');
+  visible = visible.replace(CONTROL_MARKER, '');
+  return { text: visible.trim(), reasoning };
+}
+
 /** Normalize providers that embed private reasoning in the visible content. */
 export function separateEmbeddedReasoning(text: string, reasoning?: string): { text: string; reasoning?: string } {
-  const explicit = reasoning?.trim();
-  const matches = [...text.matchAll(/<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi)];
-  const embedded = matches.map((match) => match[1].trim()).filter(Boolean).join('\n\n');
-  const visible = text.replace(/<(?:think|thinking|reasoning)>\s*[\s\S]*?\s*<\/(?:think|thinking|reasoning)>/gi, '').trim();
-  const combined = [explicit, embedded].filter(Boolean).join('\n\n').trim();
-  return combined ? { text: visible, reasoning: combined } : { text: visible };
+  const parsed = parseEmbeddedReasoning(text);
+  const combined = [reasoning?.trim(), ...parsed.reasoning].filter(Boolean).join('\n\n').trim();
+  return combined ? { text: parsed.text, reasoning: combined } : { text: parsed.text };
 }
 
 export class ChatController {
@@ -128,12 +180,9 @@ export class ChatController {
   private current() { return this.state.store.currentId ? this.state.store.byId[this.state.store.currentId] : null; }
 
   private streamParts(rawText: string, rawReasoning: string): { text: string; reasoning?: string } {
-    const completed = [...rawText.matchAll(/<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi)]
-      .map(match => match[1].trim()).filter(Boolean);
-    const open = rawText.match(/<(?:think|thinking|reasoning)>\s*([\s\S]*)$/i);
-    const visible = rawText.replace(/<(?:think|thinking|reasoning)>\s*[\s\S]*?(?:<\/(?:think|thinking|reasoning)>|$)/gi, '').trim();
-    const reasoning = [rawReasoning.trim(), ...completed, open?.[1]?.trim() || ''].filter(Boolean).join('\n\n').trim();
-    return reasoning ? { text: visible, reasoning } : { text: visible };
+    const parsed = parseEmbeddedReasoning(rawText);
+    const reasoning = [rawReasoning.trim(), ...parsed.reasoning].filter(Boolean).join('\n\n').trim();
+    return reasoning ? { text: parsed.text, reasoning } : { text: parsed.text };
   }
   async cancelGeneration() {
     const op = this.operation; if (!op) return;

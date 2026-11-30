@@ -58,6 +58,7 @@ export default function ChatScreen() {
   const [thinkingEnabled, setThinkingEnabled] = useState(false);
   const [webEnabled, setWebEnabled] = useState(false);
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
+  const [inputAreaHeight, setInputAreaHeight] = useState(128);
   const [isAutoSendingDraft, setIsAutoSendingDraft] = useState(false);
   const [transitionMessageId, setTransitionMessageId] = useState<string | null>(null);
   const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
@@ -462,9 +463,10 @@ export default function ChatScreen() {
           />
           {showScrollToLatest && (
             <TouchableOpacity
-              style={[styles.scrollToLatestButton, { backgroundColor: isDark ? '#243557' : '#FFFFFF', borderColor: isDark ? '#46618F' : '#D8E2F2' }]}
+              style={[styles.scrollToLatestButton, { bottom: inputAreaHeight + 10 + Math.max(0, insets.bottom), backgroundColor: isDark ? '#243557' : '#FFFFFF', borderColor: isDark ? '#46618F' : '#D8E2F2' }]}
               onPress={() => { shouldStickToBottomRef.current = true; setShowScrollToLatest(false); scrollViewRef.current?.scrollToEnd({ animated: true }); }}
               accessibilityLabel="الانتقال إلى آخر رد"
+              accessibilityHint="يمرر المحادثة إلى نهاية آخر رد"
             >
               <MaterialIcons name="south" size={18} color="#4285F4" />
               <Text style={[styles.scrollToLatestText, { color: isDark ? '#D9E5FF' : '#244A82' }]}>آخر رد</Text>
@@ -472,7 +474,13 @@ export default function ChatScreen() {
           )}
 
         {/* Input Area */}
-        <View style={[styles.inputArea, { borderTopColor: isDark ? '#2D2D44' : '#E8EAED', paddingBottom: Math.max(10, insets.bottom) }]}>
+        <View
+          onLayout={(event) => {
+            const height = Math.ceil(event.nativeEvent.layout.height);
+            if (height > 0 && height !== inputAreaHeight) setInputAreaHeight(height);
+          }}
+          style={[styles.inputArea, { borderTopColor: isDark ? '#2D2D44' : '#E8EAED', paddingBottom: Math.max(10, insets.bottom) }]}
+        >
           {attachments.length > 0 && (
             <FlatList
               horizontal
@@ -670,6 +678,7 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    position: 'relative',
   },
   header: {
     flexDirection: 'row',
@@ -953,7 +962,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     maxHeight: 100,
   },
-  scrollToLatestButton: { position: 'absolute', right: 22, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 7, elevation: 4, shadowColor: '#15233B', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  scrollToLatestButton: { position: 'absolute', right: 22, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8, elevation: 7, shadowColor: '#15233B', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, zIndex: 20 },
   scrollToLatestText: { fontSize: 11, fontWeight: '800' },
   sendButton: {
     width: 40,

@@ -26,8 +26,13 @@ export type TtsVoice = {
   quality?: string;
 };
 
-function speechOptionsForVoice(voice: string): Pick<Speech.SpeechOptions, 'voice' | 'language'> {
-  if (voice === 'default') return {};
+function speechOptionsForVoice(voice: string, text: string): Pick<Speech.SpeechOptions, 'voice' | 'language'> {
+  if (voice === 'default') {
+    // Android still uses the selected system engine, while the language hint
+    // makes Arabic responses use the installed Arabic voice instead of being
+    // silently skipped by an English-only default locale.
+    return { language: /[\u0600-\u06FF]/u.test(text) ? 'ar-SA' : 'en-US' };
+  }
   // Keep compatibility with the old language-only choices. Device voice
   // identifiers must be passed through `voice`, not `language`.
   if (voice === 'ar-SA' || voice === 'en-US') return { language: voice };
@@ -113,10 +118,15 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
 
 export async function speakResponseFor(id: string | null, text: string, settings?: TtsSettings): Promise<void> {
   const resolved = settings ?? await getTtsSettings();
-  if (!text.trim() || resolved.volume <= 0) return;
+  const spokenText = cleanTextForSpeech(text);
+  if (!spokenText || resolved.volume <= 0) return;
 
   const generation = ++speechGeneration;
   await Speech.stop();
+  // Android's TextToSpeech queue can still be clearing the previous utterance
+  // after stop() resolves. A short yield prevents the next utterance from
+  // being dropped on Google/Samsung engines.
+  await delay(60);
   if (generation !== speechGeneration) return;
   publishPlayback({ activeId: id, status: 'speaking' });
 
@@ -128,32 +138,73 @@ export async function speakResponseFor(id: string | null, text: string, settings
     const maxLength = Number.isFinite(nativeLimit) && nativeLimit > 0
       ? Math.max(500, Math.min(nativeLimit, 3500))
       : 3500;
-    const chunks = splitForSpeech(text.trim(), maxLength);
+    const chunks = splitForSpeech(spokenText, maxLength);
 
     for (const chunk of chunks) {
       if (generation !== speechGeneration) return;
-      await new Promise<void>((resolve, reject) => {
-        const speechOptions: Speech.SpeechOptions = {
-          // Do not force a vendor. Leaving language and voice unset delegates to
-          // the Android default Google/Samsung TTS engine selected by the user.
-          ...speechOptionsForVoice(resolved.voice),
-          rate: resolved.rate,
-          volume: resolved.volume,
-          onDone: resolve,
-          onStopped: resolve,
-          onError: (error) => reject(describeSpeechError(error)),
-        };
-        try {
-          Speech.speak(chunk, speechOptions);
-        } catch (error) {
-          reject(describeSpeechError(error));
-        }
+      await speakChunk(chunk, resolved, generation, (error) => {
+        if (generation === speechGeneration) throw error;
       });
       if (generation !== speechGeneration) return;
     }
   } finally {
     if (generation === speechGeneration) publishPlayback({ activeId: null, status: 'idle' });
   }
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function speakChunk(
+  chunk: string,
+  settings: TtsSettings,
+  generation: number,
+  onFailure: (error: Error) => void,
+): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (error) reject(error); else resolve();
+    };
+    // A missing Android engine callback must not leave the UI permanently in
+    // "speaking" state. This timeout is deliberately generous for long text.
+    const timeout = setTimeout(() => finish(new Error('لم يستجب محرك تحويل النص إلى كلام. افتح إعدادات تحويل النص إلى كلام في Android وتحقق من تثبيت صوت العربية.')), 30000);
+    const speechOptions: Speech.SpeechOptions = {
+      ...speechOptionsForVoice(settings.voice, chunk),
+      rate: settings.rate,
+      volume: settings.volume,
+      onDone: () => finish(),
+      onStopped: () => finish(),
+      onError: (error) => finish(describeSpeechError(error)),
+    };
+    try {
+      if (generation !== speechGeneration) return finish();
+      Speech.speak(chunk, speechOptions);
+    } catch (error) {
+      finish(describeSpeechError(error));
+    }
+  }).catch((error) => {
+    const normalized = describeSpeechError(error);
+    onFailure(normalized);
+    throw normalized;
+  });
+}
+
+function cleanTextForSpeech(text: string): string {
+  return text
+    .replace(/<(?:think|thinking|reasoning)>[\s\S]*?<\/(?:think|thinking|reasoning)>/gi, ' ')
+    .replace(/<\|channel\s*\|?\s*thought\s*>[\s\S]*?<\|?channel\s*\|?>/gi, ' ')
+    .replace(/<\|?(?:channel|end|message|analysis|final)\|?>/gi, ' ')
+    .replace(/```[\w-]*\s*([\s\S]*?)```/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_~>#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export async function stopSpeaking(): Promise<void> {

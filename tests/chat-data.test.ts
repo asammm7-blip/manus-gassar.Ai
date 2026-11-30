@@ -30,6 +30,25 @@ describe('production normalized reducer and selectors', () => {
     expect(separateEmbeddedReasoning('النتيجة', 'تفكير صريح')).toEqual({ text: 'النتيجة', reasoning: 'تفكير صريح' });
   });
 
+  it('separates llama channel thought output from the final answer', () => {
+    const raw = '<|channel>thought\nThinking Process:\n1. تحليل التحية\n2. تجهيز رد ودود<channel|>أهلاً بك! كيف حالك؟';
+    expect(separateEmbeddedReasoning(raw)).toEqual({
+      text: 'أهلاً بك! كيف حالك؟',
+      reasoning: 'Thinking Process:\n1. تحليل التحية\n2. تجهيز رد ودود',
+    });
+  });
+
+  it('does not expose an open channel thought while streaming', async () => {
+    const generate = vi.fn(async (_request: BuiltRequest, _signal: AbortSignal, onDelta?: (delta: { text?: string; reasoning?: string }) => void) => {
+      onDelta?.({ text: '<|channel>thought\nتحليل جارٍ' });
+      onDelta?.({ text: '<channel|>الإجابة النهائية' });
+      return '<|channel>thought\nتحليل جارٍ<channel|>الإجابة النهائية';
+    });
+    const { c } = await setup(generate); const id = c.createNewConversation();
+    await c.sendMessage('سؤال');
+    expect(c.getSnapshot().store.byId[id].messages[1]).toMatchObject({ content: 'الإجابة النهائية', reasoning: 'تحليل جارٍ' });
+  });
+
   it('updates one pending assistant message from streaming text and reasoning deltas', async () => {
     const generate = vi.fn(async (_request: BuiltRequest, _signal: AbortSignal, onDelta?: (delta: { text?: string; reasoning?: string }) => void) => {
       onDelta?.({ reasoning: 'تحليل ' }); onDelta?.({ reasoning: 'الخطة' });

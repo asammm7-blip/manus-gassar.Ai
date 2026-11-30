@@ -40,7 +40,7 @@ afterEach(() => {
 describe('tts-service cancellation', () => {
   it('stops a long response without starting its remaining chunks', async () => {
     const pending = speakResponse('x'.repeat(501), settings);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(speechState.speak).toHaveBeenCalledTimes(1));
     expect(speechState.speak).toHaveBeenCalledTimes(1);
 
     await stopSpeaking();
@@ -55,7 +55,7 @@ describe('tts-service cancellation', () => {
     const newResponse = speakResponse('new response', settings);
     await Promise.all([oldResponse, newResponse]);
 
-    expect(speechState.speak).toHaveBeenCalledTimes(2);
+    expect(speechState.speak).toHaveBeenCalledTimes(1);
   });
 
   it('passes an installed Android voice identifier as voice, not language', async () => {

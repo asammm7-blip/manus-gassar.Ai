@@ -23,7 +23,8 @@ export function UserMessageActions({ messageId, content, isDark, onEdit }: UserM
       return;
     }
     try {
-      await speakResponseFor(messageId, content, await getTtsSettings());
+      const settings = await getTtsSettings();
+      await speakResponseFor(messageId, content, settings);
     } catch (error) {
       Alert.alert('تعذر تشغيل القراءة', `تحقق من محرك تحويل النص إلى كلام في Android.\n${String(error)}`);
     } finally {
