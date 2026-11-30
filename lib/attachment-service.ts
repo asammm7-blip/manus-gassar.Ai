@@ -1,4 +1,4 @@
-export type ChatAttachmentType = 'camera' | 'image' | 'file' | 'link';
+export type ChatAttachmentType = 'camera' | 'image' | 'file' | 'audio' | 'video' | 'link';
 
 export interface ChatAttachmentData {
   uri?: string;
@@ -8,6 +8,7 @@ export interface ChatAttachmentData {
   size?: number;
   width?: number;
   height?: number;
+  duration?: number;
 }
 
 export interface ChatAttachment {
@@ -17,7 +18,7 @@ export interface ChatAttachment {
 }
 
 export type PreparedInlineAttachment = {
-  type: 'image' | 'file';
+  type: 'image' | 'file' | 'audio' | 'video';
   name: string;
   mimeType: string;
   base64: string;
@@ -27,7 +28,7 @@ export type PreparedInlineAttachment = {
 export type ExtractedAttachmentText = { name: string; text: string };
 import { extractDocumentText, isDocumentExtractableMime } from './document-extractor';
 
-export type AttachmentProgressCallback = (progress: { current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' }) => void;
+export type AttachmentProgressCallback = (progress: { current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' | 'cancelled' }) => void;
 
 export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
 export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
@@ -37,7 +38,7 @@ export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 // Audio/video and Office word-processing/presentation files are not yet
 // materialized or extracted by the app, so accepting them here only creates a
 // late, confusing failure after the user has already selected the file.
-const ALLOWED_MIME_PREFIXES = ['image/', 'text/'];
+const ALLOWED_MIME_PREFIXES = ['image/', 'text/', 'audio/', 'video/'];
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'application/json',
@@ -128,7 +129,7 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
       continue;
     }
-    if (!mimeType.startsWith('image/') && mimeType !== 'application/pdf' && !mimeType.startsWith('text/')) {
+    if (!mimeType.startsWith('image/') && !mimeType.startsWith('audio/') && !mimeType.startsWith('video/') && mimeType !== 'application/pdf' && !mimeType.startsWith('text/')) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
       continue;
     }
@@ -142,7 +143,14 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       throw new Error('إجمالي المرفقات المضمنة يتجاوز 64 MB؛ أرسل الملفات على دفعات.');
     }
     totalInlineBytes += actualBytes;
-    prepared.push({ type: attachment.type === 'image' || attachment.type === 'camera' ? 'image' : 'file', name, mimeType, base64 });
+    const type = attachment.type === 'image' || attachment.type === 'camera'
+      ? 'image'
+      : attachment.type === 'audio'
+        ? 'audio'
+        : attachment.type === 'video'
+          ? 'video'
+          : 'file';
+    prepared.push({ type, name, mimeType, base64 });
     onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'ready' });
   }
   return prepared;

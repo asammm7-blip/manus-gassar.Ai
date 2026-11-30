@@ -28,8 +28,10 @@ function makeController() {
       const webContext = request.features.web ? formatWebContext(await searchWeb(request.prompt)) : '';
       const promptWithWeb = request.prompt + webContext;
       if (request.route === 'local') {
-        const makeContent = (text: string, attachments?: { type: 'image' | 'file'; mimeType: string; base64: string }[]) => {
+        const makeContent = (text: string, attachments?: { type: 'image' | 'file' | 'audio' | 'video'; mimeType: string; base64: string }[]) => {
           const images = (attachments ?? []).filter((attachment) => attachment.type === 'image');
+          const unsupportedMedia = (attachments ?? []).some((attachment) => attachment.type === 'audio' || attachment.type === 'video');
+          if (unsupportedMedia) throw new Error('النموذج المحلي الحالي لا يدعم تمرير الصوت أو الفيديو مباشرة؛ اختر نموذجاً سحابياً داعماً أو أرسل تفريغاً نصياً.');
           return images.length
             ? [{ type: 'text' as const, text }, ...images.map((image) => ({ type: 'image_url' as const, image_url: { url: `data:${image.mimeType};base64,${image.base64}` } }))]
             : text;

@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useColors } from '@/hooks/use-colors';
+import type { ChatAttachmentType } from '@/lib/attachment-service';
 
 interface AttachmentPreviewProps {
-  type: 'camera' | 'image' | 'file' | 'link';
+  type: ChatAttachmentType;
   data: any;
   name: string;
   onRemove?: () => void;
@@ -37,6 +38,7 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading, reado
     if (mimeType.includes('word') || mimeType.includes('document')) return 'description';
     if (mimeType.includes('sheet') || mimeType.includes('excel')) return 'table-chart';
     if (mimeType.includes('audio')) return 'audio-file';
+    if (mimeType.includes('video')) return 'video-file';
     return 'attachment';
   }, [data?.mimeType]);
 
@@ -80,7 +82,7 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading, reado
     );
   }
 
-  if (type === 'file') {
+  if (type === 'file' || type === 'audio' || type === 'video') {
     return (
       <TouchableOpacity
         style={[styles.fileContainer, { backgroundColor: isDark ? '#1A1A2E' : '#F1F3F4', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}

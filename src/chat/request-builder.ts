@@ -24,13 +24,18 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   // Until the document stage supplies extraction/capabilities, never silently send metadata as file content.
   for (const a of validated) {
     const mime = a.data.mimeType ?? '';
-    if (a.type === 'link') continue; // Explicitly a URL reference, not fetched page content.
+    if (a.type === 'link') {
+      if (route === 'local') throw new Error('روابط الويب ممنوعة في الوضع الأوفلاين؛ بدّل إلى الوضع الأونلاين أو أرفق المحتوى محلياً.');
+      continue;
+    }
     if (isDocumentExtractableMime(mime, a.name || a.data.name || '')) {
       if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('استخراج هذا المستند الكبير غير متاح حالياً؛ لم يُرسل الملف.');
     } else if (mime.startsWith('image/')) {
       if (!model.capabilities?.vision || !(model.multimodalProjector || model.capabilities.multimodalProjector)) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
-    } else if (route === 'local') throw new Error('هذا النوع من المستندات يحتاج استخراج نص محلياً قبل إرساله؛ لم يُرسل الملف.');
-    else if (mime !== 'application/pdf' || model.provider !== 'gemini') throw new Error('محتوى هذا المرفق غير مدعوم في المزود المختار؛ لم يُرسل.');
+    } else if (mime.startsWith('audio/') && !model.capabilities?.audioInput) throw new Error('النموذج النشط لا يدعم إدخال الصوت المباشر؛ لم يُرسل الملف.');
+    else if (mime.startsWith('video/') && !model.capabilities?.videoInput) throw new Error('النموذج النشط لا يدعم إدخال الفيديو المباشر؛ لم يُرسل الملف.');
+    else if (route === 'local') throw new Error('هذا النوع من المستندات يحتاج استخراجاً محلياً قبل إرساله؛ لم يُرسل الملف.');
+    else if (mime !== 'application/pdf' && !mime.startsWith('audio/') && !mime.startsWith('video/')) throw new Error('محتوى هذا المرفق غير مدعوم في المزود المختار؛ لم يُرسل.');
     if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('المرفق أكبر من ميزانية الطلب المضمن؛ لم يُرسل.');
   }
   let skipped = false;

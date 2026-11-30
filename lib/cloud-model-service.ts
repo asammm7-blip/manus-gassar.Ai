@@ -10,7 +10,7 @@ export interface CloudModelDefinition {
   model: string;
   name: string;
   description: string;
-  capabilities: { vision: boolean; tools: boolean; reasoning: boolean; thinking: boolean; embeddings: boolean };
+  capabilities: { vision: boolean; tools: boolean; reasoning: boolean; thinking: boolean; embeddings: boolean; audioInput?: boolean; videoInput?: boolean };
 }
 
 export interface CloudGenerationOptions {
@@ -251,7 +251,14 @@ async function readSse(response: Response, onEvent: (data: any) => void): Promis
 
 export class CloudModelService {
   getAvailableModels(): CloudModelDefinition[] {
-    return CLOUD_MODELS.map((model) => ({ ...model, capabilities: { ...model.capabilities } }));
+    return CLOUD_MODELS.map((model) => ({
+      ...model,
+      capabilities: {
+        ...model.capabilities,
+        audioInput: model.provider === 'gemini' ? true : model.capabilities.audioInput,
+        videoInput: model.provider === 'gemini' ? true : model.capabilities.videoInput,
+      },
+    }));
   }
 
   getProviderLabel(provider: CloudProvider): string {

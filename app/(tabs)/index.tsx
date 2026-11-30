@@ -27,6 +27,7 @@ import { ModelDropdown } from '@/components/model-dropdown';
 import { ConnectionModeDropdown } from '@/components/connection-mode-dropdown';
 import { AttachmentPreview } from '@/components/attachment-preview';
 import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
+import type { ChatAttachmentType } from '@/lib/attachment-service';
 
 const { width } = Dimensions.get('window');
 
@@ -58,7 +59,7 @@ export default function HomeScreen() {
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [isConnectionDropdownOpen, setIsConnectionDropdownOpen] = useState(false);
-  const [attachments, setAttachments] = useState<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }[]>([]);
+  const [attachments, setAttachments] = useState<{ type: ChatAttachmentType; data: any; name?: string }[]>([]);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showConversationMenu, setShowConversationMenu] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
@@ -99,7 +100,7 @@ export default function HomeScreen() {
     }
   }, [attachments, createNewConversation, deleteConversation, router, transitionOpacity, transitionTranslateY]);
 
-  const handleMediaSelected = useCallback((type: 'camera' | 'image' | 'file' | 'link', data: any) => {
+  const handleMediaSelected = useCallback((type: ChatAttachmentType, data: any) => {
     setAttachments((current) => [...current, { type, data, name: data?.name }]);
     setIsMediaMenuOpen(false);
   }, []);

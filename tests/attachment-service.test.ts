@@ -29,13 +29,13 @@ describe('attachment-service', () => {
     expect(() => validateAttachments([{ type: 'file', data: { uri: 'https://example.com/file.pdf', name: 'file.pdf', mimeType: 'application/pdf' } }])).toThrow('تعذر الوصول');
   });
 
-  it('rejects file types that have no extraction or inline request path', () => {
+  it('accepts audio and video metadata for capability-aware request handling', () => {
     expect(() => validateAttachments([
       { type: 'file', data: { uri: 'file:///report.docx', name: 'report.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' } },
     ])).toThrow('غير مدعوم');
-    expect(() => validateAttachments([
+    expect(validateAttachments([
       { type: 'file', data: { uri: 'file:///recording.mp3', name: 'recording.mp3', mimeType: 'audio/mpeg' } },
-    ])).toThrow('غير مدعوم');
+    ])).toHaveLength(1);
   });
 
   it('rejects an oversized aggregate and keeps duplicate extracted names ordered', () => {

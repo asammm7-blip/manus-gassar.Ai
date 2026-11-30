@@ -15,12 +15,12 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { useColors } from '@/hooks/use-colors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { validateAttachments, type ChatAttachment } from '@/lib/attachment-service';
+import { validateAttachments, type ChatAttachment, type ChatAttachmentType } from '@/lib/attachment-service';
 
 interface MediaMenuProps {
   isOpen: boolean;
   onClose: () => void;
-  onMediaSelected: (type: 'camera' | 'image' | 'file' | 'link', data: any) => void;
+  onMediaSelected: (type: ChatAttachmentType, data: any) => void;
 }
 
 export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) {
@@ -132,6 +132,40 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
     }
   };
 
+  const handleVideo = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Videos,
+        allowsEditing: false,
+        videoMaxDuration: 600,
+      });
+      if (!result.canceled && result.assets?.[0]) {
+        const asset = result.assets[0];
+        const attachment = { type: 'video' as const, data: { uri: asset.uri, name: asset.fileName || 'فيديو', mimeType: asset.mimeType || 'video/mp4', size: asset.fileSize ?? undefined, width: asset.width, height: asset.height, duration: asset.duration ?? undefined }, name: asset.fileName || 'فيديو' };
+        validateAttachments([attachment]);
+        onMediaSelected('video', attachment.data);
+        onClose();
+      }
+    } catch (error) {
+      Alert.alert('فيديو غير مدعوم', String(error).replace(/^Error:\s*/i, ''));
+    }
+  };
+
+  const handleAudio = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true, multiple: false });
+      if (!result.canceled && result.assets?.[0]) {
+        const asset = result.assets[0];
+        const attachment = { type: 'audio' as const, data: { uri: asset.uri, name: asset.name, mimeType: asset.mimeType || 'audio/mpeg', size: asset.size ?? undefined }, name: asset.name };
+        validateAttachments([attachment]);
+        onMediaSelected('audio', attachment.data);
+        onClose();
+      }
+    } catch (error) {
+      Alert.alert('صوت غير مدعوم', String(error).replace(/^Error:\s*/i, ''));
+    }
+  };
+
   const handleLink = () => {
     setShowLinkModal(true);
   };
@@ -203,6 +237,18 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
       label: 'ملف',
       color: '#4285F4',
       onPress: handleFile,
+    },
+    {
+      icon: 'mic',
+      label: 'صوت',
+      color: '#9C27B0',
+      onPress: handleAudio,
+    },
+    {
+      icon: 'videocam',
+      label: 'فيديو',
+      color: '#FF7043',
+      onPress: handleVideo,
     },
     {
       icon: 'link',

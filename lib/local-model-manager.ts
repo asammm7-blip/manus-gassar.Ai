@@ -34,6 +34,7 @@ export interface LocalModel {
     tools: boolean;
     embeddings: boolean;
     audioInput?: boolean;
+    videoInput?: boolean;
     multimodalProjector?: string;
   };
   multimodalProjector?: string;

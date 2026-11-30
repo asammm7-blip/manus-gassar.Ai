@@ -43,6 +43,8 @@ export default function SettingsScreen() {
   const [ttsVolume, setTtsVolume] = useState(1);
   const [ttsVoice, setTtsVoice] = useState('default');
   const [availableTtsVoices, setAvailableTtsVoices] = useState<TtsVoice[]>([]);
+  const [sttAllowFallback, setSttAllowFallback] = useState(true);
+  const [sttDirectSend, setSttDirectSend] = useState(false);
   const [saveHistory, setSaveHistory] = useState(true);
   const [showVoiceSettings, setShowVoiceSettings] = useState(false);
   const [showFontSettings, setShowFontSettings] = useState(false);
@@ -60,7 +62,7 @@ export default function SettingsScreen() {
   }, []);
   useEffect(() => {
     const loadLanguage = async () => {
-      const [savedLanguage, savedName, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedHistory] = await Promise.all([
+      const [savedLanguage, savedName, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedHistory, savedFallback, savedDirectSend] = await Promise.all([
         AsyncStorage.getItem('gassar_language'),
         AsyncStorage.getItem('gassar_profile_name'),
         AsyncStorage.getItem('gassar_theme'),
@@ -70,6 +72,8 @@ export default function SettingsScreen() {
         AsyncStorage.getItem('gassar_tts_voice'),
         AsyncStorage.getItem('gassar_tts_volume'),
         AsyncStorage.getItem('gassar_save_history'),
+        AsyncStorage.getItem('gassar_stt_allow_fallback'),
+        AsyncStorage.getItem('gassar_stt_direct_send'),
       ]);
       if (savedLanguage === 'ar' || savedLanguage === 'en') setAppLanguage(savedLanguage);
       if (savedName) {
@@ -92,6 +96,8 @@ export default function SettingsScreen() {
       const parsedVolume = Number(savedTtsVolume);
       if (Number.isFinite(parsedVolume) && parsedVolume >= 0 && parsedVolume <= 1) setTtsVolume(parsedVolume);
       setSaveHistory(savedHistory !== 'false');
+      setSttAllowFallback(savedFallback !== 'false');
+      setSttDirectSend(savedDirectSend === 'true');
     };
     loadLanguage();
   }, []);
@@ -169,6 +175,16 @@ export default function SettingsScreen() {
   const handleSaveHistoryChange = async (enabled: boolean) => {
     try { await persistHistoryPolicy(enabled); setSaveHistory(enabled); }
     catch { Alert.alert('خطأ', 'تعذر حفظ سياسة الخصوصية؛ الحفظ معطل بأمان في الجلسة الحالية.'); }
+  };
+
+  const handleSttFallbackChange = async (enabled: boolean) => {
+    setSttAllowFallback(enabled);
+    await AsyncStorage.setItem('gassar_stt_allow_fallback', String(enabled));
+  };
+
+  const handleSttDirectSendChange = async (enabled: boolean) => {
+    setSttDirectSend(enabled);
+    await AsyncStorage.setItem('gassar_stt_direct_send', String(enabled));
   };
 
   const saveFontScale = async (scale: 'small' | 'medium' | 'large') => {
@@ -450,6 +466,32 @@ export default function SettingsScreen() {
                 value={ttsAutoRead}
                 onValueChange={handleAutoReadChange}
                 trackColor={{ false: isDark ? '#2D2D44' : '#E8EAED', true: '#FF9800' }}
+                thumbColor="#FFFFFF"
+              />
+            }
+          />
+          <SettingRow
+            icon="settings-voice"
+            title="السقوط الاحتياطي للإدخال الصوتي"
+            subtitle={sttAllowFallback ? 'يسمح بالتحول بين المحلي والشبكة في الوضع التلقائي' : 'يلتزم التطبيق بالمسار المحدد دون fallback'}
+            rightElement={
+              <Switch
+                value={sttAllowFallback}
+                onValueChange={handleSttFallbackChange}
+                trackColor={{ false: isDark ? '#2D2D44' : '#E8EAED', true: '#4285F4' }}
+                thumbColor="#FFFFFF"
+              />
+            }
+          />
+          <SettingRow
+            icon="send"
+            title="إرسال النص المفرغ مباشرة"
+            subtitle={sttDirectSend ? 'يرسل الإدخال الصوتي بعد انتهاء التفريغ' : 'يضع النص في مربع الإدخال للمراجعة أولاً'}
+            rightElement={
+              <Switch
+                value={sttDirectSend}
+                onValueChange={handleSttDirectSendChange}
+                trackColor={{ false: isDark ? '#2D2D44' : '#E8EAED', true: '#34A853' }}
                 thumbColor="#FFFFFF"
               />
             }

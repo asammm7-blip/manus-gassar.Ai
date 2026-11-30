@@ -19,6 +19,9 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
 import { getTtsSettings, speakResponse, stopSpeaking } from '@/lib/tts-service';
+import * as Network from 'expo-network';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
 
@@ -140,12 +143,15 @@ export default function VoiceScreen() {
         Alert.alert('محرك التعرف غير متاح', 'فعّل Google Speech أو محرك التعرف الصوتي الافتراضي من إعدادات Android.');
         return;
       }
-      if (Platform.OS === 'android' && !ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
-        Alert.alert(
-          'التعرف المحلي غير مدعوم',
-          'إصدار Android أو محرك الكلام الحالي لا يوفر التعرف دون اتصال. حدّث Google Speech أو اختر محركاً يدعم حزمة العربية المحلية.',
-          [{ text: 'حسناً' }, { text: 'إعدادات محرك الكلام', onPress: () => void openSpeechRecognitionSettings() }],
-        );
+      const network = await Network.getNetworkStateAsync();
+      const allowFallback = (await AsyncStorage.getItem('gassar_stt_allow_fallback')) !== 'false';
+      const localReady = Platform.OS !== 'android' || ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+      const route = resolveSpeechRoute(state.connectionMode, { isOnline: Boolean(network.isConnected), localReady, allowFallback });
+      if (!route.allowed || !route.source) {
+        Alert.alert('تعذر تشغيل المحادثة الصوتية', route.userMessageAr || 'لا يوجد مسار صوتي جاهز.', [
+          { text: 'إلغاء', style: 'cancel' },
+          { text: 'إعدادات محرك الكلام', onPress: () => void openSpeechRecognitionSettings() },
+        ]);
         return;
       }
       speechSessionRef.current = true;
@@ -155,9 +161,9 @@ export default function VoiceScreen() {
         interimResults: true,
         continuous: false,
         ...(Platform.OS === 'android' ? {
-          requiresOnDeviceRecognition: true,
+          requiresOnDeviceRecognition: route.source === 'local',
           androidIntentOptions: {
-            EXTRA_PREFER_OFFLINE: true,
+            EXTRA_PREFER_OFFLINE: route.source === 'local',
             EXTRA_LANGUAGE_MODEL: 'free_form',
           },
         } : {}),
@@ -167,7 +173,7 @@ export default function VoiceScreen() {
       speechSessionRef.current = false;
       Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت محرك Google Speech وحزمة العربية المحلية.\n${String(error)}`);
     }
-  }, [isMuted, voiceState]);
+  }, [isMuted, state.connectionMode, voiceState]);
 
   const handleSendToChat = useCallback(() => {
     if (transcript) {

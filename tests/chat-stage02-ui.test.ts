@@ -24,6 +24,7 @@ vi.mock('@/hooks/use-colors', () => ({ useColors: () => ({ background: '#FFFFFF'
 vi.mock('@/lib/chat-context', () => ({ useChatContext: () => m.context }));
 vi.mock('@/lib/app-settings-context', () => ({ useAppSettings: () => ({ fontScaleFactor: 1, fontFamilyValue: undefined }) }));
 vi.mock('expo-speech-recognition', () => ({ useSpeechRecognitionEvent: vi.fn(), ExpoSpeechRecognitionModule: { abort: vi.fn() } }));
+vi.mock('expo-network', () => ({ getNetworkStateAsync: vi.fn().mockResolvedValue({ isConnected: true, isInternetReachable: true }) }));
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/android-speech-settings', () => ({ openSpeechRecognitionSettings: vi.fn() }));
 vi.mock('@/lib/chat-drafts', () => ({ getChatDraft: vi.fn(), removeChatDraft: vi.fn() }));

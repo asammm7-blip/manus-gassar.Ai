@@ -32,10 +32,13 @@ import { UserMessageActions } from '@/components/user-message-actions';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useAppSettings } from '@/lib/app-settings-context';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
-import type { AttachmentProgressCallback } from '@/lib/attachment-service';
+import type { AttachmentProgressCallback, ChatAttachmentType } from '@/lib/attachment-service';
 import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
 import { ReasoningCodeBlock } from '@/components/processing-bubbles';
 import { stopSpeaking } from '@/lib/tts-service';
+import * as Network from 'expo-network';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
 import type { Message } from '@/src/chat/chat-data';
 import { MarkdownMessage } from '@/components/markdown-message';
 
@@ -48,18 +51,19 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
-  const [attachments, setAttachments] = useState<{ type: 'camera' | 'image' | 'file' | 'link'; data: any; name?: string }[]>([]);
+  const [attachments, setAttachments] = useState<{ type: ChatAttachmentType; data: any; name?: string }[]>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [showConversationMenu, setShowConversationMenu] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [renameText, setRenameText] = useState('');
-  const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' } | null>(null);
+  const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' | 'cancelled' } | null>(null);
   const [thinkingEnabled, setThinkingEnabled] = useState(false);
   const [webEnabled, setWebEnabled] = useState(false);
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
   const [inputAreaHeight, setInputAreaHeight] = useState(128);
   const [isAutoSendingDraft, setIsAutoSendingDraft] = useState(false);
+  const [sttDirectSend, setSttDirectSend] = useState(false);
   const [transitionMessageId, setTransitionMessageId] = useState<string | null>(null);
   const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
   const transitionMessageTranslateY = useRef(new Animated.Value(24)).current;
@@ -77,6 +81,33 @@ export default function ChatScreen() {
   const screenOwner = useRef({ conversationId, namespace: state.namespace });
   screenOwner.current = { conversationId, namespace: state.namespace };
   const notifyFailure = () => Alert.alert('خطأ', 'تعذر إكمال العملية أو حفظها؛ أعد المحاولة.');
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      void AsyncStorage.getItem('gassar_stt_direct_send').then((value) => {
+        if (!cancelled) setSttDirectSend(value === 'true');
+      }).catch(() => undefined);
+    } catch {
+      // Vitest's native-module shim has no window; Android AsyncStorage does not take this path.
+    }
+    return () => { cancelled = true; };
+  }, []);
+  const sendRecognizedText = async (text: string) => {
+    if (!text.trim() || state.connectionMode === 'offline' && !state.activeModel) {
+      if (state.connectionMode === 'offline' && !state.activeModel) {
+        Alert.alert('تنبيه', 'يرجى اختيار نموذج أولاً');
+        setShowModelSelector(true);
+      }
+      return;
+    }
+    try {
+      const result = await sendMessage(text, [], undefined, { thinking: thinkingEnabled && thinkingSupported, web: webEnabled });
+      if (result.accepted) setInputText('');
+      else Alert.alert('لم يتم الإرسال', result.reason);
+    } catch (error) {
+      Alert.alert('خطأ', `فشل إرسال النص المفرغ: ${String(error)}`);
+    }
+  };
   const runGenerationAction = async (action: () => ReturnType<typeof retryMessage>) => {
     try { const result = await action(); if (result.status !== 'complete') Alert.alert('لم يكتمل الطلب', result.reason); }
     catch { notifyFailure(); }
@@ -87,7 +118,10 @@ export default function ChatScreen() {
   useSpeechRecognitionEvent('end', () => setIsListening(false));
   useSpeechRecognitionEvent('result', (event) => {
     const transcript = event.results[event.results.length - 1]?.transcript?.trim();
-    if (transcript) setInputText(transcript);
+    if (transcript) {
+      setInputText(transcript);
+      if (sttDirectSend) void sendRecognizedText(transcript);
+    }
   });
   useSpeechRecognitionEvent('error', (event) => {
     speechSessionRef.current = false;
@@ -215,7 +249,7 @@ export default function ChatScreen() {
     }
   };
 
-  const handleMediaSelected = (type: 'camera' | 'image' | 'file' | 'link', data: any) => {
+  const handleMediaSelected = (type: ChatAttachmentType, data: any) => {
     setAttachments((current) => [...current, { type, data, name: data?.name }]);
     setIsMediaMenuOpen(false);
   };
@@ -280,12 +314,15 @@ export default function ChatScreen() {
         Alert.alert('محرك التعرف غير متاح', 'فعّل Google Speech أو محرك التعرف الصوتي الافتراضي من إعدادات Android ثم حاول مرة أخرى.');
         return;
       }
-      if (Platform.OS === 'android' && !ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()) {
-        Alert.alert(
-          'التعرف المحلي غير مدعوم',
-          'إصدار Android أو محرك الكلام الحالي لا يوفر التعرف دون اتصال. يمكنك تحديث Google Speech أو اختيار محرك يدعم حزمة العربية المحلية.',
-          [{ text: 'حسناً' }, { text: 'إعدادات محرك الكلام', onPress: () => void openSpeechRecognitionSettings() }],
-        );
+      const network = await Network.getNetworkStateAsync();
+      const allowFallback = (await AsyncStorage.getItem('gassar_stt_allow_fallback')) !== 'false';
+      const localReady = Platform.OS !== 'android' || ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+      const route = resolveSpeechRoute(state.connectionMode, { isOnline: Boolean(network.isConnected), localReady, allowFallback });
+      if (!route.allowed || !route.source) {
+        Alert.alert('تعذر تشغيل الإدخال الصوتي', route.userMessageAr || 'لا يوجد مسار صوتي جاهز.', [
+          { text: 'إلغاء', style: 'cancel' },
+          { text: 'إعدادات محرك الكلام', onPress: () => void openSpeechRecognitionSettings() },
+        ]);
         return;
       }
       Keyboard.dismiss();
@@ -303,11 +340,11 @@ export default function ChatScreen() {
         interimResults: true,
         continuous: false,
         addsPunctuation: false,
-        ...(Platform.OS === 'android' ? { requiresOnDeviceRecognition: true } : {}),
+        ...(Platform.OS === 'android' ? { requiresOnDeviceRecognition: route.source === 'local' } : {}),
         ...(Platform.OS === 'android' ? {
           ...(androidService ? { androidRecognitionServicePackage: androidService } : {}),
           androidIntentOptions: {
-            EXTRA_PREFER_OFFLINE: true,
+            EXTRA_PREFER_OFFLINE: route.source === 'local',
             EXTRA_LANGUAGE_MODEL: 'free_form',
           },
         } : {}),

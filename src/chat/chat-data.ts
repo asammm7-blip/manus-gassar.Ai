@@ -15,12 +15,12 @@ export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 export const DEFAULT_MODEL_SETTINGS: ModelSettings = { temperature: 0.7, topK: 40, topP: 0.95,
   minP: 0.05, xtcThreshold: 0.1, typicalP: 0.97, penaltyRepeat: 1, penaltyLastN: 64,
   nPredict: 2048, systemInstructions: 'أنت مساعد ذكي مفيد وودود.' };
-const attachmentSchema = z.object({ id: id.optional(), type: z.enum(['camera', 'image', 'file', 'link']),
+const attachmentSchema = z.object({ id: id.optional(), type: z.enum(['camera', 'image', 'file', 'audio', 'video', 'link']),
   name: z.string().max(1024).optional(), data: z.object({ uri: z.string().max(8192).optional(),
     url: z.string().max(8192).optional(), name: z.string().max(1024).optional(),
-    mimeType: z.string().max(256).optional(), size: time.optional(), width: time.optional(), height: time.optional(),
+    mimeType: z.string().max(256).optional(), size: time.optional(), width: time.optional(), height: time.optional(), duration: time.optional(),
   }) });
-const inlineSchema = z.object({ type: z.enum(['image', 'file']), name: z.string().max(1024),
+const inlineSchema = z.object({ type: z.enum(['image', 'file', 'audio', 'video']), name: z.string().max(1024),
   mimeType: z.string().max(256), base64: z.string().max(28 * 1024 * 1024), text: z.string().max(2000000).optional() });
 export interface AttachmentSnapshot { version: 1; context: string; inline: PreparedInlineAttachment[]; }
 const snapshotSchema = z.object({ version: z.literal(1), context: z.string().max(2000000), inline: z.array(inlineSchema).max(16) });
@@ -36,7 +36,7 @@ const modelSchema = z.object({ id, name: z.string().max(1024), path: z.string().
   type: z.enum(['language', 'vision', 'embedding', 'image-generation']), isLoaded: z.boolean(), isActive: z.boolean(),
   version: z.string().max(256), description: z.string().max(16000), source: z.enum(['local', 'cloud']).optional(),
   provider: z.enum(['gemini', 'openai', 'anthropic', 'openrouter']).optional(), remoteModel: z.string().max(256).optional(),
-  capabilities: z.object({ vision: z.boolean().default(false), thinking: z.boolean().default(false), tools: z.boolean().default(false), embeddings: z.boolean().default(false),
+  capabilities: z.object({ vision: z.boolean().default(false), thinking: z.boolean().default(false), tools: z.boolean().default(false), embeddings: z.boolean().default(false), audioInput: z.boolean().optional(), videoInput: z.boolean().optional(),
     multimodalProjector: z.string().max(8192).optional() }).optional() });
 const branchSchema = z.object({ id, label: z.string().max(256), createdAt: time, messages: z.array(messageSchema).max(10000) })
   .refine(b => new Set(b.messages.map(m => m.id)).size === b.messages.length, 'معرف رسالة فرع مكرر');
