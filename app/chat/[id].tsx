@@ -36,6 +36,7 @@ import type { AttachmentProgressCallback } from '@/lib/attachment-service';
 import { getChatDraft, removeChatDraft } from '@/lib/chat-drafts';
 import { ReasoningCodeBlock } from '@/components/processing-bubbles';
 import { stopSpeaking } from '@/lib/tts-service';
+import type { Message } from '@/src/chat/chat-data';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -55,12 +56,14 @@ export default function ChatScreen() {
   const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' } | null>(null);
   const [thinkingEnabled, setThinkingEnabled] = useState(false);
   const [webEnabled, setWebEnabled] = useState(false);
+  const [showScrollToLatest, setShowScrollToLatest] = useState(false);
   const [isAutoSendingDraft, setIsAutoSendingDraft] = useState(false);
   const [transitionMessageId, setTransitionMessageId] = useState<string | null>(null);
   const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
   const transitionMessageTranslateY = useRef(new Animated.Value(24)).current;
   const speechSessionRef = useRef(false);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<FlatList<Message>>(null);
+  const shouldStickToBottomRef = useRef(true);
   const inputRef = useRef<TextInput>(null);
   const loadedDraftRef = useRef<string | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -314,6 +317,68 @@ export default function ChatScreen() {
     }
   };
 
+  const renderMessage = ({ item: message }: { item: Message }) => (
+    <Animated.View
+      style={[
+        message.role === 'user' ? styles.userMessageGroup : styles.assistantMessageGroup,
+        message.id === transitionMessageId && {
+          opacity: transitionMessageOpacity,
+          transform: [{ translateY: transitionMessageTranslateY }],
+        },
+      ]}
+    >
+      {message.role === 'assistant' && (
+        <View style={styles.assistantMeta}>
+          <View style={styles.assistantAvatar}>
+            <MaterialIcons name="auto-awesome" size={13} color="#FFFFFF" />
+          </View>
+          <Text selectable style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>{message.modelName || state.activeModel?.name || 'Gassar.AI'}</Text>
+        </View>
+      )}
+      <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
+        backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
+        borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
+      }]}>
+        {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
+          <View style={styles.messageAttachments}>
+            {message.attachments.map((attachment, attachmentIndex) => (
+              <AttachmentPreview key={`${message.id}-attachment-${attachmentIndex}`} type={attachment.type} data={attachment.data} name={attachment.name || attachment.data?.name || attachment.data?.url || 'مرفق'} readonly />
+            ))}
+          </View>
+        )}
+        {message.role === 'assistant' && <ReasoningCodeBlock reasoning={message.reasoning} isDark={isDark} visible={thinkingEnabled && thinkingSupported} live={message.generationStatus === 'pending'} hasAnswer={Boolean(message.content)} />}
+        {message.role === 'assistant' && message.generationStatus === 'pending' && !message.content && !message.reasoning && (
+          <View style={styles.inlineGenerating}>
+            <ActivityIndicator size="small" color="#7C4DFF" />
+            <Text style={[styles.inlineGeneratingText, { color: isDark ? '#C9D4EF' : '#52627A' }]}>جاري توليد الرد…</Text>
+          </View>
+        )}
+        {Boolean(message.content) && <Text selectable style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}>{message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}</Text>}
+      </View>
+      {message.role === 'user' ? (
+        <View>
+          <UserMessageActions messageId={message.id} content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
+          {(message.generationStatus === 'failed' || message.generationStatus === 'cancelled') && <TouchableOpacity disabled={state.isLoading} onPress={() => void runGenerationAction(() => retryMessage(message.id))} accessibilityLabel="إعادة محاولة السؤال دون تكراره"><Text style={{ color: '#4285F4', padding: 12 }}>إعادة المحاولة</Text></TouchableOpacity>}
+        </View>
+      ) : (
+        <AssistantMessageActions
+          messageId={message.id}
+          content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
+          feedback={message.feedback}
+          versions={message.versions ?? [message.content]}
+          activeVersion={message.activeVersion ?? (message.versions ? message.versions.length - 1 : 0)}
+          isDark={isDark}
+          generationDisabled={state.isLoading}
+          onFeedback={(feedback) => void updateMessage(message.id, { feedback }).catch(notifyFailure)}
+          onRegenerate={() => void runGenerationAction(() => regenerateResponse(message.id))}
+          onVersionChange={(activeVersion) => void updateMessage(message.id, { activeVersion, content: (message.versions ?? [message.content])[activeVersion] }).catch(notifyFailure)}
+          isLatest={message.id === state.currentConversation?.messages.filter((item) => item.role === 'assistant').at(-1)?.id}
+          generationStatus={message.generationStatus}
+        />
+      )}
+    </Animated.View>
+  );
+
   return (
     <ScreenContainer className="flex-1">
       <KeyboardAvoidingView
@@ -351,111 +416,48 @@ export default function ChatScreen() {
         </View>
 
         {/* Messages Area */}
-        <ScrollView
-          ref={scrollViewRef}
-          style={styles.messagesArea}
-          contentContainerStyle={[styles.messagesContent, { paddingBottom: 20 + Math.max(0, insets.bottom) }]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-          onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
-        >
-          {isAutoSendingDraft && (
-            <View style={[styles.autoSendStatus, { backgroundColor: isDark ? '#18233A' : '#EEF4FF', borderColor: isDark ? '#2D4774' : '#C9DBFF' }]}>
-              <ActivityIndicator size="small" color="#4285F4" />
-              <Text style={[styles.autoSendStatusText, { color: isDark ? '#D7E5FF' : '#2457A6' }]}>جاري إرسال السؤال إلى النموذج…</Text>
-            </View>
+          <FlatList
+            ref={scrollViewRef}
+            data={state.currentConversation?.messages ?? []}
+            keyExtractor={(item) => item.id}
+            renderItem={renderMessage}
+            style={styles.messagesArea}
+            contentContainerStyle={[styles.messagesContent, { paddingBottom: 20 + Math.max(0, insets.bottom) }]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            onScroll={(event) => {
+              const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+              shouldStickToBottomRef.current = contentSize.height - (layoutMeasurement.height + contentOffset.y) < 96;
+              setShowScrollToLatest(!shouldStickToBottomRef.current && contentSize.height > layoutMeasurement.height + 96);
+            }}
+            scrollEventThrottle={64}
+            onContentSizeChange={() => {
+              if (shouldStickToBottomRef.current) scrollViewRef.current?.scrollToEnd({ animated: true });
+            }}
+            ListHeaderComponent={isAutoSendingDraft || routeLoading ? (
+              <View style={[styles.autoSendStatus, { backgroundColor: isDark ? '#18233A' : '#EEF4FF', borderColor: isDark ? '#2D4774' : '#C9DBFF' }]}>
+                <ActivityIndicator size="small" color="#4285F4" />
+                <Text style={[styles.autoSendStatusText, { color: isDark ? '#D7E5FF' : '#2457A6' }]}>{routeLoading ? 'جاري توليد الرد…' : 'جاري إرسال السؤال إلى النموذج…'}</Text>
+              </View>
+            ) : null}
+            ListEmptyComponent={(
+              <View style={styles.emptyState}>
+                <MaterialIcons name="chat-bubble-outline" size={48} color={isDark ? '#9AA0A6' : '#5F6368'} />
+                <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.emptyText.fontSize * fontScaleFactor }]}>لا توجد رسائل بعد</Text>
+                <Text style={[styles.emptySubtext, { color: isDark ? '#687076' : '#9AA0A6', fontSize: styles.emptySubtext.fontSize * fontScaleFactor }]}>{state.connectionMode === 'offline' ? 'ابدأ محادثة جديدة مع النموذج المحلي' : 'ابدأ محادثة جديدة مع Gassar.AI'}</Text>
+              </View>
+            )}
+          />
+          {showScrollToLatest && (
+            <TouchableOpacity
+              style={[styles.scrollToLatestButton, { backgroundColor: isDark ? '#243557' : '#FFFFFF', borderColor: isDark ? '#46618F' : '#D8E2F2' }]}
+              onPress={() => { shouldStickToBottomRef.current = true; setShowScrollToLatest(false); scrollViewRef.current?.scrollToEnd({ animated: true }); }}
+              accessibilityLabel="الانتقال إلى آخر رد"
+            >
+              <MaterialIcons name="south" size={18} color="#4285F4" />
+              <Text style={[styles.scrollToLatestText, { color: isDark ? '#D9E5FF' : '#244A82' }]}>آخر رد</Text>
+            </TouchableOpacity>
           )}
-          {/* المحادثات */}
-          {state.currentConversation && state.currentConversation.messages.length > 0 ? (
-            state.currentConversation.messages.map((message) => (
-              <Animated.View
-                key={message.id}
-                style={[
-                  message.role === 'user' ? styles.userMessageGroup : styles.assistantMessageGroup,
-                  message.id === transitionMessageId && {
-                    opacity: transitionMessageOpacity,
-                    transform: [{ translateY: transitionMessageTranslateY }],
-                  },
-                ]}
-              >
-                {message.role === 'assistant' && (
-                  <View style={styles.assistantMeta}>
-                    <View style={styles.assistantAvatar}>
-                      <MaterialIcons name="auto-awesome" size={13} color="#FFFFFF" />
-                    </View>
-                    <Text selectable style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>{message.modelName || state.activeModel?.name || 'Gassar.AI'}</Text>
-                  </View>
-                )}
-                <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
-                  backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
-                  borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
-                }]}>
-                  {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
-                    <View style={styles.messageAttachments}>
-                      {message.attachments.map((attachment, attachmentIndex) => (
-                        <AttachmentPreview
-                          key={`${message.id}-attachment-${attachmentIndex}`}
-                          type={attachment.type}
-                          data={attachment.data}
-                          name={attachment.name || attachment.data?.name || attachment.data?.url || 'مرفق'}
-                          readonly
-                        />
-                      ))}
-                    </View>
-                  )}
-                    {message.role === 'assistant' && <ReasoningCodeBlock reasoning={message.reasoning} isDark={isDark} visible={thinkingEnabled && thinkingSupported} />}
-                  {message.role === 'assistant' && message.generationStatus === 'pending' && !message.content && !message.reasoning && (
-                    <View style={styles.inlineGenerating}>
-                      <ActivityIndicator size="small" color="#7C4DFF" />
-                      <Text style={[styles.inlineGeneratingText, { color: isDark ? '#C9D4EF' : '#52627A' }]}>جاري توليد الرد…</Text>
-                    </View>
-                  )}
-                  {Boolean(message.content) && <Text selectable style={[styles.messageContent, { color: message.role === 'user' ? '#FFFFFF' : (isDark ? '#F1F5FF' : '#1F2937'), fontSize: styles.messageContent.fontSize * fontScaleFactor, lineHeight: styles.messageContent.lineHeight * fontScaleFactor, fontFamily: fontFamilyValue }]}>
-                    {message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
-                  </Text>}
-                </View>
-                {message.role === 'user' ? (
-                  <View>
-                    <UserMessageActions messageId={message.id} content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
-                    {(message.generationStatus === 'failed' || message.generationStatus === 'cancelled') && <TouchableOpacity disabled={state.isLoading} onPress={() => void runGenerationAction(() => retryMessage(message.id))} accessibilityLabel="إعادة محاولة السؤال دون تكراره"><Text style={{ color: '#4285F4', padding: 12 }}>إعادة المحاولة</Text></TouchableOpacity>}
-                  </View>
-                ) : (
-                  <AssistantMessageActions
-                    messageId={message.id}
-                    content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
-                    feedback={message.feedback}
-                    versions={message.versions ?? [message.content]}
-                    activeVersion={message.activeVersion ?? (message.versions ? message.versions.length - 1 : 0)}
-                    isDark={isDark}
-                    generationDisabled={state.isLoading}
-                    onFeedback={(feedback) => void updateMessage(message.id, { feedback }).catch(notifyFailure)}
-                    onRegenerate={() => void runGenerationAction(() => regenerateResponse(message.id))}
-                    onVersionChange={(activeVersion) => void updateMessage(message.id, { activeVersion, content: (message.versions ?? [message.content])[activeVersion] }).catch(notifyFailure)}
-                    isLatest={message.id === state.currentConversation?.messages.filter((item) => item.role === 'assistant').at(-1)?.id}
-                    generationStatus={message.generationStatus}
-                  />
-                )}
-              </Animated.View>
-            ))
-          ) : (
-            <View style={styles.emptyState}>
-              <MaterialIcons
-                name="chat-bubble-outline"
-                size={48}
-                color={isDark ? '#9AA0A6' : '#5F6368'}
-              />
-              <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.emptyText.fontSize * fontScaleFactor }]}>
-                لا توجد رسائل بعد
-              </Text>
-              <Text style={[styles.emptySubtext, { color: isDark ? '#687076' : '#9AA0A6', fontSize: styles.emptySubtext.fontSize * fontScaleFactor }]}>
-                {state.connectionMode === 'offline'
-                  ? 'ابدأ محادثة جديدة مع النموذج المحلي'
-                  : 'ابدأ محادثة جديدة مع Gassar.AI'}
-              </Text>
-            </View>
-          )}
-
-        </ScrollView>
 
         {/* Input Area */}
         <View style={[styles.inputArea, { borderTopColor: isDark ? '#2D2D44' : '#E8EAED', paddingBottom: Math.max(10, insets.bottom) }]}>
@@ -482,7 +484,6 @@ export default function ChatScreen() {
             </View>
           )}
           {editingMessageId && <TouchableOpacity onPress={() => { setEditingMessageId(null); setInputText(''); setAttachments([]); }}><Text style={{ color: '#7C4DFF', padding: 8 }}>تعديل في فرع جديد — إلغاء التعديل</Text></TouchableOpacity>}
-          {state.pending?.conversationId === conversationId && <TouchableOpacity onPress={() => void cancelGeneration().catch(() => Alert.alert('خطأ', 'تعذر إيقاف المحرك؛ ستُهمل النتيجة'))}><Text style={{ color: '#EA4335', padding: 12 }}>إلغاء الطلب</Text></TouchableOpacity>}
           {attachmentProgress && (
             <View style={[styles.attachmentProgress, { backgroundColor: isDark ? '#18233A' : '#EEF4FF' }]}>
               <MaterialIcons name="file-upload" size={16} color="#4285F4" />
@@ -559,15 +560,16 @@ export default function ChatScreen() {
               style={[
                 styles.sendButton,
                 {
-                  backgroundColor: canSendMessage(state.connectionMode, !!state.activeModel) ? '#4285F4' : '#CCCCCC',
-                  opacity: state.isLoading ? 0.6 : 1,
+                  backgroundColor: routeLoading ? '#EA4335' : (canSendMessage(state.connectionMode, !!state.activeModel) ? '#4285F4' : '#CCCCCC'),
+                  opacity: state.isLoading && !routeLoading ? 0.6 : 1,
                 },
               ]}
-              onPress={handleSendMessage}
-              disabled={state.isLoading || !canSendMessage(state.connectionMode, !!state.activeModel)}
+              onPress={() => { if (routeLoading) void cancelGeneration().catch(() => Alert.alert('خطأ', 'تعذر إيقاف المحرك؛ ستُهمل النتيجة')); else void handleSendMessage(); }}
+              disabled={!routeLoading && !canSendMessage(state.connectionMode, !!state.activeModel)}
+              accessibilityLabel={routeLoading ? 'إيقاف التوليد' : 'إرسال الرسالة'}
             >
               {routeLoading ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <MaterialIcons name="stop" size={20} color="#FFFFFF" />
               ) : (
                 <MaterialIcons name="send" size={20} color="#FFFFFF" />
               )}
@@ -939,6 +941,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     maxHeight: 100,
   },
+  scrollToLatestButton: { position: 'absolute', right: 22, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 7, elevation: 4, shadowColor: '#15233B', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  scrollToLatestText: { fontSize: 11, fontWeight: '800' },
   sendButton: {
     width: 40,
     height: 40,

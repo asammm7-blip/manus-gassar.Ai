@@ -14,7 +14,7 @@ vi.mock('react', async original => {
 });
 vi.mock('react-native', () => ({ View: 'View', Text: 'Text', ScrollView: 'ScrollView', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity',
   ActivityIndicator: 'ActivityIndicator', FlatList: 'FlatList', KeyboardAvoidingView: 'KeyboardAvoidingView', Modal: 'Modal',
-  Animated: { Value: class { value: number; constructor(value: number) { this.value = value; } setValue(value: number) { this.value = value; } }, timing: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }), parallel: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }) },
+  Animated: { View: 'Animated.View', Value: class { value: number; constructor(value: number) { this.value = value; } setValue(value: number) { this.value = value; } }, timing: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }), parallel: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }) },
   StyleSheet: { create: (v: any) => v, absoluteFill: {} }, Platform: { OS: 'android' }, Keyboard: { dismiss: vi.fn() }, Alert: { alert: m.alert }, Share: { share: m.share } }));
 vi.mock('expo-router', () => ({ useLocalSearchParams: () => m.params, useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
 vi.mock('@expo/vector-icons', () => ({ MaterialIcons: 'MaterialIcons' }));
@@ -36,7 +36,13 @@ vi.mock('@/components/user-message-actions', () => ({ UserMessageActions: 'UserM
 function nodes(tree: any): ReactElement<any>[] {
   if (!tree || typeof tree !== 'object') return [];
   if (Array.isArray(tree)) return tree.flatMap(nodes);
-  return tree.props ? [tree, ...nodes(tree.props.children)] : [];
+  if (!tree.props) return [];
+  const renderedItems = tree.type === 'FlatList' && typeof tree.props.renderItem === 'function'
+    ? (tree.props.data ?? []).flatMap((item: any, index: number) => nodes(tree.props.renderItem({ item, index })))
+    : [];
+  const header = tree.type === 'FlatList' ? nodes(tree.props.ListHeaderComponent) : [];
+  const empty = tree.type === 'FlatList' && !(tree.props.data ?? []).length ? nodes(tree.props.ListEmptyComponent) : [];
+  return [tree, ...nodes(tree.props.children), ...header, ...empty, ...renderedItems];
 }
 function text(node: any): string { if (typeof node === 'string') return node; if (Array.isArray(node)) return node.map(text).join(''); return node?.props ? text(node.props.children) : ''; }
 function render(component: () => any) { m.index = 0; return nodes(component()); }

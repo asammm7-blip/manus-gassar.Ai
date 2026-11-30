@@ -9,7 +9,7 @@ type Sink = (delta: PacedDelta) => void;
 export class StreamPacer {
   private pending: PacedDelta = {};
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private waiters: Array<() => void> = [];
+  private waiters: (() => void)[] = [];
   private closed = false;
 
   constructor(private readonly sink: Sink, private readonly intervalMs = 24) {}

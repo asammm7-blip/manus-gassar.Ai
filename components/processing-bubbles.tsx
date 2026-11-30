@@ -84,9 +84,17 @@ export function ThinkingProgressBubble({ isDark }: ThemeProps) {
   );
 }
 
-export function ReasoningCodeBlock({ reasoning, isDark, visible = true }: { reasoning?: string | null; visible?: boolean; } & ThemeProps) {
+export function ReasoningCodeBlock({ reasoning, isDark, visible = true, live = false, hasAnswer = false }: { reasoning?: string | null; visible?: boolean; live?: boolean; hasAnswer?: boolean; } & ThemeProps) {
   const [expanded, setExpanded] = useState(false);
+  const previousLive = useRef(false);
+  const previousHasAnswer = useRef(false);
   const cleanReasoning = reasoning?.trim();
+  useEffect(() => {
+    if (live && !hasAnswer && !previousLive.current) setExpanded(true);
+    if (live && hasAnswer && previousLive.current && !previousHasAnswer.current) setExpanded(false);
+    previousLive.current = live;
+    previousHasAnswer.current = hasAnswer;
+  }, [hasAnswer, live]);
   if (!visible || !cleanReasoning) return null;
 
   return (
