@@ -625,6 +625,7 @@ export default function SettingsScreen() {
       <Modal visible={showVoiceSettings} transparent animationType="fade" onRequestClose={() => setShowVoiceSettings(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+            <ScrollView contentContainerStyle={styles.modalScrollContent} showsVerticalScrollIndicator nestedScrollEnabled>
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إعدادات الصوت</Text>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>محرك الصوت</Text>
             <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يستطيع التطبيق استخدام المحرك الذي يختاره Android. المحركات السحابية والمحركات المحلية القابلة للتنزيل ظاهرة كخيارات تعريفية، ولا يتم تثبيتها أو استدعاؤها من التطبيق دون تكامل ومفتاح صريح.</Text>
@@ -695,6 +696,7 @@ export default function SettingsScreen() {
               <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.min(1, Number((ttsVolume + 0.1).toFixed(2))))}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
             </View>
             <TouchableOpacity style={styles.modalClose} onPress={() => setShowVoiceSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -914,6 +916,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
     gap: 14,
+    maxHeight: '92%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
@@ -939,6 +942,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+  },
+  modalScrollContent: {
+    gap: 14,
+    paddingBottom: 4,
   },
   choice: {
     paddingHorizontal: 12,

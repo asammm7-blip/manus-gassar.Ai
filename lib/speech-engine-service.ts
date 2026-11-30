@@ -150,6 +150,7 @@ export async function checkLocalSpeechRecognition(): Promise<LocalSpeechCheck> {
 }
 
 export async function openSpeechRecognitionSettings(): Promise<void> {
+  if (Platform.OS === 'web') return;
   if (Platform.OS === 'android') {
     try {
       await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.VOICE_INPUT_SETTINGS);
@@ -162,6 +163,7 @@ export async function openSpeechRecognitionSettings(): Promise<void> {
 }
 
 export async function openTextToSpeechSettings(): Promise<void> {
+  if (Platform.OS === 'web') return;
   if (Platform.OS === 'android') {
     try {
       await IntentLauncher.startActivityAsync('android.settings.TTS_SETTINGS');
