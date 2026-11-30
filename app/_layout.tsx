@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { BackHandler, Platform } from "react-native";
+import { Alert, BackHandler, Platform } from "react-native";
 import { NavigationBar } from "expo-navigation-bar";
 import { AppProvider } from "@/lib/chat-context";
 import { AppSettingsProvider } from "@/lib/app-settings-context";
@@ -45,7 +45,10 @@ export default function RootLayout() {
       if (router.canGoBack()) {
         router.back();
       } else {
-        router.replace('/(tabs)' as never);
+        Alert.alert('الخروج من Gassar.AI', 'هل تريد إغلاق التطبيق؟', [
+          { text: 'إلغاء', style: 'cancel' },
+          { text: 'خروج', style: 'destructive', onPress: () => BackHandler.exitApp() },
+        ]);
       }
       return true;
     });

@@ -22,7 +22,8 @@ import { useThemeContext } from '@/lib/theme-provider';
 import { authService } from '@/lib/auth-service';
 import { useAppSettings, type FontFamily } from '@/lib/app-settings-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getAvailableTtsVoices, type TtsVoice } from '@/lib/tts-service';
+import { getAvailableTtsVoices, TTS_SETTINGS_KEYS, type TtsVoice } from '@/lib/tts-service';
+import { checkLocalSpeechRecognition, getSpeechEngineOption, openSpeechRecognitionSettings, openTextToSpeechSettings, SPEECH_ENGINE_OPTIONS, type LocalSpeechCheck } from '@/lib/speech-engine-service';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -42,7 +43,12 @@ export default function SettingsScreen() {
   const [ttsRate, setTtsRate] = useState(0.95);
   const [ttsVolume, setTtsVolume] = useState(1);
   const [ttsVoice, setTtsVoice] = useState('default');
+  const [ttsEngine, setTtsEngine] = useState('system-default');
+  const [ttsLanguage, setTtsLanguage] = useState('ar-SA');
+  const [ttsGender, setTtsGender] = useState<'male' | 'female' | 'system'>('system');
   const [availableTtsVoices, setAvailableTtsVoices] = useState<TtsVoice[]>([]);
+  const [localSpeechCheck, setLocalSpeechCheck] = useState<LocalSpeechCheck | null>(null);
+  const [isCheckingLocalSpeech, setIsCheckingLocalSpeech] = useState(false);
   const [sttAllowFallback, setSttAllowFallback] = useState(true);
   const [sttDirectSend, setSttDirectSend] = useState(false);
   const [saveHistory, setSaveHistory] = useState(true);
@@ -61,8 +67,15 @@ export default function SettingsScreen() {
     return () => { cancelled = true; };
   }, []);
   useEffect(() => {
+    let cancelled = false;
+    void checkLocalSpeechRecognition().then((result) => {
+      if (!cancelled) setLocalSpeechCheck(result);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
     const loadLanguage = async () => {
-      const [savedLanguage, savedName, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedHistory, savedFallback, savedDirectSend] = await Promise.all([
+      const [savedLanguage, savedName, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedTtsEngine, savedTtsLanguage, savedTtsGender, savedHistory, savedFallback, savedDirectSend] = await Promise.all([
         AsyncStorage.getItem('gassar_language'),
         AsyncStorage.getItem('gassar_profile_name'),
         AsyncStorage.getItem('gassar_theme'),
@@ -70,7 +83,10 @@ export default function SettingsScreen() {
         AsyncStorage.getItem('gassar_tts_auto_read'),
         AsyncStorage.getItem('gassar_tts_rate'),
         AsyncStorage.getItem('gassar_tts_voice'),
-        AsyncStorage.getItem('gassar_tts_volume'),
+        AsyncStorage.getItem(TTS_SETTINGS_KEYS.volume),
+        AsyncStorage.getItem(TTS_SETTINGS_KEYS.engine),
+        AsyncStorage.getItem(TTS_SETTINGS_KEYS.language),
+        AsyncStorage.getItem(TTS_SETTINGS_KEYS.gender),
         AsyncStorage.getItem('gassar_save_history'),
         AsyncStorage.getItem('gassar_stt_allow_fallback'),
         AsyncStorage.getItem('gassar_stt_direct_send'),
@@ -93,6 +109,9 @@ export default function SettingsScreen() {
       const parsedRate = Number(savedTtsRate);
       if (Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 1.5) setTtsRate(parsedRate);
       if (savedTtsVoice === 'default' || savedTtsVoice === 'ar-SA' || savedTtsVoice === 'en-US') setTtsVoice(savedTtsVoice);
+      if (savedTtsEngine && getSpeechEngineOption(savedTtsEngine).id === savedTtsEngine) setTtsEngine(savedTtsEngine);
+      if (savedTtsLanguage === 'ar-SA' || savedTtsLanguage === 'en-US' || savedTtsLanguage === 'fr-FR') setTtsLanguage(savedTtsLanguage);
+      if (savedTtsGender === 'male' || savedTtsGender === 'female' || savedTtsGender === 'system') setTtsGender(savedTtsGender);
       const parsedVolume = Number(savedTtsVolume);
       if (Number.isFinite(parsedVolume) && parsedVolume >= 0 && parsedVolume <= 1) setTtsVolume(parsedVolume);
       setSaveHistory(savedHistory !== 'false');
@@ -172,6 +191,37 @@ export default function SettingsScreen() {
     ]);
   };
 
+  const saveSpeechPreferences = async (changes: { engine?: string; language?: string; gender?: 'male' | 'female' | 'system' }) => {
+    const nextEngine = changes.engine ?? ttsEngine;
+    const nextLanguage = changes.language ?? ttsLanguage;
+    const nextGender = changes.gender ?? ttsGender;
+    setTtsEngine(nextEngine);
+    setTtsLanguage(nextLanguage);
+    setTtsGender(nextGender);
+    await AsyncStorage.multiSet([
+      [TTS_SETTINGS_KEYS.engine, nextEngine],
+      [TTS_SETTINGS_KEYS.language, nextLanguage],
+      [TTS_SETTINGS_KEYS.gender, nextGender],
+    ]);
+  };
+
+  const handleCheckLocalSpeech = async () => {
+    setIsCheckingLocalSpeech(true);
+    try {
+      setLocalSpeechCheck(await checkLocalSpeechRecognition());
+    } finally {
+      setIsCheckingLocalSpeech(false);
+    }
+  };
+
+  const handleLocalSpeechPress = async () => {
+    if (localSpeechCheck && localSpeechCheck.status !== 'ready') {
+      await openSpeechRecognitionSettings();
+      return;
+    }
+    await handleCheckLocalSpeech();
+  };
+
   const handleSaveHistoryChange = async (enabled: boolean) => {
     try { await persistHistoryPolicy(enabled); setSaveHistory(enabled); }
     catch { Alert.alert('خطأ', 'تعذر حفظ سياسة الخصوصية؛ الحفظ معطل بأمان في الجلسة الحالية.'); }
@@ -228,11 +278,11 @@ export default function SettingsScreen() {
         <MaterialIcons name={icon as any} size={22} color={danger ? '#EA4335' : iconColor} />
       </View>
       <View style={styles.settingContent}>
-        <Text style={[styles.settingTitle, { color: danger ? '#EA4335' : (isDark ? '#E8EAED' : '#202124'), fontSize: styles.settingTitle.fontSize * fontScaleFactor }]}> 
+        <Text style={[styles.settingTitle, { color: danger ? '#EA4335' : (isDark ? '#E8EAED' : '#202124'), fontSize: styles.settingTitle.fontSize * fontScaleFactor }]}>
           {title}
         </Text>
         {subtitle && (
-          <Text style={[styles.settingSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.settingSubtitle.fontSize * fontScaleFactor }]}> 
+          <Text style={[styles.settingSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.settingSubtitle.fontSize * fontScaleFactor }]}>
             {subtitle}
           </Text>
         )}
@@ -336,7 +386,7 @@ export default function SettingsScreen() {
                     }]}
                     onPress={() => void setConnectionMode(mode)}
                   >
-                    <Text style={[styles.modeOptionText, { color: state.connectionMode === mode ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124') }]}> 
+                    <Text style={[styles.modeOptionText, { color: state.connectionMode === mode ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124') }]}>
                       {mode === 'offline' ? 'أوف' : mode === 'online' ? 'أون' : 'تلقائي'}
                     </Text>
                   </TouchableOpacity>
@@ -433,6 +483,15 @@ export default function SettingsScreen() {
             iconBg={isDark ? '#2E1A1E' : '#FCE4EC'}
           />
           <SettingRow
+            icon="offline-bolt"
+            title="فحص التعرف المحلي دون اتصال"
+            subtitle={isCheckingLocalSpeech ? 'جارٍ فحص محرك Android والحزمة العربية...' : (localSpeechCheck?.detailAr ?? 'لم يتم الفحص بعد')}
+            onPress={() => void handleLocalSpeechPress()}
+            iconColor={localSpeechCheck?.status === 'ready' ? '#34A853' : localSpeechCheck?.status === 'unavailable' ? '#EA4335' : '#FBBC04'}
+            iconBg={isDark ? '#1A2E24' : '#E8F5E9'}
+            rightElement={<MaterialIcons name={isCheckingLocalSpeech ? 'sync' : localSpeechCheck?.status === 'ready' ? 'check-circle' : 'refresh'} size={22} color={isCheckingLocalSpeech ? '#4285F4' : localSpeechCheck?.status === 'ready' ? '#34A853' : '#FBBC04'} />}
+          />
+          <SettingRow
             icon="record-voice-over"
             title="تحويل النص إلى صوت"
             subtitle="تفعيل الردود الصوتية"
@@ -450,7 +509,7 @@ export default function SettingsScreen() {
           <SettingRow
             icon="speed"
             title="سرعة ونوع الصوت"
-            subtitle={`${ttsVoice === 'default' ? 'الصوت الافتراضي' : ttsVoice === 'ar-SA' ? 'عربي' : 'English'} · ${ttsRate.toFixed(2)}x · مستوى ${Math.round(ttsVolume * 100)}%`}
+            subtitle={`${getSpeechEngineOption(ttsEngine).labelAr} · ${ttsLanguage === 'ar-SA' ? 'العربية' : ttsLanguage === 'en-US' ? 'English' : 'Français'} · ${ttsGender === 'male' ? 'ذكر' : ttsGender === 'female' ? 'أنثى' : 'النظام'} · ${ttsRate.toFixed(2)}x`}
             onPress={() => setShowVoiceSettings(true)}
             iconColor="#7C4DFF"
             iconBg={isDark ? '#211A2E' : '#F3E8FF'}
@@ -499,7 +558,7 @@ export default function SettingsScreen() {
         </View>
 
         <SectionHeader title="إمكانية الوصول" />
-        <View style={[styles.section, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}> 
+        <View style={[styles.section, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
           <SettingRow
             icon="format-size"
             title="حجم الخط"
@@ -550,7 +609,7 @@ export default function SettingsScreen() {
 
       <Modal visible={showLanguageMenu} transparent animationType="fade" onRequestClose={() => setShowLanguageMenu(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}> 
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>لغة التطبيق</Text>
             {(['ar', 'en'] as const).map((lang) => (
               <TouchableOpacity key={lang} style={[styles.languageModalOption, { backgroundColor: appLanguage === lang ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void handleChangeLanguage(lang)}>
@@ -567,6 +626,47 @@ export default function SettingsScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إعدادات الصوت</Text>
+            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>محرك الصوت</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يستطيع التطبيق استخدام المحرك الذي يختاره Android. المحركات السحابية والمحركات المحلية القابلة للتنزيل ظاهرة كخيارات تعريفية، ولا يتم تثبيتها أو استدعاؤها من التطبيق دون تكامل ومفتاح صريح.</Text>
+            <View style={styles.engineList}>
+              {SPEECH_ENGINE_OPTIONS.map((engine) => (
+                <TouchableOpacity key={engine.id} style={[styles.engineOption, { borderColor: ttsEngine === engine.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: ttsEngine === engine.id ? '#4285F422' : 'transparent' }]} onPress={() => void saveSpeechPreferences({ engine: engine.id })}>
+                  <View style={styles.engineOptionText}>
+                    <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: 13, fontWeight: '600', textAlign: 'right' }}>{engine.labelAr}</Text>
+                    <Text style={{ color: isDark ? '#9AA0A6' : '#687076', fontSize: 11, textAlign: 'right' }}>{engine.availabilityAr}</Text>
+                  </View>
+                  {ttsEngine === engine.id && <MaterialIcons name="check-circle" size={20} color="#4285F4" />}
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void openTextToSpeechSettings()}>
+              <MaterialIcons name="open-in-new" size={18} color="#4285F4" />
+              <Text style={styles.secondaryModalButtonText}>فتح إعدادات محركات Android</Text>
+            </TouchableOpacity>
+            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>لغة الصوت</Text>
+            <View style={styles.choiceRow}>
+              {[
+                { id: 'ar-SA', label: 'العربية' },
+                { id: 'en-US', label: 'English' },
+                { id: 'fr-FR', label: 'Français' },
+              ].map((language) => (
+                <TouchableOpacity key={language.id} style={[styles.choice, { backgroundColor: ttsLanguage === language.id ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveSpeechPreferences({ language: language.id })}>
+                  <Text style={{ color: ttsLanguage === language.id ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{language.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نوع الصوت</Text>
+            <View style={styles.choiceRow}>
+              {[
+                { id: 'system', label: 'اختيار النظام' },
+                { id: 'male', label: 'ذكر' },
+                { id: 'female', label: 'أنثى' },
+              ].map((gender) => (
+                <TouchableOpacity key={gender.id} style={[styles.choice, { backgroundColor: ttsGender === gender.id ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveSpeechPreferences({ gender: gender.id as 'male' | 'female' | 'system' })}>
+                  <Text style={{ color: ttsGender === gender.id ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{gender.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نوع الصوت</Text>
             <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تظهر هنا الأصوات المثبتة فعلياً في محرك Google أو Samsung. لا يضيف التطبيق حزمة صوت وهمية أو يحمّل صوتاً غير مثبت.</Text>
             <View style={styles.choiceRow}>
@@ -618,7 +718,7 @@ export default function SettingsScreen() {
 
       <Modal visible={showFontFamilySettings} transparent animationType="fade" onRequestClose={() => setShowFontFamilySettings(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}> 
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>نوع الخط</Text>
             <View style={styles.fontChoices}>
               {(['system', 'sans', 'serif', 'mono'] as const).map((family: FontFamily) => (
@@ -844,6 +944,38 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 12,
+  },
+  engineList: {
+    gap: 8,
+    maxHeight: 210,
+  },
+  engineOption: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  engineOptionText: {
+    flex: 1,
+    gap: 3,
+  },
+  secondaryModalButton: {
+    alignSelf: 'stretch',
+    minHeight: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#4285F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  secondaryModalButtonText: {
+    color: '#4285F4',
+    fontSize: 13,
+    fontWeight: '700',
   },
   rateRow: {
     flexDirection: 'row',

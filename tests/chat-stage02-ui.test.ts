@@ -50,7 +50,7 @@ function text(node: any): string { if (typeof node === 'string') return node; if
 function render(component: () => any) { m.index = 0; return nodes(component()); }
 beforeEach(() => {
   m.slots = []; m.setters = []; m.index = 0; m.effects = []; m.alert.mockReset(); m.share.mockReset().mockResolvedValue({}); m.params = { id: 'B' };
-  const assistant = { id: 'answer', role: 'assistant', content: 'answer', timestamp: 1, versions: ['old', 'answer'], activeVersion: 1 };
+  const assistant = { id: 'answer', role: 'assistant', content: 'answer', timestamp: 1, versions: ['old', 'answer'], activeVersion: 1, generationStatus: 'complete' as const };
   m.context = { state: { hydrated: true, namespace: 'guest', currentConversation: { id: 'B', title: 'B', messages: [assistant] }, conversations: [], connectionMode: 'auto',
     activeModel: { id: 'm', name: 'local', source: 'local' }, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, pending: { conversationId: 'A', requestId: 'r' }, isLoading: true },
     selectConversation: vi.fn(), updateMessage: vi.fn(), regenerateResponse: vi.fn(), retryMessage: vi.fn(), editUserMessage: vi.fn(), sendMessage: vi.fn(),
@@ -58,8 +58,9 @@ beforeEach(() => {
     toggleConversationPinned: vi.fn(), toggleConversationFavorite: vi.fn(), toggleConversationArchived: vi.fn(), updateModelSettings: vi.fn().mockResolvedValue(undefined) };
 });
 describe('production stage02 screen callbacks (not native rendering proof)', () => {
-  it('A pending locks generation globally but only A route renders loading indicators', () => {
-    let tree = render(ChatScreen); expect(tree.find(n => n.type === ('AssistantMessageActions' as any))!.props.generationDisabled).toBe(true);
+  it('A pending locks generation globally, hides reply actions, and only A route renders loading indicators', () => {
+    m.context.state.currentConversation.messages[0].generationStatus = 'pending';
+    let tree = render(ChatScreen); expect(tree.find(n => n.type === ('AssistantMessageActions' as any))).toBeUndefined();
     expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(0);
     m.params.id = 'A'; tree = render(ChatScreen); expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(1);
   });

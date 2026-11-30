@@ -410,7 +410,7 @@ export default function ChatScreen() {
           <UserMessageActions messageId={message.id} content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
           {(message.generationStatus === 'failed' || message.generationStatus === 'cancelled') && <TouchableOpacity disabled={state.isLoading} onPress={() => void runGenerationAction(() => retryMessage(message.id))} accessibilityLabel="إعادة محاولة السؤال دون تكراره"><Text style={{ color: '#4285F4', padding: 12 }}>إعادة المحاولة</Text></TouchableOpacity>}
         </View>
-      ) : (
+      ) : message.generationStatus === 'complete' ? (
         <AssistantMessageActions
           messageId={message.id}
           content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
@@ -425,7 +425,7 @@ export default function ChatScreen() {
           isLatest={message.id === state.currentConversation?.messages.filter((item) => item.role === 'assistant').at(-1)?.id}
           generationStatus={message.generationStatus}
         />
-      )}
+      ) : null}
     </Animated.View>
   );
 

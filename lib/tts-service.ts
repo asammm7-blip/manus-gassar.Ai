@@ -8,6 +8,9 @@ export const TTS_SETTINGS_KEYS = {
   rate: 'gassar_tts_rate',
   voice: 'gassar_tts_voice',
   volume: 'gassar_tts_volume',
+  engine: 'gassar_tts_engine',
+  language: 'gassar_tts_language',
+  gender: 'gassar_tts_gender',
 } as const;
 
 export type TtsSettings = {
@@ -17,6 +20,10 @@ export type TtsSettings = {
   /** `default` delegates language/voice selection to the Android system engine. */
   voice: string;
   volume: number;
+  /** Selected engine catalog entry; native Expo Speech still delegates to Android's selected engine. */
+  engine?: string;
+  language?: string;
+  gender?: 'male' | 'female' | 'system';
 };
 
 export type TtsVoice = {
@@ -26,12 +33,12 @@ export type TtsVoice = {
   quality?: string;
 };
 
-function speechOptionsForVoice(voice: string, text: string): Pick<Speech.SpeechOptions, 'voice' | 'language'> {
+function speechOptionsForVoice(voice: string, text: string, preferredLanguage?: string): Pick<Speech.SpeechOptions, 'voice' | 'language'> {
   if (voice === 'default') {
     // Android still uses the selected system engine, while the language hint
     // makes Arabic responses use the installed Arabic voice instead of being
     // silently skipped by an English-only default locale.
-    return { language: /[\u0600-\u06FF]/u.test(text) ? 'ar-SA' : 'en-US' };
+    return { language: preferredLanguage || (/[\u0600-\u06FF]/u.test(text) ? 'ar-SA' : 'en-US') };
   }
   // Keep compatibility with the old language-only choices. Device voice
   // identifiers must be passed through `voice`, not `language`.
@@ -61,6 +68,9 @@ const DEFAULT_TTS_SETTINGS: TtsSettings = {
   rate: 0.95,
   voice: 'default',
   volume: 1,
+  engine: 'system-default',
+  language: 'ar-SA',
+  gender: 'system',
 };
 
 let speechGeneration = 0;
@@ -102,6 +112,8 @@ export async function getTtsSettings(): Promise<TtsSettings> {
   const rate = Number(stored[TTS_SETTINGS_KEYS.rate]);
   const volume = Number(stored[TTS_SETTINGS_KEYS.volume]);
   const voice = stored[TTS_SETTINGS_KEYS.voice];
+  const language = stored[TTS_SETTINGS_KEYS.language];
+  const gender = stored[TTS_SETTINGS_KEYS.gender];
 
   return {
     enabled: stored[TTS_SETTINGS_KEYS.enabled] === 'true',
@@ -109,6 +121,9 @@ export async function getTtsSettings(): Promise<TtsSettings> {
     rate: Number.isFinite(rate) ? Math.min(1.5, Math.max(0.5, rate)) : DEFAULT_TTS_SETTINGS.rate,
     voice: voice && voice.trim().length > 0 ? voice : DEFAULT_TTS_SETTINGS.voice,
     volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_TTS_SETTINGS.volume,
+    engine: stored[TTS_SETTINGS_KEYS.engine] || DEFAULT_TTS_SETTINGS.engine,
+    language: language === 'ar-SA' || language === 'en-US' || language === 'fr-FR' ? language : DEFAULT_TTS_SETTINGS.language,
+    gender: gender === 'male' || gender === 'female' || gender === 'system' ? gender : DEFAULT_TTS_SETTINGS.gender,
   };
 }
 
@@ -174,7 +189,7 @@ async function speakChunk(
     // "speaking" state. This timeout is deliberately generous for long text.
     const timeout = setTimeout(() => finish(new Error('لم يستجب محرك تحويل النص إلى كلام. افتح إعدادات تحويل النص إلى كلام في Android وتحقق من تثبيت صوت العربية.')), 30000);
     const speechOptions: Speech.SpeechOptions = {
-      ...speechOptionsForVoice(settings.voice, chunk),
+      ...speechOptionsForVoice(settings.voice, chunk, settings.language),
       rate: settings.rate,
       volume: settings.volume,
       onDone: () => finish(),
