@@ -12,6 +12,7 @@ import { selectConversations } from '@/src/chat/chat-data';
 import { exportBackup, parseBackup, previewBackup } from '@/src/chat/backup';
 import type { ConnectionMode } from '@/src/chat/connection-mode';
 import { formatWebContext, searchWeb } from './web-search-service';
+import { generateMockResponse } from './mock-model-service';
 export type { Message, Conversation, ModelSettings } from '@/src/chat/chat-data';
 export type { SendResult } from '@/src/chat/chat-controller';
 
@@ -25,6 +26,9 @@ function makeController() {
     generate: async (request, signal, onDelta) => {
       if (signal.aborted) throw new Error('cancelled');
       const s = request.settings;
+      if (request.route === 'local' && request.model.source === 'mock') {
+        return generateMockResponse(request.prompt, signal, onDelta);
+      }
       const webContext = request.features.web ? formatWebContext(await searchWeb(request.prompt)) : '';
       const promptWithWeb = request.prompt + webContext;
       if (request.route === 'local') {

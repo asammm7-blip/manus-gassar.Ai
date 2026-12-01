@@ -17,6 +17,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
 import { cloudModelService } from '@/lib/cloud-model-service';
+import { MOCK_MODEL } from '@/lib/mock-model-service';
 
 type TabType = 'installed' | 'cloud' | 'available';
 
@@ -63,6 +64,7 @@ export default function ModelsScreen() {
 
   const configuredCloudModels = cloudModels.filter((model) => configuredCloudIds.includes(model.id));
   const availableModels = [
+    MOCK_MODEL,
     ...installedModels,
     ...configuredCloudModels.map((model) => ({
       ...model,
@@ -82,7 +84,7 @@ export default function ModelsScreen() {
 
   const getTabData = () => {
     switch (activeTab) {
-      case 'installed': return installedModels;
+      case 'installed': return [MOCK_MODEL, ...installedModels];
       case 'cloud': return cloudModels;
       case 'available': return availableModels;
     }
@@ -109,7 +111,7 @@ export default function ModelsScreen() {
       }
       await selectModel(model as LocalModel);
       refreshModels();
-      Alert.alert('تم التفعيل', `تم تفعيل نموذج ${model.name} بنجاح`);
+      Alert.alert('تم التفعيل', model.source === 'mock' ? 'تم اختيار gassar.ai كمحاكي تطوير مؤقت.' : `تم تفعيل نموذج ${model.name} بنجاح`);
     } catch (error) {
       Alert.alert('خطأ', `فشل تفعيل النموذج: ${String(error)}`);
     }

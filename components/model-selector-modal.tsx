@@ -17,6 +17,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { localModelManager, LocalModel, ModelLoadingState } from '@/lib/local-model-manager';
 import { useColors } from '@/hooks/use-colors';
 import { cloudModelService } from '@/lib/cloud-model-service';
+import { MOCK_MODEL } from '@/lib/mock-model-service';
 
 interface ModelSelectorModalProps {
   visible: boolean;
@@ -38,6 +39,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
   });
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const cloudModels = cloudModelService.getAvailableModels();
+  const visibleModels = [MOCK_MODEL, ...models];
 
   useEffect(() => {
     const unsubscribe = localModelManager.subscribe((state) => {
@@ -78,6 +80,10 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
   const handleActivateModel = async (modelId: string) => {
     try {
       setSelectedModelId(modelId);
+      if (modelId === MOCK_MODEL.id) {
+        onModelSelected(MOCK_MODEL);
+        return;
+      }
       await localModelManager.activateModel(modelId);
       const activeModel = localModelManager.getActiveModel();
       if (activeModel) {
@@ -260,7 +266,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
 
         {/* Models List */}
         <ScrollView style={styles.modelsList}>
-          {models.length === 0 ? (
+          {visibleModels.length === 0 ? (
             <View style={styles.emptyState}>
               <MaterialIcons name="folder-open" size={48} color={isDark ? '#9AA0A6' : '#5F6368'} />
               <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
@@ -271,7 +277,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
               </Text>
             </View>
           ) : (
-            models.map((model) => (
+            visibleModels.map((model) => (
               <View
                 key={model.id}
                 style={[

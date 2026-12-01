@@ -25,7 +25,7 @@ export interface LocalModel {
   isActive: boolean;
   version: string;
   description: string;
-  source?: 'local' | 'cloud';
+  source?: 'local' | 'cloud' | 'mock';
   provider?: CloudProvider;
   remoteModel?: string;
   capabilities?: {

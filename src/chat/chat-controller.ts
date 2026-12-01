@@ -126,7 +126,7 @@ export class ChatController {
   async selectModel(model: LocalModel) {
     if (this.operation || this.modelLock) throw new Error('انتظر نهاية الطلب قبل تبديل النموذج.');
     modelSchema.parse(model); this.modelLock = true; const epoch = this.epoch; const namespace = this.state.namespace;
-    try { if (model.source !== 'cloud') await this.deps.activate?.(model);
+    try { if (model.source !== 'cloud' && model.source !== 'mock') await this.deps.activate?.(model);
       if (epoch !== this.epoch) return;
       const settings = this.state.settingsByModel[model.id] ?? await this.deps.readSettings?.(model.id, namespace) ?? { ...DEFAULT_MODEL_SETTINGS };
       if (epoch !== this.epoch) return;

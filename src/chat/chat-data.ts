@@ -34,7 +34,7 @@ export const messageSchema = z.object({ id, role: z.enum(['user', 'assistant']),
 export type Message = z.infer<typeof messageSchema> & { attachments?: ChatAttachment[] };
 const modelSchema = z.object({ id, name: z.string().max(1024), path: z.string().max(8192), size: time,
   type: z.enum(['language', 'vision', 'embedding', 'image-generation']), isLoaded: z.boolean(), isActive: z.boolean(),
-  version: z.string().max(256), description: z.string().max(16000), source: z.enum(['local', 'cloud']).optional(),
+  version: z.string().max(256), description: z.string().max(16000), source: z.enum(['local', 'cloud', 'mock']).optional(),
   provider: z.enum(['gemini', 'openai', 'anthropic', 'openrouter']).optional(), remoteModel: z.string().max(256).optional(),
   capabilities: z.object({ vision: z.boolean().default(false), thinking: z.boolean().default(false), tools: z.boolean().default(false), embeddings: z.boolean().default(false), audioInput: z.boolean().optional(), videoInput: z.boolean().optional(),
     multimodalProjector: z.string().max(8192).optional() }).optional() });

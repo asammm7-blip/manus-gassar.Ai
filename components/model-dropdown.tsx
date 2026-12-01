@@ -6,6 +6,7 @@ import { useColors } from '@/hooks/use-colors';
 import { cloudModelService } from '@/lib/cloud-model-service';
 import { getDisplayModelName } from '@/src/ml/model-safety';
 import { localModelManager, type LocalModel } from '@/lib/local-model-manager';
+import { MOCK_MODEL } from '@/lib/mock-model-service';
 
 type DropdownModel = LocalModel;
 
@@ -85,6 +86,7 @@ export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSe
           </View>
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
             {loading && <ActivityIndicator color="#4285F4" style={styles.loader} />}
+            <ModelRow key={MOCK_MODEL.id} model={MOCK_MODEL} active={activeModel?.id === MOCK_MODEL.id} isDark={isDark} mock onPress={() => void choose(MOCK_MODEL)} />
             {localModels.map((model) => (
               <ModelRow key={model.id} model={{ ...model, name: getDisplayModelName(model.name) }} active={activeModel?.id === model.id} isDark={isDark} onPress={() => void choose(model)} />
             ))}
@@ -105,15 +107,15 @@ export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSe
   );
 }
 
-function ModelRow({ model, active, isDark, cloud, onPress }: { model: LocalModel; active: boolean; isDark: boolean; cloud?: boolean; onPress: () => void }) {
+function ModelRow({ model, active, isDark, cloud, mock, onPress }: { model: LocalModel; active: boolean; isDark: boolean; cloud?: boolean; mock?: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity style={[styles.row, { backgroundColor: active ? (isDark ? '#1C355B' : '#EEF4FF') : (isDark ? '#17243A' : '#F8FAFC'), borderColor: active ? '#4285F4' : (isDark ? '#2A3B5D' : '#E6ECF5') }]} onPress={onPress} activeOpacity={0.75}>
-      <View style={[styles.icon, { backgroundColor: cloud ? '#F0E9FF' : '#E8F0FE' }]}>
-        <MaterialIcons name={cloud ? 'cloud' : 'memory'} size={19} color={cloud ? '#7C4DFF' : '#4285F4'} />
+      <View style={[styles.icon, { backgroundColor: cloud ? '#F0E9FF' : mock ? '#E8F8F1' : '#E8F0FE' }] }>
+        <MaterialIcons name={cloud ? 'cloud' : mock ? 'science' : 'memory'} size={19} color={cloud ? '#7C4DFF' : mock ? '#0F9D58' : '#4285F4'} />
       </View>
       <View style={styles.rowContent}>
         <Text style={[styles.modelName, { color: isDark ? '#F4F7FF' : '#17233B' }]} numberOfLines={1}>{model.name}</Text>
-        <Text style={[styles.modelDescription, { color: isDark ? '#A7B5CC' : '#687076' }]} numberOfLines={1}>{cloud ? model.description : `${model.description} · ${(model.size / 1024 / 1024 / 1024).toFixed(2)} GB`}</Text>
+        <Text style={[styles.modelDescription, { color: isDark ? '#A7B5CC' : '#687076' }]} numberOfLines={1}>{cloud || mock ? model.description : `${model.description} · ${(model.size / 1024 / 1024 / 1024).toFixed(2)} GB`}</Text>
       </View>
       {active && <MaterialIcons name="check-circle" size={22} color="#4285F4" />}
     </TouchableOpacity>
