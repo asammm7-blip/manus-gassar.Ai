@@ -19,7 +19,7 @@ const OPTIONS: { value: ConnectionMode; label: string; description: string; icon
   { value: 'offline', label: 'أوفلاين', description: 'استخدام نموذج GGUF المحلي فقط', icon: 'cloud-off' },
 ];
 
-export function ConnectionModeDropdown({ visible, value, width = 150, onClose, onSelect }: ConnectionModeDropdownProps) {
+export function ConnectionModeDropdown({ visible, value, width = 300, onClose, onSelect }: ConnectionModeDropdownProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const isDark = colors.background === '#0D0D1A';
@@ -44,7 +44,7 @@ export function ConnectionModeDropdown({ visible, value, width = 150, onClose, o
                 </View>
                 <View style={styles.copy}>
                   <Text style={[styles.label, { color: isDark ? '#F4F7FF' : '#17233B' }]}>{option.label}</Text>
-                  <Text style={[styles.description, { color: isDark ? '#A7B5CC' : '#687076' }]} numberOfLines={1}>{option.description}</Text>
+                  <Text style={[styles.description, { color: isDark ? '#A7B5CC' : '#687076' }]} numberOfLines={2}>{option.description}</Text>
                 </View>
                 {selected && <MaterialIcons name="check-circle" size={21} color="#4285F4" />}
               </TouchableOpacity>
@@ -60,9 +60,9 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(9,18,35,0.3)' },
   sheet: { maxWidth: '92%', borderWidth: 1, borderRadius: 26, padding: 8, shadowColor: '#15233B', shadowOffset: { width: 0, height: -6 }, shadowOpacity: 0.18, shadowRadius: 18, elevation: 12 },
   handle: { alignSelf: 'center', width: 34, height: 4, borderRadius: 2, backgroundColor: '#AEBACC', marginBottom: 4 },
-  option: { minHeight: 60, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  option: { width: '100%', minHeight: 68, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  copy: { flex: 1, alignItems: 'flex-end' },
-  label: { fontSize: 14, fontWeight: '800' },
-  description: { fontSize: 10, marginTop: 3, textAlign: 'right' },
+  copy: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
+  label: { fontSize: 14, fontWeight: '800', lineHeight: 20, includeFontPadding: false },
+  description: { width: '100%', fontSize: 11, lineHeight: 16, marginTop: 3, textAlign: 'right', flexShrink: 1 },
 });
