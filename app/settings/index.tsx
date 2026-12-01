@@ -635,7 +635,12 @@ export default function SettingsScreen() {
       <Modal visible={showVoiceSettings} transparent animationType="fade" onRequestClose={() => setShowVoiceSettings(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
-            <ScrollView contentContainerStyle={styles.modalScrollContent} showsVerticalScrollIndicator nestedScrollEnabled>
+            <ScrollView
+              style={styles.voiceSettingsScroll}
+              contentContainerStyle={styles.modalScrollContent}
+              showsVerticalScrollIndicator
+              keyboardShouldPersistTaps="handled"
+            >
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إعدادات الصوت</Text>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>محرك الصوت</Text>
             <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يستطيع التطبيق استخدام المحرك الذي يختاره Android. المحركات السحابية والمحركات المحلية القابلة للتنزيل ظاهرة كخيارات تعريفية، ولا يتم تثبيتها أو استدعاؤها من التطبيق دون تكامل ومفتاح صريح.</Text>
@@ -643,8 +648,8 @@ export default function SettingsScreen() {
               {SPEECH_ENGINE_OPTIONS.map((engine) => (
                 <TouchableOpacity key={engine.id} style={[styles.engineOption, { borderColor: ttsEngine === engine.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: ttsEngine === engine.id ? '#4285F422' : 'transparent' }]} onPress={() => void handleSpeechEngineSelect(engine.id)}>
                   <View style={styles.engineOptionText}>
-                    <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: 13, fontWeight: '600', textAlign: 'right' }}>{engine.labelAr}</Text>
-                    <Text style={{ color: isDark ? '#9AA0A6' : '#687076', fontSize: 11, textAlign: 'right' }}>{engine.availabilityAr}</Text>
+                    <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'right', flexShrink: 1 }}>{engine.labelAr}</Text>
+                    <Text style={{ color: isDark ? '#9AA0A6' : '#687076', fontSize: 11, lineHeight: 16, textAlign: 'right', flexShrink: 1 }}>{engine.availabilityAr}</Text>
                   </View>
                   {ttsEngine === engine.id && <MaterialIcons name="check-circle" size={20} color="#4285F4" />}
                 </TouchableOpacity>
@@ -923,10 +928,13 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   modalCard: {
+    width: '100%',
+    maxWidth: 520,
     borderRadius: 20,
     padding: 20,
     gap: 14,
     maxHeight: '92%',
+    overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
@@ -957,6 +965,11 @@ const styles = StyleSheet.create({
   modalScrollContent: {
     gap: 14,
     paddingBottom: 4,
+    width: '100%',
+  },
+  voiceSettingsScroll: {
+    flexShrink: 1,
+    width: '100%',
   },
   choice: {
     paddingHorizontal: 12,
@@ -964,19 +977,23 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   engineList: {
+    width: '100%',
+    flexDirection: 'column',
     gap: 8,
-    maxHeight: 210,
   },
   engineOption: {
+    width: '100%',
+    minHeight: 70,
     borderWidth: 1,
     borderRadius: 12,
     padding: 10,
-    flexDirection: 'row',
+    flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 8,
   },
   engineOptionText: {
     flex: 1,
+    minWidth: 0,
     gap: 3,
   },
   secondaryModalButton: {
