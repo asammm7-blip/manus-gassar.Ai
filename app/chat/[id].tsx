@@ -374,10 +374,14 @@ export default function ChatScreen() {
           <Text selectable style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>{message.modelName || state.activeModel?.name || 'Gassar.AI'}</Text>
         </View>
       )}
-      <View style={[styles.messageBubble, message.role === 'user' ? styles.userBubble : styles.assistantBubble, {
-        backgroundColor: message.role === 'user' ? '#4F46E5' : (isDark ? '#1E293B' : '#FFFFFF'),
-        borderColor: message.role === 'user' ? '#6366F1' : (isDark ? '#334155' : '#DCE5F2'),
-      }]}>
+      <View style={[
+        styles.messageBubble,
+        message.role === 'user' ? styles.userBubble : styles.assistantBubble,
+        message.role === 'user' ? {
+          backgroundColor: '#4F46E5',
+          borderColor: '#6366F1',
+        } : undefined,
+      ]}>
         {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
           <View style={styles.messageAttachments}>
             {message.attachments.map((attachment, attachmentIndex) => (
@@ -870,7 +874,13 @@ const styles = StyleSheet.create({
   },
   assistantBubble: {
     alignSelf: 'flex-start',
-    borderBottomLeftRadius: 6,
+    width: '100%',
+    maxWidth: '100%',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
   },
   messageAttachments: {
     width: '100%',
