@@ -30,7 +30,8 @@ vi.mock('@/lib/android-speech-settings', () => ({ openSpeechRecognitionSettings:
 vi.mock('@/lib/chat-drafts', () => ({ getChatDraft: vi.fn(), removeChatDraft: vi.fn() }));
 vi.mock('@/lib/tts-service', () => ({ stopSpeaking: vi.fn() }));
 vi.mock('@/components/screen-container', () => ({ ScreenContainer: 'ScreenContainer' }));
-vi.mock('@/components/model-selector-modal', () => ({ ModelSelectorModal: 'ModelSelectorModal' }));
+vi.mock('@/components/model-dropdown', () => ({ ModelDropdown: 'ModelDropdown' }));
+vi.mock('@/components/connection-mode-dropdown', () => ({ ConnectionModeDropdown: 'ConnectionModeDropdown' }));
 vi.mock('@/components/media-menu', () => ({ MediaMenu: 'MediaMenu' }));
 vi.mock('@/components/attachment-preview', () => ({ AttachmentPreview: 'AttachmentPreview' }));
 vi.mock('@/components/assistant-message-actions', () => ({ AssistantMessageActions: 'AssistantMessageActions' }));
@@ -54,7 +55,7 @@ beforeEach(() => {
   m.context = { state: { hydrated: true, namespace: 'guest', currentConversation: { id: 'B', title: 'B', messages: [assistant] }, conversations: [], connectionMode: 'auto',
     activeModel: { id: 'm', name: 'local', source: 'local' }, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, pending: { conversationId: 'A', requestId: 'r' }, isLoading: true },
     selectConversation: vi.fn(), updateMessage: vi.fn(), regenerateResponse: vi.fn(), retryMessage: vi.fn(), editUserMessage: vi.fn(), sendMessage: vi.fn(),
-    selectModel: vi.fn(), cancelGeneration: vi.fn(), restoreBranch: vi.fn(), createNewConversation: vi.fn(), deleteConversation: vi.fn(), renameConversation: vi.fn(),
+    selectModel: vi.fn(), setConnectionMode: vi.fn().mockResolvedValue(undefined), cancelGeneration: vi.fn(), restoreBranch: vi.fn(), createNewConversation: vi.fn(), deleteConversation: vi.fn(), renameConversation: vi.fn(),
     toggleConversationPinned: vi.fn(), toggleConversationFavorite: vi.fn(), toggleConversationArchived: vi.fn(), updateModelSettings: vi.fn().mockResolvedValue(undefined) };
 });
 describe('production stage02 screen callbacks (not native rendering proof)', () => {
@@ -79,6 +80,11 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     tree.find(n => n.type === ('TouchableOpacity' as any) && text(n).includes('مشاركة المحادثة بالكامل'))!.props.onPress();
     tree.find(n => n.type === ('TouchableOpacity' as any) && text(n).includes('تثبيت المحادثة'))!.props.onPress();
     await vi.waitFor(() => expect(m.alert).toHaveBeenCalledTimes(2));
+  });
+  it('renders live model and connection selectors beside response tools', () => {
+    const tree = render(ChatScreen);
+    expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && text(node).includes('local'))).toBe(true);
+    expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && text(node).includes('تلقائي'))).toBe(true);
   });
   it('reset uses central production defaults and reports failure without reset success', async () => {
     m.slots[0] = false; const tree = render(ModelSettingsScreen);

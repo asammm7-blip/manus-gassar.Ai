@@ -22,7 +22,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenContainer } from '@/components/screen-container';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
-import { ModelSelectorModal } from '@/components/model-selector-modal';
+import { ModelDropdown } from '@/components/model-dropdown';
+import { ConnectionModeDropdown } from '@/components/connection-mode-dropdown';
 import { MediaMenu } from '@/components/media-menu';
 import { AttachmentPreview } from '@/components/attachment-preview';
 import { LocalModel } from '@/lib/local-model-manager';
@@ -46,11 +47,12 @@ export default function ChatScreen() {
   const colors = useColors();
   const isDark = colors.background === '#0D0D1A';
   const { fontScaleFactor, fontFamilyValue } = useAppSettings();
-  const { state, sendMessage, selectModel, selectConversation, updateMessage, regenerateResponse, retryMessage, editUserMessage, cancelGeneration, restoreBranch, createNewConversation, deleteConversation, renameConversation, toggleConversationPinned, toggleConversationFavorite, toggleConversationArchived } = useChatContext();
+  const { state, sendMessage, selectModel, setConnectionMode, selectConversation, updateMessage, regenerateResponse, retryMessage, editUserMessage, cancelGeneration, restoreBranch, createNewConversation, deleteConversation, renameConversation, toggleConversationPinned, toggleConversationFavorite, toggleConversationArchived } = useChatContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [inputText, setInputText] = useState('');
   const [showModelSelector, setShowModelSelector] = useState(false);
+  const [showConnectionDropdown, setShowConnectionDropdown] = useState(false);
   const [attachments, setAttachments] = useState<{ type: ChatAttachmentType; data: any; name?: string }[]>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -214,6 +216,15 @@ export default function ChatScreen() {
       setShowModelSelector(false);
     } catch (error) {
       Alert.alert('خطأ', `فشل في تحديد النموذج: ${String(error)}`);
+    }
+  };
+
+  const handleSelectConnectionMode = async (mode: typeof state.connectionMode) => {
+    try {
+      await setConnectionMode(mode);
+      setShowConnectionDropdown(false);
+    } catch (error) {
+      Alert.alert('خطأ', `تعذر تغيير وضع الاتصال: ${String(error)}`);
     }
   };
 
@@ -565,6 +576,30 @@ export default function ChatScreen() {
               <Text style={[styles.toolsLabel, { color: isDark ? '#B8C4E8' : '#667085' }]}>أدوات الرد</Text>
             </View>
             <TouchableOpacity
+              style={[styles.selectorButton, { backgroundColor: isDark ? '#1A2945' : '#EEF4FF', borderColor: isDark ? '#35517F' : '#C9DBFF' }]}
+              onPress={() => setShowModelSelector(true)}
+              disabled={state.isLoading}
+              accessibilityLabel="اختيار النموذج النشط"
+            >
+              <MaterialIcons name="memory" size={17} color="#4285F4" />
+              <Text style={[styles.selectorButtonText, { color: isDark ? '#D9E5FF' : '#2457A6' }]} numberOfLines={1} ellipsizeMode="middle">
+                {state.activeModel?.name || 'اختيار النموذج'}
+              </Text>
+              <MaterialIcons name="keyboard-arrow-down" size={16} color="#4285F4" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.selectorButton, { backgroundColor: isDark ? '#1A2945' : '#F3F0FF', borderColor: isDark ? '#4B3D80' : '#D9D0FF' }]}
+              onPress={() => setShowConnectionDropdown(true)}
+              disabled={state.isLoading}
+              accessibilityLabel="اختيار وضع الاتصال"
+            >
+              <MaterialIcons name={state.connectionMode === 'auto' ? 'auto-awesome' : state.connectionMode === 'offline' ? 'cloud-off' : 'cloud'} size={17} color={state.connectionMode === 'offline' ? '#F59E0B' : '#7C4DFF'} />
+              <Text style={[styles.selectorButtonText, { color: isDark ? '#E2D9FF' : '#5B3DB8' }]} numberOfLines={1}>
+                {state.connectionMode === 'auto' ? 'تلقائي' : state.connectionMode === 'offline' ? 'أوفلاين' : 'أونلاين'}
+              </Text>
+              <MaterialIcons name="keyboard-arrow-down" size={16} color="#7C4DFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
               style={[styles.featureButton, thinkingEnabled && styles.featureButtonActive, !thinkingSupported && styles.featureButtonDisabled]}
               onPress={() => { if (thinkingSupported) setThinkingEnabled((value) => !value); }}
               disabled={state.isLoading || !thinkingSupported}
@@ -649,11 +684,20 @@ export default function ChatScreen() {
         </View>
       </View>
 
-      {/* Model Selector Modal */}
-      <ModelSelectorModal
+      {/* القائمتان تستخدمان نفس مسار التفعيل والحفظ الموجود في الشاشة الرئيسية. */}
+      <ModelDropdown
         visible={showModelSelector}
+        activeModel={state.activeModel}
+        width={380}
         onClose={() => setShowModelSelector(false)}
-        onModelSelected={handleSelectModel}
+        onSelect={handleSelectModel}
+      />
+      <ConnectionModeDropdown
+        visible={showConnectionDropdown}
+        value={state.connectionMode}
+        width={360}
+        onClose={() => setShowConnectionDropdown(false)}
+        onSelect={handleSelectConnectionMode}
       />
       <MediaMenu
         isOpen={isMediaMenuOpen}
@@ -922,6 +966,7 @@ const styles = StyleSheet.create({
   toolsRow: {
     minHeight: 38,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     marginBottom: 9,
@@ -931,7 +976,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginRight: 'auto',
+    marginRight: 0,
   },
   toolsLabel: {
     fontSize: 11,
@@ -997,6 +1042,20 @@ const styles = StyleSheet.create({
   featureButtonText: { fontSize: 11, fontWeight: '800', color: '#344054' },
   featureButtonTextActive: { color: '#FFFFFF' },
   featureButtonTextDisabled: { color: '#98A2B3' },
+  selectorButton: {
+    minWidth: 92,
+    maxWidth: 142,
+    minHeight: 40,
+    flexShrink: 1,
+    paddingHorizontal: 8,
+    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    borderWidth: 1,
+  },
+  selectorButtonText: { flexShrink: 1, fontSize: 11, fontWeight: '800', textAlign: 'right' },
   listeningButton: {
     backgroundColor: '#EA433522',
   },

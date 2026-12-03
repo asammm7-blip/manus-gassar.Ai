@@ -57,6 +57,8 @@ export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSe
       thinking: model.capabilities.reasoning,
       tools: model.capabilities.tools,
       embeddings: model.capabilities.embeddings,
+      audioInput: model.capabilities.audioInput,
+      videoInput: model.capabilities.videoInput,
     },
   });
 
