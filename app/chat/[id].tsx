@@ -570,11 +570,15 @@ export default function ChatScreen() {
             </View>
           )}
 
-          <View style={styles.toolsRow}>
-            <View style={styles.toolsLabelWrap}>
-              <MaterialIcons name="auto-awesome" size={15} color={isDark ? '#A9B9FF' : '#6374C8'} />
-              <Text style={[styles.toolsLabel, { color: isDark ? '#B8C4E8' : '#667085' }]}>أدوات الرد</Text>
-            </View>
+          <View style={styles.toolsRow} accessibilityLabel="أدوات الرد في صف واحد">
+            <TouchableOpacity
+              style={[styles.toolsAttachmentButton, { backgroundColor: isDark ? '#1A2945' : '#EEF4FF', borderColor: isDark ? '#35517F' : '#C9DBFF' }]}
+              onPress={() => setIsMediaMenuOpen(true)}
+              disabled={state.isLoading}
+              accessibilityLabel="إرفاق صورة أو ملف أو وسائط"
+            >
+              <MaterialIcons name="attach-file" size={17} color="#4285F4" />
+            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.selectorButton, { backgroundColor: isDark ? '#1A2945' : '#EEF4FF', borderColor: isDark ? '#35517F' : '#C9DBFF' }]}
               onPress={() => setShowModelSelector(true)}
@@ -621,9 +625,6 @@ export default function ChatScreen() {
           </View>
 
           <View style={styles.inputContainer}>
-            <TouchableOpacity style={styles.mediaButton} onPress={() => setIsMediaMenuOpen(true)} disabled={state.isLoading}>
-              <MaterialIcons name="add" size={22} color="#4285F4" />
-            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.mediaButton, isListening && styles.listeningButton]}
               onPress={() => void handleVoiceInput()}
@@ -966,9 +967,9 @@ const styles = StyleSheet.create({
   toolsRow: {
     minHeight: 38,
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
     marginBottom: 9,
     paddingHorizontal: 2,
   },
@@ -1024,9 +1025,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F3F4',
   },
   featureButton: {
-    minWidth: 56,
-    height: 40,
-    paddingHorizontal: 8,
+    minWidth: 58,
+    height: 36,
+    flexShrink: 1,
+    paddingHorizontal: 5,
     borderRadius: 20,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1039,23 +1041,32 @@ const styles = StyleSheet.create({
   featureButtonActive: { backgroundColor: '#7C4DFF', borderColor: '#7C4DFF' },
   featureButtonDisabled: { opacity: 0.55 },
   webButtonActive: { backgroundColor: '#0F9D8A', borderColor: '#0F9D8A' },
-  featureButtonText: { fontSize: 11, fontWeight: '800', color: '#344054' },
+  featureButtonText: { fontSize: 10, fontWeight: '800', color: '#344054', flexShrink: 1 },
   featureButtonTextActive: { color: '#FFFFFF' },
   featureButtonTextDisabled: { color: '#98A2B3' },
   selectorButton: {
-    minWidth: 92,
-    maxWidth: 142,
-    minHeight: 40,
+    minWidth: 78,
+    maxWidth: 112,
+    minHeight: 36,
     flexShrink: 1,
-    paddingHorizontal: 8,
+    paddingHorizontal: 5,
     borderRadius: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: 2,
     borderWidth: 1,
   },
-  selectorButtonText: { flexShrink: 1, fontSize: 11, fontWeight: '800', textAlign: 'right' },
+  selectorButtonText: { flexShrink: 1, minWidth: 0, fontSize: 10, fontWeight: '800', textAlign: 'right' },
+  toolsAttachmentButton: {
+    width: 34,
+    height: 36,
+    flexShrink: 0,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
   listeningButton: {
     backgroundColor: '#EA433522',
   },

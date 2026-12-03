@@ -86,6 +86,14 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && text(node).includes('local'))).toBe(true);
     expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && text(node).includes('تلقائي'))).toBe(true);
   });
+  it('keeps attachment, model, connection, thinking, and web controls in one non-wrapping row', () => {
+    const tree = render(ChatScreen);
+    const toolsRow = tree.find((node) => node.type === ('View' as any) && node.props.accessibilityLabel === 'أدوات الرد في صف واحد');
+    expect(toolsRow).toBeDefined();
+    expect(toolsRow?.props.style.flexWrap).toBe('nowrap');
+    expect(nodes(toolsRow).some((node) => node.props?.accessibilityLabel === 'إرفاق صورة أو ملف أو وسائط')).toBe(true);
+    expect(nodes(toolsRow).filter((node) => node.type === ('TouchableOpacity' as any))).toHaveLength(5);
+  });
   it('reset uses central production defaults and reports failure without reset success', async () => {
     m.slots[0] = false; const tree = render(ModelSettingsScreen);
     tree.find(n => n.type === ('TouchableOpacity' as any) && text(n).includes('إعادة تعيين'))!.props.onPress();
