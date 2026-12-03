@@ -8,6 +8,26 @@ const envelopeSchema = z.object({ version: z.literal(2), conversations: z.array(
   .refine(data => new Set(data.conversations.map(c => c.id)).size === data.conversations.length, 'معرف محادثة مكرر');
 export interface DataEnvelope { version: 2; conversations: Conversation[]; modelSettings: Record<string, ModelSettings>; }
 export const emptyEnvelope = (): DataEnvelope => ({ version: 2, conversations: [], modelSettings: {} });
+
+function stripInlineBinary(data: DataEnvelope): DataEnvelope {
+  const stripMessages = (messages: Conversation['messages']) => messages.map((message) => message.attachmentSnapshot
+    ? {
+      ...message,
+      attachmentSnapshot: {
+        ...message.attachmentSnapshot,
+        inline: message.attachmentSnapshot.inline.map((attachment) => ({ ...attachment, base64: '' })),
+      },
+    }
+    : message);
+  return {
+    ...data,
+    conversations: data.conversations.map((conversation) => ({
+      ...conversation,
+      messages: stripMessages(conversation.messages),
+      branches: conversation.branches?.map((branch) => ({ ...branch, messages: stripMessages(branch.messages) })),
+    })),
+  };
+}
 export interface Hydration { data: DataEnvelope; warnings: string[]; saveHistory: boolean; }
 export class ChatRepository {
   private queue: Promise<unknown> = Promise.resolve();
@@ -65,7 +85,7 @@ export class ChatRepository {
       const existing = await this.storage.getItem(dataKey(namespace));
       let old = emptyEnvelope(); if (existing) { const parsed = envelopeSchema.safeParse(JSON.parse(existing)); if (!parsed.success) throw new Error('رفض الكتابة فوق سجل تالف؛ استخدم استرداداً مؤكداً'); old = parsed.data; }
       if (this.disabled || this.deleted.has(namespace)) return;
-      const saved = snapshot.conversations.filter(c => c.retention !== 'temporary');
+      const saved = stripInlineBinary(snapshot).conversations.filter(c => c.retention !== 'temporary');
       const preserved = old.conversations.filter(c => snapshot.conversations.some(s => s.id === c.id && s.retention === 'temporary'));
       await this.storage.setItem(dataKey(namespace), JSON.stringify({ ...snapshot, conversations: [...saved, ...preserved] }));
     });

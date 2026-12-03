@@ -32,8 +32,9 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
       if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('استخراج هذا المستند الكبير غير متاح حالياً؛ لم يُرسل الملف.');
     } else if (mime.startsWith('image/')) {
       if (!model.capabilities?.vision || !(model.multimodalProjector || model.capabilities.multimodalProjector)) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
-    } else if (mime.startsWith('audio/') && !model.capabilities?.audioInput) throw new Error('النموذج النشط لا يدعم إدخال الصوت المباشر؛ لم يُرسل الملف.');
-    else if (mime.startsWith('video/') && !model.capabilities?.videoInput) throw new Error('النموذج النشط لا يدعم إدخال الفيديو المباشر؛ لم يُرسل الملف.');
+    } else if (mime.startsWith('audio/') && route === 'local' && !model.capabilities?.audioInput) throw new Error('النموذج المحلي النشط لا يدعم إدخال الصوت المباشر؛ اختر نموذجاً سحابياً متعدد الوسائط أو حوّل الصوت إلى نص.');
+    else if (mime.startsWith('video/') && route === 'local') throw new Error('إرسال الفيديو المباشر غير مدعوم في llama.rn حالياً؛ اختر نموذجاً سحابياً يدعم الفيديو أو أرسل صورة/إطاراً من المقطع.');
+    else if ((mime.startsWith('audio/') || mime.startsWith('video/')) && route === 'cloud' && model.provider !== 'gemini') throw new Error('المزود السحابي المختار لا يرسل هذا النوع من الوسائط؛ استخدم Gemini أو حوّل المرفق إلى نص.');
     else if (route === 'local') throw new Error('هذا النوع من المستندات يحتاج استخراجاً محلياً قبل إرساله؛ لم يُرسل الملف.');
     else if (mime !== 'application/pdf' && !mime.startsWith('audio/') && !mime.startsWith('video/')) throw new Error('محتوى هذا المرفق غير مدعوم في المزود المختار؛ لم يُرسل.');
     if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('المرفق أكبر من ميزانية الطلب المضمن؛ لم يُرسل.');
@@ -54,7 +55,8 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
 export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures> }): Promise<BuiltRequest> {
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
   const materialize = async (m: Message): Promise<AttachmentSnapshot> => {
-    if (m.attachmentSnapshot) {
+    const snapshotNeedsRebuild = Boolean(m.attachmentSnapshot?.inline.some(a => !a.base64));
+    if (m.attachmentSnapshot && !snapshotNeedsRebuild) {
       if (route === 'local' && m.attachmentSnapshot.inline.some(a => a.type === 'file')) throw new Error('المستند الأصلي يحتاج مزوداً سحابياً داعماً أو استخراج نص محلياً.');
       if (route === 'cloud' && m.attachmentSnapshot.inline.some(a => a.type === 'file' && model.provider !== 'gemini')) throw new Error('المزود لا يدعم مصدر الملف الأصلي؛ اختر مزوداً داعماً.');
       if (m.attachmentSnapshot.inline.some(a => a.type === 'image') && (!model.capabilities?.vision || (route === 'local' && !(model.multimodalProjector || model.capabilities.multimodalProjector)))) throw new Error('النموذج لا يدعم مصدر الصورة الأصلي؛ سيتم إسقاطه؛ اربط mmproj أولاً.');

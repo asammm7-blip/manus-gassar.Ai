@@ -124,6 +124,13 @@ describe('production repository hydration and retention', () => {
     await expect(repo.persist('guest', emptyEnvelope())).rejects.toThrow('disk');
     vi.mocked(m.storage.removeItem).mockRejectedValueOnce(new Error('disk')); await expect(repo.clear('guest')).rejects.toThrow('disk');
   });
+  it('persists attachment metadata without binary Base64 payloads', async () => {
+    const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('guest');
+    const imageMessage: Message = { ...user(), attachments: [{ type: 'image', name: 'photo.png', data: { uri: 'file:///photo.png', mimeType: 'image/png', size: 4 } }], attachmentSnapshot: { version: 1, context: '', inline: [{ type: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'very-large-binary' }] } };
+    await repo.persist('guest', { ...emptyEnvelope(), conversations: [conversation('image', [imageMessage])] }); await repo.flush();
+    const saved = JSON.parse(m.values.get(dataKey('guest'))!); expect(saved.conversations[0].messages[0].attachmentSnapshot.inline[0].base64).toBe('');
+    expect(saved.conversations[0].messages[0].attachments[0].data.uri).toBe('file:///photo.png');
+  });
 });
 describe('production controller request ownership and branch semantics', () => {
   it('admits once before deferred attachment reads, late A completion never lands in B', async () => {
@@ -222,6 +229,12 @@ describe('production unified builder and backup', () => {
     const r = await buildRequest({ mode: 'auto', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: image, before: [] }); expect(r.prompt).toBe('questionsource'); expect(r.history).toEqual([]); expect(r.attachments[0].base64).toBe('sentinel-bytes');
     const later = await buildRequest({ mode: 'auto', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: user('2', 'next'), before: [image] }); expect(later.history[0].attachments?.[0].base64).toBe('sentinel-bytes');
     await expect(buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: image, before: [] })).rejects.toThrow('إسقاطه');
+  });
+  it('rebuilds a binary snapshot stripped by persistence from the original attachment', async () => {
+    const reader = { extract: vi.fn(async () => []), inline: vi.fn(async () => [{ type: 'image' as const, name: 'img', mimeType: 'image/png', base64: 'rebuilt' }]) };
+    const target: Message = { ...user(), attachments: [{ type: 'image', name: 'img', data: { uri: 'file:///img', mimeType: 'image/png', size: 1 } }], attachmentSnapshot: { version: 1, context: '', inline: [{ type: 'image', name: 'img', mimeType: 'image/png', base64: '' }] } };
+    const r = await buildRequest({ mode: 'online', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader });
+    expect(r.attachments[0].base64).toBe('rebuilt'); expect(reader.inline).toHaveBeenCalledTimes(1);
   });
   it('roundtrips actual branches/feedback/settings and strips unrelated secret fields', () => {
     const c = { ...conversation('A', [{ ...assistant(), feedback: 'up' as const, versions: ['a', 'b'], activeVersion: 1 }]), branches: [{ id: 'branch', label: 'old', createdAt: 1, messages: [user()] }] };
