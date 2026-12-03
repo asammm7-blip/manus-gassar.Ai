@@ -5,6 +5,7 @@ import { chatReducer, EMPTY_STORE, DEFAULT_MODEL_SETTINGS, conversationSchema, s
 import { buildRequest, type BuiltRequest } from '@/src/chat/request-builder';
 import { exportBackup, parseBackup, previewBackup } from '@/src/chat/backup';
 import type { LocalModel } from '@/lib/local-model-manager';
+import type { PreparedInlineAttachment, ChatAttachment } from '@/lib/attachment-service';
 const model: LocalModel = { id: 'local-model', name: 'Local', path: '/owned/model.gguf', size: 20, type: 'language', isLoaded: true, isActive: true, version: '1', description: '', source: 'local' };
 const cloud: LocalModel = { ...model, id: 'cloud-model', source: 'cloud', provider: 'gemini', remoteModel: 'configured-model', capabilities: { vision: true, thinking: false, tools: false, embeddings: false } };
 const conversation = (id = 'A', messages: Message[] = []): Conversation => ({ id, title: id, messages, model, createdAt: 1, updatedAt: 1, retention: 'saved' });
@@ -235,6 +236,14 @@ describe('production unified builder and backup', () => {
     const target: Message = { ...user(), attachments: [{ type: 'image', name: 'img', data: { uri: 'file:///img', mimeType: 'image/png', size: 1 } }], attachmentSnapshot: { version: 1, context: '', inline: [{ type: 'image', name: 'img', mimeType: 'image/png', base64: '' }] } };
     const r = await buildRequest({ mode: 'online', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader });
     expect(r.attachments[0].base64).toBe('rebuilt'); expect(reader.inline).toHaveBeenCalledTimes(1);
+  });
+  it('accepts audio and video through Gemini and rejects local video explicitly', async () => {
+    const reader = { extract: vi.fn(async () => []), inline: vi.fn(async (items: ChatAttachment[]): Promise<PreparedInlineAttachment[]> => items.map((item) => ({ type: item.type === 'audio' ? 'audio' as const : 'video' as const, name: item.name || 'media', mimeType: item.data.mimeType || 'application/octet-stream', base64: 'media-bytes' }))) };
+    const audio: Message = { ...user('audio'), attachments: [{ type: 'audio', name: 'voice.mp3', data: { uri: 'file:///voice.mp3', mimeType: 'audio/mpeg', size: 4 } }] };
+    const video: Message = { ...user('video'), attachments: [{ type: 'video', name: 'clip.mp4', data: { uri: 'file:///clip.mp4', mimeType: 'video/mp4', size: 4 } }] };
+    expect((await buildRequest({ mode: 'online', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: audio, before: [], reader })).attachments[0].type).toBe('audio');
+    expect((await buildRequest({ mode: 'online', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: video, before: [], reader })).attachments[0].type).toBe('video');
+    await expect(buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: video, before: [], reader })).rejects.toThrow('إرسال الفيديو المباشر غير مدعوم');
   });
   it('roundtrips actual branches/feedback/settings and strips unrelated secret fields', () => {
     const c = { ...conversation('A', [{ ...assistant(), feedback: 'up' as const, versions: ['a', 'b'], activeVersion: 1 }]), branches: [{ id: 'branch', label: 'old', createdAt: 1, messages: [user()] }] };

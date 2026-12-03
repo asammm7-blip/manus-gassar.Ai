@@ -44,6 +44,7 @@ function makeController() {
           materializedPaths.push(path);
           return path;
         };
+        const asFileUri = (path: string) => path.startsWith('file://') ? path : `file://${path}`;
         const makeContent = async (text: string, attachments?: { type: 'image' | 'file' | 'audio' | 'video'; name: string; mimeType: string; base64: string }[]) => {
           const images = (attachments ?? []).filter((attachment) => attachment.type === 'image');
           const audio = (attachments ?? []).filter((attachment) => attachment.type === 'audio');
@@ -51,11 +52,11 @@ function makeController() {
           if (unsupportedMedia) throw new Error('المرفق المحلي غير مدعوم مباشرة؛ أرسل صورة أو تفريغاً نصياً للمستند.');
           const parts: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } } | { type: 'input_audio'; input_audio: { format: 'wav' | 'mp3'; url: string } }> = [{ type: 'text', text }];
           for (const image of images) {
-            parts.push({ type: 'image_url', image_url: { url: `file://${await localMediaPath(image)}` } });
+            parts.push({ type: 'image_url', image_url: { url: asFileUri(await localMediaPath(image)) } });
           }
           for (const item of audio) {
             const format = item.mimeType.includes('wav') ? 'wav' : 'mp3';
-            parts.push({ type: 'input_audio', input_audio: { format, url: `file://${await localMediaPath(item)}` } });
+            parts.push({ type: 'input_audio', input_audio: { format, url: asFileUri(await localMediaPath(item)) } });
           }
           return parts.length > 1 ? parts : text;
         };

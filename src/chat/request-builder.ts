@@ -31,7 +31,8 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
     if (isDocumentExtractableMime(mime, a.name || a.data.name || '')) {
       if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('استخراج هذا المستند الكبير غير متاح حالياً؛ لم يُرسل الملف.');
     } else if (mime.startsWith('image/')) {
-      if (!model.capabilities?.vision || !(model.multimodalProjector || model.capabilities.multimodalProjector)) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
+      if (!model.capabilities?.vision) throw new Error('النموذج النشط لا يدعم إدخال الصور.');
+      if (route === 'local' && !(model.multimodalProjector || model.capabilities.multimodalProjector)) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
     } else if (mime.startsWith('audio/') && route === 'local' && !model.capabilities?.audioInput) throw new Error('النموذج المحلي النشط لا يدعم إدخال الصوت المباشر؛ اختر نموذجاً سحابياً متعدد الوسائط أو حوّل الصوت إلى نص.');
     else if (mime.startsWith('video/') && route === 'local') throw new Error('إرسال الفيديو المباشر غير مدعوم في llama.rn حالياً؛ اختر نموذجاً سحابياً يدعم الفيديو أو أرسل صورة/إطاراً من المقطع.');
     else if ((mime.startsWith('audio/') || mime.startsWith('video/')) && route === 'cloud' && model.provider !== 'gemini') throw new Error('المزود السحابي المختار لا يرسل هذا النوع من الوسائط؛ استخدم Gemini أو حوّل المرفق إلى نص.');
