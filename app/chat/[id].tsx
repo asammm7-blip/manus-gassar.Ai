@@ -571,14 +571,10 @@ export default function ChatScreen() {
           )}
 
           <View style={styles.toolsRow} accessibilityLabel="أدوات الرد في صف واحد">
-            <TouchableOpacity
-              style={[styles.toolsAttachmentButton, { backgroundColor: isDark ? '#1A2945' : '#EEF4FF', borderColor: isDark ? '#35517F' : '#C9DBFF' }]}
-              onPress={() => setIsMediaMenuOpen(true)}
-              disabled={state.isLoading}
-              accessibilityLabel="إرفاق صورة أو ملف أو وسائط"
-            >
-              <MaterialIcons name="attach-file" size={17} color="#4285F4" />
-            </TouchableOpacity>
+            <View style={styles.toolsLabelWrap} accessibilityLabel="أيقونة أدوات الرد">
+              <MaterialIcons name="auto-awesome" size={15} color={isDark ? '#A9B9FF' : '#6374C8'} />
+              <Text style={[styles.toolsLabel, { color: isDark ? '#B8C4E8' : '#667085' }]}>أدوات الرد</Text>
+            </View>
             <TouchableOpacity
               style={[styles.selectorButton, { backgroundColor: isDark ? '#1A2945' : '#EEF4FF', borderColor: isDark ? '#35517F' : '#C9DBFF' }]}
               onPress={() => setShowModelSelector(true)}
@@ -625,6 +621,14 @@ export default function ChatScreen() {
           </View>
 
           <View style={styles.inputContainer}>
+            <TouchableOpacity
+              style={styles.mediaButton}
+              onPress={() => setIsMediaMenuOpen(true)}
+              disabled={state.isLoading}
+              accessibilityLabel="إرفاق صورة أو ملف أو وسائط"
+            >
+              <MaterialIcons name="add" size={22} color="#4285F4" />
+            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.mediaButton, isListening && styles.listeningButton]}
               onPress={() => void handleVoiceInput()}
