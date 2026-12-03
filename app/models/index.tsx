@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
+import { isMultimodalProjectorFile } from '@/src/ml/model-safety';
 import { cloudModelService } from '@/lib/cloud-model-service';
 import { MOCK_MODEL } from '@/lib/mock-model-service';
 
@@ -122,16 +123,27 @@ export default function ModelsScreen() {
       const result = await DocumentPicker.getDocumentAsync({
         type: '*/*',
         copyToCacheDirectory: true,
+        multiple: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const file = result.assets[0];
-        await localModelManager.selectModel(file.uri, file.name);
+        const projector = result.assets.find((file) => isMultimodalProjectorFile(file.name));
+        const modelFile = result.assets.find((file) => !isMultimodalProjectorFile(file.name));
+        if (!modelFile) throw new Error('اختر ملف نموذج GGUF رئيسياً. ملف mmproj وحده لا يكفي لتشغيل نموذج الرؤية.');
+        await localModelManager.selectModel(modelFile.uri, modelFile.name);
+        const importedModel = localModelManager.getState().selectedModel;
+        if (!importedModel) throw new Error('تعذر تحديد النموذج المستورد لربط ملف الرؤية.');
+        if (projector) await localModelManager.selectProjector(importedModel.id, projector.uri, projector.name);
         refreshModels();
-        Alert.alert('تم التحميل', `تم تحميل نموذج ${file.name} بنجاح! يمكنك تفعيله من القائمة.`);
+        Alert.alert(
+          projector ? 'تم استيراد نموذج الرؤية' : 'تم التحميل',
+          projector
+            ? `تم استيراد ${modelFile.name} وربط ${projector.name} بنجاح. فعّل النموذج من القائمة لإجراء اختبار صورة.`
+            : `تم تحميل نموذج ${modelFile.name} بنجاح. إذا كان نموذج رؤية اختر ملف mmproj المرافق من بطاقة النموذج.`,
+        );
       }
-    } catch {
-      Alert.alert('خطأ', 'فشل في تحميل الملف. يرجى المحاولة مرة أخرى.');
+    } catch (error) {
+      Alert.alert('خطأ في استيراد النموذج', String(error).replace(/^Error:\s*/i, ''));
     }
   }, [refreshModels]);
 

@@ -9,6 +9,7 @@ import {
 import {
   getModelExtension,
   getDisplayModelName,
+  isMultimodalProjectorFile,
   sanitizeModelFileName,
   validateModelMetadata,
 } from '@/src/ml/model-safety';
@@ -153,6 +154,9 @@ export class LocalModelManager {
         throw new Error('ملف GGUF غير موجود أو المسار مجلد');
       }
       const sourceName = originalName || modelPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'model.gguf';
+      if (isMultimodalProjectorFile(sourceName)) {
+        throw new Error('هذا ملف Projector للرؤية (mmproj)، وليس نموذج اللغة الرئيسي. اختر ملف النموذج معه أو اربطه من بطاقة النموذج.');
+      }
       const validationError = validateModelMetadata(sourceName, fileInfo.size);
       if (validationError) throw new Error(validationError);
       await this.assertResourceBudget(fileInfo.size, !this.isOwnedPersistentPath(modelPath));

@@ -44,7 +44,7 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   const documentSources = validated.filter(a => a.type !== 'link' && isDocumentExtractableMime(a.data.mimeType ?? '', a.name || a.data.name || ''));
   const binary = validated.filter(a => a.type !== 'link' && !documentSources.includes(a));
   const inlineCandidates = route === 'local'
-    ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/'))
+    ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/') || ((a.data.mimeType ?? '').startsWith('audio/') && model.capabilities?.audioInput))
     : [...binary, ...documentSources.filter(a => a.data.mimeType === 'application/pdf')];
   const inline = await reader.inline(inlineCandidates, onProgress);
   if (skipped || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length)

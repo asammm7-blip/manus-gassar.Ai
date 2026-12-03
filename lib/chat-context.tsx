@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useSyncExternalStore, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
+import * as FileSystem from 'expo-file-system/legacy';
 import { localModelManager, type LocalModel } from './local-model-manager';
 import { cloudModelService } from './cloud-model-service';
 import { authService } from './auth-service';
@@ -32,22 +33,46 @@ function makeController() {
       const webContext = request.features.web ? formatWebContext(await searchWeb(request.prompt)) : '';
       const promptWithWeb = request.prompt + webContext;
       if (request.route === 'local') {
-        const makeContent = (text: string, attachments?: { type: 'image' | 'file' | 'audio' | 'video'; mimeType: string; base64: string }[]) => {
-          const images = (attachments ?? []).filter((attachment) => attachment.type === 'image');
-          const unsupportedMedia = (attachments ?? []).some((attachment) => attachment.type === 'audio' || attachment.type === 'video');
-          if (unsupportedMedia) throw new Error('النموذج المحلي الحالي لا يدعم تمرير الصوت أو الفيديو مباشرة؛ اختر نموذجاً سحابياً داعماً أو أرسل تفريغاً نصياً.');
-          return images.length
-            ? [{ type: 'text' as const, text }, ...images.map((image) => ({ type: 'image_url' as const, image_url: { url: `data:${image.mimeType};base64,${image.base64}` } }))]
-            : text;
+        const materializedPaths: string[] = [];
+        const localMediaPath = async (attachment: { name: string; mimeType: string; base64: string }): Promise<string> => {
+          const root = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+          if (!root) throw new Error('تعذر الوصول إلى التخزين المؤقت لمعالجة المرفق المحلي.');
+          const extension = attachment.mimeType.split('/')[1]?.split(/[;+]/)[0]?.replace(/[^a-z0-9]/gi, '') || 'bin';
+          const path = `${root}gassar-chat-${Crypto.randomUUID()}.${extension}`;
+          const base64 = attachment.base64.replace(/^data:[^,]+,/, '');
+          await FileSystem.writeAsStringAsync(path, base64, { encoding: FileSystem.EncodingType.Base64 });
+          materializedPaths.push(path);
+          return path;
         };
-        return localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
-          systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP, nPredict: s.nPredict,
-          userContent: makeContent(promptWithWeb, request.attachments),
-          history: request.history.map((item) => ({ ...item, content: makeContent(item.content, item.attachments) })),
-          tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
-          onToken: (token) => onDelta?.({ text: token }),
-          onReasoning: (reasoning) => onDelta?.({ reasoning }),
-        });
+        const makeContent = async (text: string, attachments?: { type: 'image' | 'file' | 'audio' | 'video'; name: string; mimeType: string; base64: string }[]) => {
+          const images = (attachments ?? []).filter((attachment) => attachment.type === 'image');
+          const audio = (attachments ?? []).filter((attachment) => attachment.type === 'audio');
+          const unsupportedMedia = (attachments ?? []).some((attachment) => attachment.type === 'video' || attachment.type === 'file');
+          if (unsupportedMedia) throw new Error('المرفق المحلي غير مدعوم مباشرة؛ أرسل صورة أو تفريغاً نصياً للمستند.');
+          const parts: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } } | { type: 'input_audio'; input_audio: { format: 'wav' | 'mp3'; url: string } }> = [{ type: 'text', text }];
+          for (const image of images) {
+            parts.push({ type: 'image_url', image_url: { url: `file://${await localMediaPath(image)}` } });
+          }
+          for (const item of audio) {
+            const format = item.mimeType.includes('wav') ? 'wav' : 'mp3';
+            parts.push({ type: 'input_audio', input_audio: { format, url: `file://${await localMediaPath(item)}` } });
+          }
+          return parts.length > 1 ? parts : text;
+        };
+        const history = [] as { role: 'user' | 'assistant'; content: string | import('@/src/ml/gguf-runtime').GgufContentPart[] }[];
+        for (const item of request.history) history.push({ ...item, content: await makeContent(item.content, item.attachments) });
+        try {
+          return await localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
+            systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP, nPredict: s.nPredict,
+            userContent: await makeContent(promptWithWeb, request.attachments),
+            history,
+            tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
+            onToken: (token) => onDelta?.({ text: token }),
+            onReasoning: (reasoning) => onDelta?.({ reasoning }),
+          });
+        } finally {
+          await Promise.all(materializedPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+        }
       }
       return cloudModelService.generateResponse({ provider: request.model.provider!, model: request.model.remoteModel!,
         userMessage: promptWithWeb, systemPrompt: s.systemInstructions, history: request.history, attachments: request.attachments,

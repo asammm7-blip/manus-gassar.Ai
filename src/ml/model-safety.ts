@@ -1,6 +1,10 @@
 export const MAX_SAFE_MODEL_BYTES = 16 * 1024 * 1024 * 1024;
 export const SUPPORTED_MODEL_EXTENSIONS = ['gguf'] as const;
 
+export function isMultimodalProjectorFile(name: string): boolean {
+  return /(?:^|[._-])mmproj(?:[._-]|$)/i.test(name);
+}
+
 export function getModelExtension(nameOrUri: string): string {
   const withoutQuery = nameOrUri.split(/[?#]/, 1)[0] ?? nameOrUri;
   const fileName = withoutQuery.split('/').pop() ?? withoutQuery;

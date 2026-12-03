@@ -3,6 +3,7 @@ import {
   MAX_SAFE_MODEL_BYTES,
   getDisplayModelName,
   getModelExtension,
+  isMultimodalProjectorFile,
   sanitizeModelFileName,
   validateModelMetadata,
 } from '../src/ml/model-safety';
@@ -27,5 +28,10 @@ describe('GGUF local model safety checks', () => {
 
   it('ينظف UUID من اسم النموذج المعروض للمستخدم', () => {
     expect(getDisplayModelName('b8889b51-2a61-4a8e-a0a4-c6a482a70f4b 4b.gguf')).toBe('4b.gguf');
+  });
+
+  it('يميز ملف Projector المرافق عن نموذج GGUF الرئيسي', () => {
+    expect(isMultimodalProjectorFile('mmproj-model-f16.gguf')).toBe(true);
+    expect(isMultimodalProjectorFile('Qwen2-VL-7B-Instruct.gguf')).toBe(false);
   });
 });
