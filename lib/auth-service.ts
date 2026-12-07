@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { dataKey, namespaceFor, type DataIdentity } from '@/src/chat/chat-repository';
 import { deleteModelSettingsNamespace } from './model-settings-storage';
+import { createPasswordRecord, verifyPassword } from './password-hasher';
 
 export interface User {
   id: string;
@@ -75,11 +76,8 @@ class AuthService {
         `${email}${Date.now()}`
       );
 
-      // تشفير كلمة المرور
-      const hashedPassword = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        password
-      );
+      // تخزين كلمة المرور بصيغة PBKDF2 salted؛ لا تُحفظ كلمة المرور الخام.
+      const hashedPassword = await createPasswordRecord(password);
 
       const user: User = {
         id: userId,
@@ -112,15 +110,9 @@ class AuthService {
         throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة');
       }
 
-      const { user, password: hashedPassword } = JSON.parse(userData);
-
-      // التحقق من كلمة المرور
-      const inputHash = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        password
-      );
-
-      if (inputHash !== hashedPassword) {
+      const { user, password: passwordRecord } = JSON.parse(userData) as { user: User; password: string };
+      const verification = await verifyPassword(password, passwordRecord);
+      if (!verification.valid) {
         throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة');
       }
 
@@ -128,7 +120,8 @@ class AuthService {
       user.lastLogin = Date.now();
       await AsyncStorage.setItem(`gassar_user_${email}`, JSON.stringify({
         user,
-        password: hashedPassword,
+        // Upgrade old unsalted SHA-256 records immediately after a valid login.
+        password: verification.needsUpgrade ? await createPasswordRecord(password) : passwordRecord,
       }));
 
       // إنشاء جلسة
@@ -240,23 +233,13 @@ class AuthService {
         throw new Error('بيانات المستخدم غير موجودة');
       }
 
-      const { user, password: hashedPassword } = JSON.parse(userData);
-
-      // التحقق من كلمة المرور القديمة
-      const oldHash = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        oldPassword
-      );
-
-      if (oldHash !== hashedPassword) {
+      const { user, password: passwordRecord } = JSON.parse(userData) as { user: User; password: string };
+      const oldVerification = await verifyPassword(oldPassword, passwordRecord);
+      if (!oldVerification.valid) {
         throw new Error('كلمة المرور القديمة غير صحيحة');
       }
 
-      // تشفير كلمة المرور الجديدة
-      const newHash = await Crypto.digestStringAsync(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        newPassword
-      );
+      const newHash = await createPasswordRecord(newPassword);
 
       // حفظ كلمة المرور الجديدة
       await AsyncStorage.setItem(`gassar_user_${this.currentUser.email}`, JSON.stringify({
@@ -314,7 +297,7 @@ class AuthService {
 
         await AsyncStorage.setItem(`gassar_user_${email}`, JSON.stringify({
           user,
-          password: `google_${googleId}`,
+          password: null,
           provider: 'google',
         }));
 
@@ -355,7 +338,7 @@ class AuthService {
 
         await AsyncStorage.setItem(`gassar_user_${email}`, JSON.stringify({
           user,
-          password: `apple_${appleId}`,
+          password: null,
           provider: 'apple',
         }));
 
