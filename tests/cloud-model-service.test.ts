@@ -81,6 +81,50 @@ describe('CloudModelService', () => {
     const result = await new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'سؤال', thinking: true });
     expect(result).toEqual({ text: 'الإجابة النهائية', reasoning: 'تحليل داخلي' });
   });
+
+  it('retries a transient 503 with exponential backoff and then succeeds', async () => {
+    vi.useFakeTimers();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: { message: 'temporarily unavailable' } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'نجح بعد المحاولة' }] } }] }) });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'retry' });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(pending).resolves.toBe('نجح بعد المحاولة');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a network failure but never retries a 403 access error', async () => {
+    vi.useFakeTimers();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    const networkFetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'network recovered' }] } }] }) });
+    vi.stubGlobal('fetch', networkFetch);
+    const networkPending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'network' });
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(networkPending).resolves.toBe('network recovered');
+    expect(networkFetch).toHaveBeenCalledTimes(2);
+
+    const forbiddenFetch = vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: { message: 'forbidden' } }) });
+    vi.stubGlobal('fetch', forbiddenFetch);
+    await expect(new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'forbidden' })).rejects.toMatchObject({ status: 403 });
+    expect(forbiddenFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops waiting for a retry when the request is aborted', async () => {
+    vi.useFakeTimers();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({ error: { message: 'temporary' } }) }));
+    const controller = new AbortController();
+    const pending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'abort', signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toThrow('تم إلغاء طلب النموذج السحابي');
+  });
 });
 
 describe('stage02 historic attachment payload integration', () => {

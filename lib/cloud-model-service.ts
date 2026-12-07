@@ -144,6 +144,7 @@ const providerLabels: Record<CloudProvider, string> = {
 };
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
+const MAX_GENERATION_RETRIES = 2;
 // Web storage is not a secure secret store. Keep browser keys in memory only;
 // the user must re-enter them after a page reload instead of persisting plaintext.
 const webApiKeys = new Map<string, string>();
@@ -201,6 +202,25 @@ function accessMessage(provider: CloudProvider, code: CloudAccessCode, status?: 
   }
   const prefix = `${providerLabels[provider]} رفض اختبار الاتصال${status ? ` (${status})` : ''}`;
   return `${prefix}${detail ? `: ${detail}` : ''}`;
+}
+
+function isTransientGenerationError(error: unknown): boolean {
+  if (error instanceof CloudProviderError) return error.status === 429 || (error.status !== undefined && error.status >= 500 && error.status <= 599);
+  if (!(error instanceof Error)) return false;
+  return /network|fetch|connection|temporarily|failed to fetch/i.test(error.message);
+}
+
+async function waitBeforeRetry(attempt: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw new Error('تم إلغاء طلب النموذج السحابي.');
+  const delay = Math.min(4_000, 500 * (2 ** attempt));
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, delay);
+    const abort = () => {
+      clearTimeout(timer);
+      reject(new Error('تم إلغاء طلب النموذج السحابي.'));
+    };
+    signal?.addEventListener('abort', abort, { once: true });
+  });
 }
 
 function makeGenerationResult(text: string, reasoning?: string): string | CloudGenerationResult {
@@ -316,6 +336,18 @@ export class CloudModelService {
     const apiKey = await getStoredApiKey(keyName(options.provider));
     if (!apiKey) throw new Error(`لم يتم حفظ مفتاح ${providerLabels[options.provider]}`);
 
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.generateOnce(apiKey, options);
+      } catch (error) {
+        if (options.signal?.aborted) throw new Error('تم إلغاء طلب النموذج السحابي.');
+        if (attempt >= MAX_GENERATION_RETRIES || !isTransientGenerationError(error)) throw error;
+        await waitBeforeRetry(attempt, options.signal);
+      }
+    }
+  }
+
+  private async generateOnce(apiKey: string, options: CloudGenerationOptions): Promise<string | CloudGenerationResult> {
     switch (options.provider) {
       case 'gemini': return this.generateGemini(apiKey, options);
       case 'openai': return /^gpt-6(?:\.|-|$)/.test(options.model) ? this.generateOpenAIResponses(apiKey, options) : this.generateOpenAI(apiKey, options);
