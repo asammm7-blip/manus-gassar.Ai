@@ -145,8 +145,8 @@ const providerLabels: Record<CloudProvider, string> = {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
 const MAX_GENERATION_RETRIES = 2;
-// Web storage is not a secure secret store. Keep browser keys in memory only;
-// the user must re-enter them after a page reload instead of persisting plaintext.
+// sessionStorage is intentionally scoped to the current browser tab/session.
+// It is not equivalent to SecureStore, but avoids long-lived localStorage secrets.
 const webApiKeys = new Map<string, string>();
 
 function keyName(provider: CloudProvider) {
@@ -157,7 +157,11 @@ async function getStoredApiKey(key: string): Promise<string | null> {
   if (Platform.OS !== 'web') {
     return SecureStore.getItemAsync(key);
   }
-  return webApiKeys.get(key) ?? null;
+  try {
+    return globalThis.sessionStorage?.getItem(key) ?? webApiKeys.get(key) ?? null;
+  } catch {
+    return webApiKeys.get(key) ?? null;
+  }
 }
 
 async function setStoredApiKey(key: string, value: string): Promise<void> {
@@ -165,13 +169,23 @@ async function setStoredApiKey(key: string, value: string): Promise<void> {
     await SecureStore.setItemAsync(key, value);
     return;
   }
-  webApiKeys.set(key, value);
+  try {
+    globalThis.sessionStorage?.setItem(key, value);
+  } catch {
+    // Some privacy modes disable Web Storage; keep the key for this JS lifetime only.
+    webApiKeys.set(key, value);
+  }
 }
 
 async function deleteStoredApiKey(key: string): Promise<void> {
   if (Platform.OS !== 'web') {
     await SecureStore.deleteItemAsync(key);
     return;
+  }
+  try {
+    globalThis.sessionStorage?.removeItem(key);
+  } catch {
+    // Ignore unavailable storage and clear the in-memory fallback below.
   }
   webApiKeys.delete(key);
 }
