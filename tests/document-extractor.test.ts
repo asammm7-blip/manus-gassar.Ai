@@ -26,6 +26,37 @@ describe('document-extractor', () => {
     await expect(extractDocumentText({ name: 'arabic-le.pdf', mimeType: 'application/pdf', base64: makePdf(le) })).resolves.toContain(phrase);
   });
 
+  it('uses PDF ToUnicode bfchar and bfrange maps for Arabic CID glyphs', async () => {
+    const pdf = `%PDF-1.4
+1 0 obj
+<< /Length 180 >>
+stream
+begincmap
+1 begincodespacerange
+<0001> <0003>
+endcodespacerange
+1 beginbfchar
+<0001> <0645>
+endbfchar
+1 beginbfrange
+<0002> <0003> <0631>
+endbfrange
+endcmap
+endstream
+endobj
+2 0 obj
+<< /Length 38 >>
+stream
+BT
+<000100020003> Tj
+ET
+endstream
+endobj
+%%EOF`;
+    const base64 = Buffer.from(pdf, 'binary').toString('base64');
+    await expect(extractDocumentText({ name: 'arabic-cmap.pdf', mimeType: 'application/pdf', base64 })).resolves.toContain('مرز');
+  });
+
   it('extracts text from a PDF content stream without a native PDF runtime', async () => {
     const pdf = '%PDF-1.4\n1 0 obj\n<< /Length 47 >>\nstream\nBT\n/F1 12 Tf\n(Local PDF text) Tj\nET\nendstream\nendobj\n%%EOF';
     const base64 = Buffer.from(pdf, 'binary').toString('base64');

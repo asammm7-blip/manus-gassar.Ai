@@ -70,6 +70,90 @@ function decodePdfTextBytes(bytes: Uint8Array): string {
   return decodeLatin1(bytes);
 }
 
+type PdfUnicodeMap = { values: Map<number, string>; widths: Set<number> };
+
+function emptyPdfUnicodeMap(): PdfUnicodeMap {
+  return { values: new Map(), widths: new Set() };
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const normalized = hex.replace(/\s/g, '');
+  return Uint8Array.from(normalized.match(/.{1,2}/g) ?? [], value => Number.parseInt(value, 16));
+}
+
+function decodeMappedDestination(hex: string): string {
+  const bytes = hexToBytes(hex);
+  if (bytes.length >= 2 && bytes.length % 2 === 0) {
+    const codepoints = Array.from({ length: bytes.length / 2 }, (_, index) => (bytes[index * 2] << 8) | bytes[index * 2 + 1]);
+    if (codepoints.some(code => (code >= 0x0600 && code <= 0x06ff) || (code >= 0x0750 && code <= 0x077f) || (code >= 0x08a0 && code <= 0x08ff))) {
+      return String.fromCharCode(...codepoints);
+    }
+  }
+  return decodePdfTextBytes(bytes);
+}
+
+function parsePdfToUnicodeMap(source: string): PdfUnicodeMap {
+  const map: PdfUnicodeMap = { values: new Map(), widths: new Set() };
+  const cmapBlocks = [...source.matchAll(/begincmap([\s\S]*?)endcmap/gi)].map(match => match[1]);
+  const blocks = cmapBlocks.length ? cmapBlocks : [source];
+  for (const block of blocks) {
+    for (const section of block.matchAll(/beginbfchar([\s\S]*?)endbfchar/gi)) {
+      for (const pair of section[1].matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>/gi)) {
+        map.widths.add(Math.max(1, Math.ceil(pair[1].length / 2)));
+        map.values.set(Number.parseInt(pair[1], 16), decodeMappedDestination(pair[2]));
+      }
+    }
+    for (const section of block.matchAll(/beginbfrange([\s\S]*?)endbfrange/gi)) {
+      const body = section[1];
+      for (const range of body.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>\s*<([0-9a-f]+)>/gi)) {
+        const start = Number.parseInt(range[1], 16);
+        const end = Number.parseInt(range[2], 16);
+        const destination = Number.parseInt(range[3], 16);
+        map.widths.add(Math.max(1, Math.ceil(range[1].length / 2)));
+        for (let code = start; code <= end; code += 1) {
+          map.values.set(code, decodeMappedDestination((destination + code - start).toString(16).padStart(range[3].length, '0')));
+        }
+      }
+      for (const range of body.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>\s*\[([\s\S]*?)\]/gi)) {
+        const start = Number.parseInt(range[1], 16);
+        const end = Number.parseInt(range[2], 16);
+        const destinations = [...range[3].matchAll(/<([0-9a-f]+)>/gi)].map(match => match[1]);
+        map.widths.add(Math.max(1, Math.ceil(range[1].length / 2)));
+        for (let index = 0; index <= end - start && index < destinations.length; index += 1) {
+          map.values.set(start + index, decodeMappedDestination(destinations[index]));
+        }
+      }
+    }
+  }
+  return map;
+}
+
+function decodePdfMappedHex(hex: string, map: PdfUnicodeMap): string {
+  const normalized = hex.replace(/\s/g, '');
+  if (!map.values.size) return decodePdfTextBytes(hexToBytes(normalized));
+  const codeLengths = [...map.widths].sort((a, b) => b - a);
+  const output: string[] = [];
+  for (let offset = 0; offset < normalized.length;) {
+    let matched = false;
+    for (const byteLength of codeLengths) {
+      const token = normalized.slice(offset, offset + byteLength * 2);
+      if (token.length !== byteLength * 2) continue;
+      const code = Number.parseInt(token, 16);
+      const mapped = map.values.get(code);
+      if (mapped === undefined) continue;
+      output.push(mapped);
+      offset += byteLength * 2;
+      matched = true;
+      break;
+    }
+    if (!matched) {
+      output.push(decodePdfTextBytes(hexToBytes(normalized.slice(offset, offset + 2))));
+      offset += 2;
+    }
+  }
+  return output.join('');
+}
+
 function normalizeExtractedText(value: string): string {
   // NFC preserves Arabic letters while making composed diacritics consistent across providers.
   return value.normalize('NFC');
@@ -186,11 +270,10 @@ function readPdfLiteralStrings(source: string): string[] {
   return values;
 }
 
-function readPdfHexStrings(source: string): string[] {
+function readPdfHexStrings(source: string, unicodeMap: PdfUnicodeMap = emptyPdfUnicodeMap()): string[] {
   return [...source.matchAll(/<([0-9a-f\s]{4,})>\s*(?:Tj|TJ)/gi)].map((match) => {
     const hex = match[1].replace(/\s/g, '');
-    const bytes = Uint8Array.from(hex.match(/.{1,2}/g) ?? [], byte => Number.parseInt(byte, 16));
-    return decodePdfTextBytes(bytes);
+    return decodePdfMappedHex(hex, unicodeMap);
   }).filter(Boolean);
 }
 
@@ -211,11 +294,11 @@ function ascii85Decode(value: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBuff
   return Uint8Array.from(output);
 }
 
-function extractPdfStreamText(stream: Uint8Array<ArrayBufferLike>, compressed: boolean): string {
+function extractPdfStreamText(stream: Uint8Array<ArrayBufferLike>, compressed: boolean, unicodeMap: PdfUnicodeMap = emptyPdfUnicodeMap()): string {
   try {
       const bytes = compressed ? inflate(stream) : stream;
     const source = decodeLatin1(bytes);
-    return [...readPdfLiteralStrings(source), ...readPdfHexStrings(source)].join(' ');
+    return [...readPdfLiteralStrings(source), ...readPdfHexStrings(source, unicodeMap)].join(' ');
   } catch {
     return '';
   }
@@ -225,6 +308,8 @@ function extractPdf(base64: string): string {
   const bytes = base64ToBytes(base64);
   const source = decodeLatin1(bytes);
   const texts: string[] = [];
+  const streams: { bytes: Uint8Array<ArrayBufferLike>; compressed: boolean }[] = [];
+  const unicodeMap = parsePdfToUnicodeMap(source);
   const streamPattern = /stream\r?\n([\s\S]*?)(?:\r?\n)?endstream/g;
   let match: RegExpExecArray | null;
   while ((match = streamPattern.exec(source))) {
@@ -232,10 +317,22 @@ function extractPdf(base64: string): string {
     const dictionary = source.slice(Math.max(0, start - 1024), start);
     let streamBytes: Uint8Array<ArrayBufferLike> = Uint8Array.from(Array.from(match[1], (character) => character.charCodeAt(0) & 0xff));
     if (/\/ASCII85Decode/.test(dictionary)) streamBytes = ascii85Decode(streamBytes);
-    const text = extractPdfStreamText(streamBytes, /\/FlateDecode/.test(dictionary));
+    streams.push({ bytes: streamBytes, compressed: /\/FlateDecode/.test(dictionary) });
+  }
+  for (const stream of streams) {
+    let decoded = stream.bytes;
+    try {
+      if (stream.compressed) decoded = inflate(stream.bytes);
+      const cmap = parsePdfToUnicodeMap(decodeLatin1(decoded));
+      for (const [code, value] of cmap.values) unicodeMap.values.set(code, value);
+      for (const width of cmap.widths) unicodeMap.widths.add(width);
+    } catch { /* A non-text or malformed stream is handled by the normal extractor below. */ }
+  }
+  for (const stream of streams) {
+    const text = extractPdfStreamText(stream.bytes, stream.compressed, unicodeMap);
     if (text.trim()) texts.push(text);
   }
-  if (!texts.length) texts.push(...readPdfLiteralStrings(source));
+  if (!texts.length) texts.push(...readPdfLiteralStrings(source), ...readPdfHexStrings(source, unicodeMap));
   if (!texts.length) throw new Error('لم يعثر مستخرج PDF على نص قابل للقراءة؛ قد يكون الملف صورة ممسوحة أو مشفرًا.');
   return cleanText(`## نص PDF المستخرج\n${texts.join('\n')}`);
 }
