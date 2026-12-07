@@ -29,6 +29,7 @@ vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn().mockResolvedValue(und
 vi.mock('@/lib/android-speech-settings', () => ({ openSpeechRecognitionSettings: vi.fn() }));
 vi.mock('@/lib/chat-drafts', () => ({ getChatDraft: vi.fn(), removeChatDraft: vi.fn() }));
 vi.mock('@/lib/tts-service', () => ({ stopSpeaking: vi.fn() }));
+vi.mock('@/lib/conversation-export-service', () => ({ shareConversationFile: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/components/screen-container', () => ({ ScreenContainer: 'ScreenContainer' }));
 vi.mock('@/components/model-dropdown', () => ({ ModelDropdown: 'ModelDropdown' }));
 vi.mock('@/components/connection-mode-dropdown', () => ({ ConnectionModeDropdown: 'ConnectionModeDropdown' }));
