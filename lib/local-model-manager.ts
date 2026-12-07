@@ -15,6 +15,7 @@ import {
 } from '@/src/ml/model-safety';
 import type { GgufContentPart } from '@/src/ml/gguf-runtime';
 import type { CloudProvider } from './cloud-model-service';
+import { buildLocalRuntimeProfiles, type LocalRuntimeProfile } from './local-runtime-config';
 
 export interface LocalModel {
   id: string;
@@ -77,7 +78,6 @@ const MODEL_ROOT = 'gassar-models/';
 const STOP_WORDS = ['</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>', '<|im_end|>', '<|eot|>'];
 const MIN_FREE_STORAGE_BUFFER = 512 * 1024 * 1024;
 const MIN_RUNTIME_MEMORY_BUFFER = 512 * 1024 * 1024;
-
 export class LocalModelManager {
   readonly ready: Promise<void>;
   private models: Map<string, LocalModel> = new Map();
@@ -282,37 +282,46 @@ export class LocalModelManager {
       model.capabilities = this.capabilitiesFromInfo(model, info);
       this.updateState({ status: 'initializing', message: 'جاري فتح النموذج باستخدام mmap دون تحميل الملف كاملاً إلى الذاكرة', progress: 10 });
 
-    let context: GgufContext;
+    let telemetry: { memory?: { totalBytes?: number | null; usedBytes?: number | null } } | null = null;
     try {
-      context = await initGgufModel({
-        model: model.path,
-        use_mmap: true,
-        use_mlock: false,
-        use_progress_callback: true,
-        n_ctx: 4096,
-        n_batch: 512,
-        n_ubatch: 256,
-        n_parallel: 1,
-        n_gpu_layers: 99,
-        no_extra_bufts: true,
-      }, (progress) => this.updateState({ status: 'initializing', message: 'جاري تحميل أوزان النموذج فعلياً…', progress: 10 + Math.round(Math.max(0, Math.min(1, progress)) * 80) }));
-    } catch (gpuError) {
-      // A model may be valid while a particular phone cannot offload it.
-      this.updateState({ status: 'initializing', message: 'تعذر استخدام تسريع GPU؛ تتم إعادة المحاولة على CPU', progress: 10 });
-      context = await initGgufModel({
-        model: model.path,
-        use_mmap: true,
-        use_mlock: false,
-        use_progress_callback: true,
-        n_ctx: 2048,
-        n_batch: 256,
-        n_ubatch: 128,
-        n_parallel: 1,
-        n_gpu_layers: 0,
-        no_extra_bufts: true,
-      }, (progress) => this.updateState({ status: 'initializing', message: 'جاري تحميل أوزان النموذج على CPU فعلياً…', progress: 10 + Math.round(Math.max(0, Math.min(1, progress)) * 80) }));
-      console.warn('تم تشغيل GGUF على CPU بعد فشل GPU:', gpuError);
+      telemetry = await (await import('gassar-device-telemetry')).getDeviceTelemetry();
+    } catch {
+      // Native telemetry is optional; the profile builder has a conservative fallback.
     }
+    const profiles = buildLocalRuntimeProfiles({
+      modelBytes: model.size,
+      totalMemoryBytes: telemetry?.memory?.totalBytes,
+      usedMemoryBytes: telemetry?.memory?.usedBytes,
+    });
+    let context: GgufContext | undefined;
+    let selectedProfile: LocalRuntimeProfile | undefined;
+    let lastError: unknown;
+    for (const [index, profile] of profiles.entries()) {
+      const mode = profile.n_gpu_layers > 0 ? `GPU (${profile.n_gpu_layers} طبقة)` : 'CPU';
+      this.updateState({ status: 'initializing', message: `جاري تهيئة ${mode} بسياق ${profile.n_ctx} رمزاً…`, progress: 10 });
+      try {
+        context = await initGgufModel({
+          model: model.path,
+          use_mmap: true,
+          use_mlock: false,
+          use_progress_callback: true,
+          n_ctx: profile.n_ctx,
+          n_batch: profile.n_batch,
+          n_ubatch: profile.n_ubatch,
+          n_parallel: profile.n_parallel,
+          n_gpu_layers: profile.n_gpu_layers,
+          no_extra_bufts: true,
+        }, (progress) => this.updateState({ status: 'initializing', message: `جاري تحميل أوزان النموذج فعلياً عبر ${mode}…`, progress: 10 + Math.round(Math.max(0, Math.min(1, progress)) * 80) }));
+        selectedProfile = profile;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (index < profiles.length - 1) {
+          this.updateState({ status: 'initializing', message: `لم ينجح إعداد ${mode}؛ تجربة إعداد أخف…`, progress: 10 });
+        }
+      }
+    }
+    if (!context || !selectedProfile) throw new Error(`تعذر تهيئة نموذج GGUF بكل خطط الذاكرة المتاحة: ${String(lastError)}`);
 
     if (model.multimodalProjector) {
       const projectorInfo = await FileSystem.getInfoAsync(model.multimodalProjector);
@@ -325,7 +334,7 @@ export class LocalModelManager {
       this.updateState({ status: 'initializing', message: 'جاري تهيئة Projector للصور والصوت', progress: 90 });
       const enabled = await context.initMultimodal({
         path: model.multimodalProjector,
-        use_gpu: true,
+        use_gpu: selectedProfile.n_gpu_layers > 0,
         image_min_tokens: 256,
         image_max_tokens: 1024,
       });

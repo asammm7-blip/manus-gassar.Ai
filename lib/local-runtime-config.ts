@@ -1,0 +1,42 @@
+const GB = 1024 * 1024 * 1024;
+
+export interface LocalRuntimeResources {
+  totalMemoryBytes?: number | null;
+  usedMemoryBytes?: number | null;
+  modelBytes: number;
+}
+
+export interface LocalRuntimeProfile {
+  n_ctx: number;
+  n_batch: number;
+  n_ubatch: number;
+  n_parallel: 1;
+  n_gpu_layers: number;
+}
+
+/**
+ * Builds bounded attempts from the memory available to the app. The first
+ * attempt uses a conservative GPU layer count rather than the old 99-layer
+ * hard request; later attempts reduce GPU pressure and finally use CPU.
+ */
+export function buildLocalRuntimeProfiles(resources: LocalRuntimeResources): LocalRuntimeProfile[] {
+  const total = Number(resources.totalMemoryBytes);
+  const used = Number(resources.usedMemoryBytes);
+  const available = Number.isFinite(total) && total > 0 && Number.isFinite(used) && used >= 0 && total > used
+    ? total - used
+    : Math.max(resources.modelBytes * 1.25, 2 * GB);
+  const modelBytes = Math.max(1, Number(resources.modelBytes) || 1);
+  const ratio = available / modelBytes;
+  const context = available >= 8 * GB && ratio >= 1.5 ? 4096 : available >= 4 * GB && ratio >= 1.1 ? 3072 : 2048;
+  const gpuLayers = available >= 8 * GB && ratio >= 1.5 ? 48 : available >= 4 * GB && ratio >= 1.1 ? 24 : available >= 2 * GB && ratio >= 0.8 ? 12 : 0;
+  const gpuBatch = context >= 4096 ? 384 : context >= 3072 ? 256 : 128;
+  const cpuContext = Math.min(context, ratio < 1 ? 1536 : 2048);
+  const cpuBatch = cpuContext >= 2048 ? 128 : 64;
+  const profiles: LocalRuntimeProfile[] = [];
+  if (gpuLayers > 0) {
+    profiles.push({ n_ctx: context, n_batch: gpuBatch, n_ubatch: Math.min(128, gpuBatch), n_parallel: 1, n_gpu_layers: gpuLayers });
+    profiles.push({ n_ctx: Math.min(context, 2048), n_batch: 128, n_ubatch: 64, n_parallel: 1, n_gpu_layers: Math.max(4, Math.floor(gpuLayers / 2)) });
+  }
+  profiles.push({ n_ctx: cpuContext, n_batch: cpuBatch, n_ubatch: Math.min(64, cpuBatch), n_parallel: 1, n_gpu_layers: 0 });
+  return profiles.filter((profile, index, all) => all.findIndex((candidate) => JSON.stringify(candidate) === JSON.stringify(profile)) === index);
+}
