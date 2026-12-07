@@ -24,12 +24,13 @@ import { useAppSettings, type FontFamily } from '@/lib/app-settings-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAvailableTtsVoices, TTS_SETTINGS_KEYS, type TtsVoice } from '@/lib/tts-service';
 import { checkLocalSpeechRecognition, getSpeechEngineOption, openSpeechRecognitionSettings, openTextToSpeechSettings, SPEECH_ENGINE_OPTIONS, type LocalSpeechCheck } from '@/lib/speech-engine-service';
+import { deletePersona, getSelectedPersonaId, loadPersonas, savePersona, setSelectedPersonaId, type Persona } from '@/lib/person-prompts';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy } = useChatContext();
+  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy, updateModelSettings } = useChatContext();
   const { fontScale, fontScaleFactor, fontFamily, setFontFamily, setFontScale } = useAppSettings();
   const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
@@ -55,6 +56,12 @@ export default function SettingsScreen() {
   const [showVoiceSettings, setShowVoiceSettings] = useState(false);
   const [showFontSettings, setShowFontSettings] = useState(false);
   const [showFontFamilySettings, setShowFontFamilySettings] = useState(false);
+  const [showPersonas, setShowPersonas] = useState(false);
+  const [personas, setPersonas] = useState<Persona[]>([]);
+  const [selectedPersonaId, setSelectedPersonaIdState] = useState('friendly-assistant');
+  const [personaName, setPersonaName] = useState('');
+  const [personaPrompt, setPersonaPrompt] = useState('');
+  const [editingPersonaId, setEditingPersonaId] = useState<string | null>(null);
 
   const isDark = colors.background === '#0D0D1A';
 
@@ -70,6 +77,13 @@ export default function SettingsScreen() {
     let cancelled = false;
     void checkLocalSpeechRecognition().then((result) => {
       if (!cancelled) setLocalSpeechCheck(result);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([loadPersonas(), getSelectedPersonaId()]).then(([available, selected]) => {
+      if (!cancelled) { setPersonas(available); setSelectedPersonaIdState(selected); }
     });
     return () => { cancelled = true; };
   }, []);
@@ -235,6 +249,25 @@ export default function SettingsScreen() {
   const handleSaveHistoryChange = async (enabled: boolean) => {
     try { await persistHistoryPolicy(enabled); setSaveHistory(enabled); }
     catch { Alert.alert('خطأ', 'تعذر حفظ سياسة الخصوصية؛ الحفظ معطل بأمان في الجلسة الحالية.'); }
+  };
+
+  const handlePersonaSelect = async (persona: Persona) => {
+    await setSelectedPersonaId(persona.id);
+    setSelectedPersonaIdState(persona.id);
+    if (state.activeModel) await updateModelSettings({ systemInstructions: persona.prompt });
+  };
+
+  const handlePersonaSave = async () => {
+    if (!personaName.trim() || !personaPrompt.trim()) { Alert.alert('بيانات ناقصة', 'اكتب اسم الشخصية وتعليمات النظام أولاً.'); return; }
+    const saved = await savePersona({ id: editingPersonaId || undefined, name: personaName.trim(), description: 'شخصية مخصصة من المستخدم', prompt: personaPrompt.trim() });
+    const available = await loadPersonas(); setPersonas(available); await handlePersonaSelect(saved);
+    setPersonaName(''); setPersonaPrompt(''); setEditingPersonaId(null);
+  };
+
+  const handlePersonaDelete = async (persona: Persona) => {
+    if (persona.builtIn) { Alert.alert('شخصية مدمجة', 'لا يمكن حذف الشخصيات المدمجة.'); return; }
+    await deletePersona(persona.id); const available = await loadPersonas(); setPersonas(available);
+    if (selectedPersonaId === persona.id) await handlePersonaSelect(available[0]);
   };
 
   const handleSttFallbackChange = async (enabled: boolean) => {
@@ -403,6 +436,14 @@ export default function SettingsScreen() {
                 ))}
               </View>
             }
+          />
+          <SettingRow
+            icon="person-outline"
+            title="شخصية المساعد وتعليماته"
+            subtitle={`${personas.find(persona => persona.id === selectedPersonaId)?.name || 'المساعد الودود'} · تُمرر للنموذج النشط`}
+            onPress={() => setShowPersonas(true)}
+            iconColor="#7C4DFF"
+            iconBg={isDark ? '#211A2E' : '#F3E8FF'}
           />
         </View>
 
@@ -628,6 +669,32 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             ))}
             <TouchableOpacity style={styles.modalClose} onPress={() => setShowLanguageMenu(false)}><Text style={styles.modalCloseText}>إغلاق</Text></TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showPersonas} transparent animationType="fade" onRequestClose={() => setShowPersonas(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+            <ScrollView style={styles.personaScroll} contentContainerStyle={styles.modalScrollContent} keyboardShouldPersistTaps="handled">
+              <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>شخصية المساعد</Text>
+              <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>الاختيار يحدّث تعليمات النظام التي تُرسل فعلياً إلى النموذج النشط. العربية مدعومة افتراضياً في كل شخصية.</Text>
+              {personas.map((persona) => (
+                <TouchableOpacity key={persona.id} style={[styles.personaOption, { borderColor: selectedPersonaId === persona.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: selectedPersonaId === persona.id ? '#4285F422' : 'transparent' }]} onPress={() => void handlePersonaSelect(persona)}>
+                  <View style={styles.personaOptionBody}>
+                    <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: 14, fontWeight: '700', textAlign: 'right' }}>{persona.name}</Text>
+                    <Text style={{ color: isDark ? '#9AA0A6' : '#687076', fontSize: 12, lineHeight: 17, textAlign: 'right' }}>{persona.description}</Text>
+                  </View>
+                  {selectedPersonaId === persona.id && <MaterialIcons name="check-circle" size={20} color="#4285F4" />}
+                  {!persona.builtIn && <TouchableOpacity onPress={() => void handlePersonaDelete(persona)} hitSlop={8}><MaterialIcons name="delete-outline" size={20} color="#EA4335" /></TouchableOpacity>}
+                </TouchableOpacity>
+              ))}
+              <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>إنشاء شخصية مخصصة</Text>
+              <TextInput style={[styles.personaInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={personaName} onChangeText={setPersonaName} placeholder="اسم الشخصية" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} textAlign="right" />
+              <TextInput style={[styles.personaInput, styles.personaPromptInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={personaPrompt} onChangeText={setPersonaPrompt} placeholder="تعليمات النظام: كيف يجب أن يتصرف النموذج؟" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} multiline textAlign="right" />
+              <TouchableOpacity style={styles.primaryModalButton} onPress={() => void handlePersonaSave()}><Text style={styles.primaryModalButtonText}>{editingPersonaId ? 'تحديث الشخصية' : 'حفظ واستخدام الشخصية'}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.modalClose} onPress={() => setShowPersonas(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -970,6 +1037,51 @@ const styles = StyleSheet.create({
   voiceSettingsScroll: {
     flexShrink: 1,
     width: '100%',
+  },
+  personaScroll: {
+    flexShrink: 1,
+    width: '100%',
+  },
+  personaOption: {
+    width: '100%',
+    minHeight: 64,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 8,
+  },
+  personaOptionBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  personaInput: {
+    width: '100%',
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  personaPromptInput: {
+    minHeight: 100,
+    textAlignVertical: 'top',
+  },
+  primaryModalButton: {
+    minHeight: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#4285F4',
+    paddingHorizontal: 16,
+  },
+  primaryModalButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   choice: {
     paddingHorizontal: 12,
