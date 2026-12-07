@@ -9,6 +9,14 @@ describe('document-extractor', () => {
     await expect(extractDocumentText({ name: 'notes.txt', mimeType: 'text/plain', base64 })).resolves.toContain('سؤال محلي');
   });
 
+  it('extracts Arabic UTF-16BE hex text from a PDF content stream', async () => {
+    const phrase = 'مرحبا بالعالم';
+    const hex = `FEFF${Array.from(phrase, character => character.charCodeAt(0).toString(16).padStart(4, '0')).join('')}`;
+    const pdf = `%PDF-1.4\n1 0 obj\n<< /Length 80 >>\nstream\nBT\n/F1 12 Tf\n<${hex}> Tj\nET\nendstream\nendobj\n%%EOF`;
+    const base64 = Buffer.from(pdf, 'binary').toString('base64');
+    await expect(extractDocumentText({ name: 'arabic.pdf', mimeType: 'application/pdf', base64 })).resolves.toContain(phrase);
+  });
+
   it('extracts text from a PDF content stream without a native PDF runtime', async () => {
     const pdf = '%PDF-1.4\n1 0 obj\n<< /Length 47 >>\nstream\nBT\n/F1 12 Tf\n(Local PDF text) Tj\nET\nendstream\nendobj\n%%EOF';
     const base64 = Buffer.from(pdf, 'binary').toString('base64');

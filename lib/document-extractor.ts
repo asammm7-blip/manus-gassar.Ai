@@ -39,8 +39,35 @@ function decodeLatin1(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
 }
 
+function decodePdfTextBytes(bytes: Uint8Array): string {
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    const codepoints: string[] = [];
+    for (let index = 2; index + 1 < bytes.length; index += 2) {
+      codepoints.push(String.fromCharCode((bytes[index] << 8) | bytes[index + 1]));
+    }
+    return codepoints.join('');
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    const codepoints: string[] = [];
+    for (let index = 2; index + 1 < bytes.length; index += 2) {
+      codepoints.push(String.fromCharCode(bytes[index] | (bytes[index + 1] << 8)));
+    }
+    return codepoints.join('');
+  }
+  try {
+    const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (/[\u0600-\u06ff]/.test(utf8) || /[\u0080-\uffff]/.test(utf8)) return utf8;
+  } catch { /* PDF strings are frequently not valid UTF-8. */ }
+  return decodeLatin1(bytes);
+}
+
+function normalizeExtractedText(value: string): string {
+  // NFC preserves Arabic letters while making composed diacritics consistent across providers.
+  return value.normalize('NFC');
+}
+
 function cleanText(value: string): string {
-  return value
+  return normalizeExtractedText(value)
     .replace(/\r\n/g, '\n')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/[ \t]+\n/g, '\n')
@@ -145,7 +172,7 @@ function readPdfLiteralStrings(source: string): string[] {
         if (depth > 0) value += character;
       } else value += character;
     }
-    if (value.trim()) values.push(value);
+    if (value.trim()) values.push(decodePdfTextBytes(Uint8Array.from(value, character => character.charCodeAt(0) & 0xff)));
   }
   return values;
 }
@@ -153,12 +180,8 @@ function readPdfLiteralStrings(source: string): string[] {
 function readPdfHexStrings(source: string): string[] {
   return [...source.matchAll(/<([0-9a-f\s]{4,})>\s*(?:Tj|TJ)/gi)].map((match) => {
     const hex = match[1].replace(/\s/g, '');
-    let output = '';
-    for (let i = 0; i + 3 < hex.length; i += 4) {
-      const code = Number.parseInt(hex.slice(i, i + 4), 16);
-      if (Number.isFinite(code)) output += String.fromCharCode(code);
-    }
-    return output;
+    const bytes = Uint8Array.from(hex.match(/.{1,2}/g) ?? [], byte => Number.parseInt(byte, 16));
+    return decodePdfTextBytes(bytes);
   }).filter(Boolean);
 }
 
