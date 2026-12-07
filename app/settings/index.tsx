@@ -22,6 +22,9 @@ import { useThemeContext } from '@/lib/theme-provider';
 import { authService } from '@/lib/auth-service';
 import { useAppSettings, type FontFamily } from '@/lib/app-settings-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
 import { getAvailableTtsVoices, TTS_SETTINGS_KEYS, type TtsVoice } from '@/lib/tts-service';
 import { checkLocalSpeechRecognition, getSpeechEngineOption, openSpeechRecognitionSettings, openTextToSpeechSettings, SPEECH_ENGINE_OPTIONS, type LocalSpeechCheck } from '@/lib/speech-engine-service';
 import { deletePersona, getSelectedPersonaId, loadPersonas, savePersona, setSelectedPersonaId, type Persona } from '@/lib/person-prompts';
@@ -30,7 +33,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy, updateModelSettings } = useChatContext();
+  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy, updateModelSettings, exportBackup, exportEncryptedBackup: createEncryptedBackup, importBackup, importEncryptedBackup: restoreEncryptedBackup } = useChatContext();
   const { fontScale, fontScaleFactor, fontFamily, setFontFamily, setFontScale } = useAppSettings();
   const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
@@ -62,6 +65,8 @@ export default function SettingsScreen() {
   const [personaName, setPersonaName] = useState('');
   const [personaPrompt, setPersonaPrompt] = useState('');
   const [editingPersonaId, setEditingPersonaId] = useState<string | null>(null);
+  const [showBackupSettings, setShowBackupSettings] = useState(false);
+  const [backupPassword, setBackupPassword] = useState('');
 
   const isDark = colors.background === '#0D0D1A';
 
@@ -167,6 +172,41 @@ export default function SettingsScreen() {
         },
       ]
     );
+  };
+
+  const shareBackupText = async (text: string, encrypted: boolean) => {
+    const root = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+    if (!root) throw new Error('التخزين غير متاح');
+    const uri = `${root}gassar-backup-${Date.now()}.json`;
+    await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 });
+    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: encrypted ? 'مشاركة النسخة المشفرة' : 'مشاركة النسخة الاحتياطية' });
+    return uri;
+  };
+
+  const handleExportEncryptedBackup = async () => {
+    try { if (backupPassword.length < 8) throw new Error('كلمة المرور يجب أن تحتوي 8 أحرف على الأقل'); await shareBackupText(createEncryptedBackup(backupPassword), true); Alert.alert('تم التصدير', 'تم إنشاء النسخة الاحتياطية المشفرة. احتفظ بكلمة المرور؛ لا يمكن استعادتها من التطبيق.'); }
+    catch (error) { Alert.alert('تعذر التصدير', error instanceof Error ? error.message : 'تعذر إنشاء النسخة المشفرة.'); }
+  };
+
+  const handleExportLegacyBackup = async () => {
+    try { await shareBackupText(exportBackup(), false); Alert.alert('تم التصدير', 'تم إنشاء نسخة JSON غير مشفرة للتوافق فقط.'); }
+    catch { Alert.alert('تعذر التصدير', 'تعذر إنشاء النسخة الاحتياطية.'); }
+  };
+
+  const handleImportBackup = async () => {
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
+      if (picked.canceled || !picked.assets?.[0]?.uri) return;
+      const text = await FileSystem.readAsStringAsync(picked.assets[0].uri, { encoding: FileSystem.EncodingType.UTF8 });
+      const format = (() => { try { return (JSON.parse(text) as { format?: string }).format; } catch { return undefined; } })();
+      if (format === 'gassar-chat-backup-encrypted') {
+        if (backupPassword.length < 8) throw new Error('اكتب كلمة مرور النسخة المشفرة أولاً');
+        await restoreEncryptedBackup(text, backupPassword, 'merge');
+      } else {
+        await importBackup(text, 'merge');
+      }
+      Alert.alert('تم الاستيراد', 'تم دمج المحادثات دون حذف السجل الحالي.');
+    } catch (error) { Alert.alert('تعذر الاستيراد', error instanceof Error ? error.message : 'الملف غير صالح أو كلمة المرور خاطئة.'); }
   };
 
   const handleThemeChange = async (theme: 'light' | 'dark' | 'system') => {
@@ -520,6 +560,14 @@ export default function SettingsScreen() {
             danger
             iconBg={isDark ? '#2E1A1A' : '#FFEBEE'}
           />
+          <SettingRow
+            icon="enhanced-encryption"
+            title="نسخ احتياطي مشفر واستيراد"
+            subtitle="تصدير أو استيراد محادثاتك بكلمة مرور محلية"
+            onPress={() => setShowBackupSettings(true)}
+            iconColor="#34A853"
+            iconBg={isDark ? '#1A2E1A' : '#E8F5E9'}
+          />
         </View>
 
         {/* Voice Section */}
@@ -695,6 +743,20 @@ export default function SettingsScreen() {
               <TouchableOpacity style={styles.primaryModalButton} onPress={() => void handlePersonaSave()}><Text style={styles.primaryModalButtonText}>{editingPersonaId ? 'تحديث الشخصية' : 'حفظ واستخدام الشخصية'}</Text></TouchableOpacity>
               <TouchableOpacity style={styles.modalClose} onPress={() => setShowPersonas(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={showBackupSettings} transparent animationType="fade" onRequestClose={() => setShowBackupSettings(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
+            <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>النسخ الاحتياطي والخصوصية</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تُشفّر النسخة محلياً ولا تُرسل إلى خادم. كلمة المرور لا تُحفظ داخل التطبيق؛ ستحتاجها عند الاستيراد.</Text>
+            <TextInput style={[styles.personaInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={backupPassword} onChangeText={setBackupPassword} placeholder="كلمة المرور (8 أحرف على الأقل)" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} secureTextEntry textAlign="right" />
+            <TouchableOpacity style={styles.primaryModalButton} onPress={() => void handleExportEncryptedBackup()}><Text style={styles.primaryModalButtonText}>تصدير نسخة مشفرة ومشاركتها</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleImportBackup()}><MaterialIcons name="file-upload" size={18} color="#4285F4" /><Text style={styles.secondaryModalButtonText}>استيراد نسخة ودمجها</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleExportLegacyBackup()}><MaterialIcons name="description" size={18} color="#687076" /><Text style={[styles.secondaryModalButtonText, { color: '#687076' }]}>تصدير JSON غير مشفر للتوافق</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowBackupSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
           </View>
         </View>
       </Modal>

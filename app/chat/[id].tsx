@@ -42,6 +42,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
 import type { Message } from '@/src/chat/chat-data';
 import { MarkdownMessage } from '@/components/markdown-message';
+import { shareConversationFile, type ConversationExportFormat } from '@/lib/conversation-export-service';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -57,6 +58,7 @@ export default function ChatScreen() {
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [showConversationMenu, setShowConversationMenu] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [attachmentProgress, setAttachmentProgress] = useState<{ current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' | 'cancelled' } | null>(null);
@@ -291,6 +293,13 @@ export default function ChatScreen() {
       .join('\n\n');
     try { await Share.share({ message: `${conversation.title}\n\n${transcript}` }); setShowConversationMenu(false); }
     catch { notifyFailure(); }
+  };
+
+  const handleExportConversation = async (format: ConversationExportFormat) => {
+    const conversation = state.currentConversation;
+    if (!conversation) return;
+    try { await shareConversationFile(conversation, format); setShowExportMenu(false); setShowConversationMenu(false); }
+    catch { Alert.alert('تعذر التصدير', 'لم يتم إنشاء الملف أو مشاركته. تحقق من مساحة التخزين والصلاحيات ثم أعد المحاولة.'); }
   };
 
   const handleDeleteConversation = () => {
@@ -727,9 +736,32 @@ export default function ChatScreen() {
             </TouchableOpacity>
             <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationArchived(conversationId).catch(notifyFailure); setShowConversationMenu(false); }}><Text style={styles.conversationMenuText}>{state.currentConversation?.archived ? 'إلغاء الأرشفة' : 'أرشفة المحادثة'}</Text></TouchableOpacity>
             <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { setShowConversationMenu(false); setShowBranches(true); }}><Text style={styles.conversationMenuText}>الفروع المحفوظة ({state.currentConversation?.branches?.length ?? 0})</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => setShowExportMenu(true)}>
+              <MaterialIcons name="file-download" size={19} color="#34A853" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>تصدير المحادثة</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.conversationMenuItem} onPress={handleDeleteConversation}>
               <MaterialIcons name="delete-outline" size={20} color="#EA4335" /><Text style={[styles.conversationMenuText, { color: '#EA4335' }]}>حذف المحادثة</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={showExportMenu} transparent animationType="fade" onRequestClose={() => setShowExportMenu(false)}>
+        <View style={styles.menuBackdrop}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowExportMenu(false)} />
+          <View style={[styles.renameCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
+            <Text style={[styles.renameTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]}>تصدير المحادثة</Text>
+            <Text style={[styles.exportHint, { color: isDark ? '#A7B0C0' : '#687076' }]}>سيتم إنشاء الملف باللغة الأصلية للمحادثة، مع الحفاظ على النص العربي والتفكير والاستدلال إن وُجد.</Text>
+            {([
+              ['markdown', 'Markdown', 'description'],
+              ['json', 'JSON', 'data-object'],
+              ['pdf', 'PDF منسق', 'picture-as-pdf'],
+              ['docx', 'Word (DOCX)', 'article'],
+            ] as const).map(([format, label, icon]) => (
+              <TouchableOpacity key={format} style={styles.exportOption} onPress={() => void handleExportConversation(format)}>
+                <MaterialIcons name={icon as any} size={21} color="#4285F4" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity style={styles.cancelButton} onPress={() => setShowExportMenu(false)}><Text style={styles.cancelButtonText}>إلغاء</Text></TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -827,6 +859,8 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   renameTitle: { fontSize: 18, fontWeight: '800', textAlign: 'right', marginBottom: 14 },
+  exportHint: { fontSize: 12, lineHeight: 18, textAlign: 'right', marginBottom: 8 },
+  exportOption: { minHeight: 46, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#F5F8FF', flexDirection: 'row-reverse', alignItems: 'center', gap: 10 },
   renameInput: { minHeight: 48, borderWidth: 1, borderRadius: 13, paddingHorizontal: 13, fontSize: 15, textAlign: 'right' },
   renameActions: { flexDirection: 'row', justifyContent: 'flex-start', gap: 10, marginTop: 16 },
   cancelButton: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 12, backgroundColor: '#EEF2F7' },

@@ -114,6 +114,7 @@ const config: ExpoConfig = {
     "expo-image",
     "expo-secure-store",
     "expo-web-browser",
+    "expo-sharing",
     "expo-notifications",
     [
       "expo-navigation-bar",

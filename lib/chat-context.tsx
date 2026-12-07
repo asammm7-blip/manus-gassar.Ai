@@ -10,7 +10,7 @@ import { clearChatDrafts } from './chat-drafts';
 import { ChatRepository, type DataIdentity } from '@/src/chat/chat-repository';
 import { ChatController } from '@/src/chat/chat-controller';
 import { selectConversations } from '@/src/chat/chat-data';
-import { exportBackup, parseBackup, previewBackup } from '@/src/chat/backup';
+import { exportBackup, exportEncryptedBackup, parseBackup, parseEncryptedBackup, previewBackup } from '@/src/chat/backup';
 import type { ConnectionMode } from '@/src/chat/connection-mode';
 import { formatWebContext, searchWeb } from './web-search-service';
 import { generateMockResponse } from './mock-model-service';
@@ -101,8 +101,11 @@ function useChatValue(controller: ChatController) {
     toggleConversationPinned: async (id: string) => { const c = controller.getSnapshot().store.byId[id]; if (c) await controller.updateConversation(id, { pinned: !c.pinned }); },
     toggleConversationFavorite: async (id: string) => { const c = controller.getSnapshot().store.byId[id]; if (c) await controller.updateConversation(id, { favorite: !c.favorite }); },
     toggleConversationArchived: async (id: string) => { const c = controller.getSnapshot().store.byId[id]; if (c) await controller.updateConversation(id, { archived: !c.archived }); },
-    exportBackup: () => exportBackup(controller.exportData()), previewBackup,
+    exportBackup: () => exportBackup(controller.exportData()),
+    exportEncryptedBackup: (password: string) => exportEncryptedBackup(controller.exportData(), password),
+    previewBackup,
     importBackup: async (text: string, mode: 'merge' | 'replace') => { await controller.importData(parseBackup(text).data, mode); },
+    importEncryptedBackup: async (text: string, password: string, mode: 'merge' | 'replace') => { await controller.importData(parseEncryptedBackup(text, password).data, mode); },
   }), [controller]);
   return { ...api, state: { ...snapshot, conversationsById: snapshot.store.byId, currentId: snapshot.store.currentId,
     conversations: Object.values(snapshot.store.byId), currentConversation: snapshot.store.currentId ? snapshot.store.byId[snapshot.store.currentId] : null,
