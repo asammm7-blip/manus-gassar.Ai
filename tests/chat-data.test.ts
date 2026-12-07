@@ -127,9 +127,9 @@ describe('production repository hydration and retention', () => {
   });
   it('persists attachment metadata without binary Base64 payloads', async () => {
     const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('guest');
-    const imageMessage: Message = { ...user(), attachments: [{ type: 'image', name: 'photo.png', data: { uri: 'file:///photo.png', mimeType: 'image/png', size: 4 } }], attachmentSnapshot: { version: 1, context: '', inline: [{ type: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'very-large-binary' }] } };
+    const imageMessage: Message = { ...user(), attachments: [{ type: 'image', name: 'photo.png', data: { uri: 'file:///photo.png', mimeType: 'image/png', size: 4 } }], attachmentSnapshot: { version: 1, context: 'x'.repeat(2_100_000), inline: [{ type: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'x'.repeat(30 * 1024 * 1024) }] } };
     await repo.persist('guest', { ...emptyEnvelope(), conversations: [conversation('image', [imageMessage])] }); await repo.flush();
-    const saved = JSON.parse(m.values.get(dataKey('guest'))!); expect(saved.conversations[0].messages[0].attachmentSnapshot.inline[0].base64).toBe('');
+    const saved = JSON.parse(m.values.get(dataKey('guest'))!); expect(saved.conversations[0].messages[0].attachmentSnapshot).toMatchObject({ context: '', inline: [{ base64: '' }] });
     expect(saved.conversations[0].messages[0].attachments[0].data.uri).toBe('file:///photo.png');
   });
 });

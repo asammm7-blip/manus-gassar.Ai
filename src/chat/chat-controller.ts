@@ -92,7 +92,19 @@ export class ChatController {
   private set(patch: Partial<ControllerState>) { this.state = { ...this.state, ...patch }; this.listeners.forEach(fn => fn()); }
   private reduce(action: Parameters<typeof chatReducer>[1]) { this.set({ store: chatReducer(this.state.store, action) }); }
   private data(): DataEnvelope { return { version: 2, conversations: Object.values(this.state.store.byId), modelSettings: this.state.settingsByModel }; }
-  private async save() { const epoch = this.epoch; const currentId = this.state.store.currentId; try { await this.deps.repository.persist(this.state.namespace, this.data()); } catch { if (epoch === this.epoch && currentId === this.state.store.currentId) this.set({ error: 'تعذر حفظ البيانات؛ التعديل في الذاكرة فقط. أعد المحاولة.' }); throw new Error('فشل حفظ البيانات'); } }
+  private async save() {
+    const epoch = this.epoch;
+    const currentId = this.state.store.currentId;
+    try {
+      await this.deps.repository.persist(this.state.namespace, this.data());
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (epoch === this.epoch && currentId === this.state.store.currentId) {
+        this.set({ error: `تعذر حفظ البيانات؛ التعديل في الذاكرة فقط. ${detail || 'أعد المحاولة.'}` });
+      }
+      throw new Error(detail || 'فشل حفظ البيانات');
+    }
+  }
   async switchIdentity(identity: DataIdentity): Promise<void> {
     const active = this.state.activeModel;
     const epoch = ++this.epoch; this.operation?.abort.abort(); // do not release native operation until its completion settles

@@ -15,6 +15,10 @@ function stripInlineBinary(data: DataEnvelope): DataEnvelope {
       ...message,
       attachmentSnapshot: {
         ...message.attachmentSnapshot,
+        // Binary data and extracted context are request-time materializations.
+        // Keeping them in AsyncStorage can exceed Android's storage limit and
+        // also makes validation fail before the old cleanup step can run.
+        context: '',
         inline: message.attachmentSnapshot.inline.map((attachment) => ({ ...attachment, base64: '' })),
       },
     }
@@ -75,7 +79,10 @@ export class ChatRepository {
     return data;
   }
   persist(namespace: string, data: DataEnvelope): Promise<void> {
-    const snapshot = envelopeSchema.parse(data);
+    // Sanitize before validation: a camera image or a large extracted PDF may
+    // legitimately exceed the persisted snapshot limits, while the request
+    // itself has already been materialized successfully in memory.
+    const snapshot = envelopeSchema.parse(stripInlineBinary(data));
     if (this.disabled) return Promise.resolve();
     return this.serial(async () => {
       if (!this.hydrated.has(namespace)) throw new Error('لم تكتمل استعادة البيانات');
