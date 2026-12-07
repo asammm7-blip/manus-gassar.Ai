@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
+import { strToU8, zipSync } from 'fflate';
 import { extractDocumentText, isDocumentExtractableMime } from '../lib/document-extractor';
 
 describe('document-extractor', () => {
@@ -26,8 +27,30 @@ describe('document-extractor', () => {
     expect(text).toContain('نموذج Vision\t4');
   });
 
+  it('extracts Arabic text from DOCX XML parts locally', async () => {
+    const base64 = Buffer.from(zipSync({
+      '[Content_Types].xml': strToU8('<Types/>'),
+      'word/document.xml': strToU8('<w:document><w:body><w:p><w:r><w:t>مرحبا من Word</w:t></w:r></w:p><w:p><w:r><w:t>سطر ثان</w:t></w:r></w:p></w:body></w:document>'),
+    })).toString('base64');
+    const text = await extractDocumentText({ name: 'note.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', base64 });
+    expect(text).toContain('مرحبا من Word');
+    expect(text).toContain('سطر ثان');
+  });
+
+  it('extracts ordered slide text from PPTX XML locally', async () => {
+    const base64 = Buffer.from(zipSync({
+      '[Content_Types].xml': strToU8('<Types/>'),
+      'ppt/slides/slide2.xml': strToU8('<p:sld><a:p><a:r><a:t>الشريحة الثانية</a:t></a:r></a:p></p:sld>'),
+      'ppt/slides/slide1.xml': strToU8('<p:sld><a:p><a:r><a:t>الشريحة الأولى</a:t></a:r></a:p></p:sld>'),
+    })).toString('base64');
+    const text = await extractDocumentText({ name: 'deck.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', base64 });
+    expect(text.indexOf('الشريحة الأولى')).toBeLessThan(text.indexOf('الشريحة الثانية'));
+  });
+
   it('recognizes document types by MIME and extension', () => {
     expect(isDocumentExtractableMime('application/pdf', 'report.pdf')).toBe(true);
+    expect(isDocumentExtractableMime('application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'note.docx')).toBe(true);
+    expect(isDocumentExtractableMime('application/vnd.openxmlformats-officedocument.presentationml.presentation', 'deck.pptx')).toBe(true);
     expect(isDocumentExtractableMime('application/octet-stream', 'table.xlsx')).toBe(true);
     expect(isDocumentExtractableMime('application/octet-stream', 'unknown.bin')).toBe(false);
   });

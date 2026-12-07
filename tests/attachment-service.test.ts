@@ -29,10 +29,10 @@ describe('attachment-service', () => {
     expect(() => validateAttachments([{ type: 'file', data: { uri: 'https://example.com/file.pdf', name: 'file.pdf', mimeType: 'application/pdf' } }])).toThrow('تعذر الوصول');
   });
 
-  it('accepts audio and video metadata for capability-aware request handling', () => {
-    expect(() => validateAttachments([
+  it('accepts Office documents, audio, and video metadata for capability-aware handling', () => {
+    expect(validateAttachments([
       { type: 'file', data: { uri: 'file:///report.docx', name: 'report.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' } },
-    ])).toThrow('غير مدعوم');
+    ])).toHaveLength(1);
     expect(validateAttachments([
       { type: 'file', data: { uri: 'file:///recording.mp3', name: 'recording.mp3', mimeType: 'audio/mpeg' } },
     ])).toHaveLength(1);

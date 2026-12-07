@@ -35,9 +35,8 @@ export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 
 // Keep this allowlist aligned with document-extractor and request-builder.
-// Audio/video and Office word-processing/presentation files are not yet
-// materialized or extracted by the app, so accepting them here only creates a
-// late, confusing failure after the user has already selected the file.
+// Keep Office word-processing and presentation files here because they are
+// extracted locally before the request is sent to the active model.
 const ALLOWED_MIME_PREFIXES = ['image/', 'text/', 'audio/', 'video/'];
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -46,6 +45,8 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/rtf',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
 export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment {
@@ -113,7 +114,16 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
 }
 
 export function isTextExtractableMime(mimeType: string): boolean {
-  return mimeType.startsWith('text/') || ['application/json', 'application/rtf', 'application/xml'].includes(mimeType);
+  return mimeType.startsWith('text/') || [
+    'application/json',
+    'application/rtf',
+    'application/xml',
+    'application/pdf',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  ].includes(mimeType);
 }
 
 export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<PreparedInlineAttachment[]> {

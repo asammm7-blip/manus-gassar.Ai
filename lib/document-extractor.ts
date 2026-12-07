@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { inflate } from 'pako';
+import { strFromU8, unzipSync } from 'fflate';
 
 export type SupportedDocumentMime =
   | 'application/pdf'
@@ -9,7 +10,9 @@ export type SupportedDocumentMime =
   | 'application/json'
   | 'application/xml'
   | 'application/vnd.ms-excel'
-  | 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  | 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  | 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 const MAX_EXTRACTED_CHARS = 240_000;
 
@@ -44,6 +47,68 @@ function cleanText(value: string): string {
     .replace(/\n{4,}/g, '\n\n\n')
     .trim()
     .slice(0, MAX_EXTRACTED_CHARS);
+}
+
+function decodeXmlEntities(value: string): string {
+  return value
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, decimal: string) => String.fromCodePoint(Number.parseInt(decimal, 10)))
+    .replace(/&amp;/g, '&');
+}
+
+function xmlText(xml: string, textTag: 'w:t' | 'a:t'): string {
+  const tag = textTag.replace(':', '\\:');
+  const textPattern = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'gi');
+  const paragraphs = xml
+    .split(/<(?:(?:w|a):p)(?:\s[^>]*)?>/i)
+    .slice(1)
+    .map((paragraph) => [...paragraph.matchAll(textPattern)]
+      .map((match) => decodeXmlEntities(match[1]))
+      .join(''))
+    .filter(Boolean);
+  return paragraphs.length ? paragraphs.join('\n') : [...xml.matchAll(textPattern)]
+    .map((match) => decodeXmlEntities(match[1]))
+    .join(' ');
+}
+
+function unzipOfficeDocument(base64: string): Record<string, Uint8Array> {
+  try {
+    return unzipSync(base64ToBytes(base64));
+  } catch {
+    throw new Error('تعذر فك ضغط ملف Office؛ قد يكون الملف تالفاً أو محمياً بكلمة مرور.');
+  }
+}
+
+function extractDocx(base64: string): string {
+  const files = unzipOfficeDocument(base64);
+  const names = Object.keys(files).filter((name) => /^(word\/(?:document|header\d+|footer\d+|footnotes|endnotes|comments)\.xml)$/i.test(name));
+  if (!names.length) throw new Error('لم يعثر مستخرج DOCX على ملف document.xml صالح.');
+  const sections = names.sort().map((name) => {
+    const text = xmlText(strFromU8(files[name]), 'w:t');
+    return text ? `## ${name}\n${text}` : '';
+  }).filter(Boolean);
+  if (!sections.length) throw new Error('لم يعثر مستخرج DOCX على نص قابل للقراءة.');
+  return cleanText(sections.join('\n\n'));
+}
+
+function extractPptx(base64: string): string {
+  const files = unzipOfficeDocument(base64);
+  const names = Object.keys(files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name));
+  if (!names.length) throw new Error('لم يعثر مستخرج PPTX على شرائح صالحة.');
+  const sections = names.sort((a, b) => {
+    const first = Number(a.match(/slide(\d+)/i)?.[1] || 0);
+    const second = Number(b.match(/slide(\d+)/i)?.[1] || 0);
+    return first - second;
+  }).map((name, index) => {
+    const text = xmlText(strFromU8(files[name]), 'a:t');
+    return text ? `## الشريحة ${index + 1}\n${text}` : '';
+  }).filter(Boolean);
+  if (!sections.length) throw new Error('لم يعثر مستخرج PPTX على نص قابل للقراءة.');
+  return cleanText(sections.join('\n\n'));
 }
 
 async function extractSpreadsheet(base64: string): Promise<string> {
@@ -146,6 +211,8 @@ function extractPdf(base64: string): string {
 export async function extractDocumentText(input: { name: string; mimeType: string; base64: string }): Promise<string> {
   const mime = input.mimeType.toLowerCase();
   if (mime === 'application/pdf' || /\.pdf$/i.test(input.name)) return extractPdf(input.base64);
+  if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || /\.docx$/i.test(input.name)) return extractDocx(input.base64);
+  if (mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' || /\.pptx$/i.test(input.name)) return extractPptx(input.base64);
   if (mime === 'application/vnd.ms-excel' || mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || /\.(xls|xlsx)$/i.test(input.name)) {
     return extractSpreadsheet(input.base64);
   }
@@ -158,9 +225,11 @@ export async function extractDocumentText(input: { name: string; mimeType: strin
 export function isDocumentExtractableMime(mimeType: string, name = ''): boolean {
   const mime = mimeType.toLowerCase();
   return mime === 'application/pdf'
+    || mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    || mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
     || mime === 'application/vnd.ms-excel'
     || mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     || mime.startsWith('text/')
     || ['application/json', 'application/xml', 'application/rtf'].includes(mime)
-    || /\.(pdf|xls|xlsx|txt|csv|md|json|xml|rtf)$/i.test(name);
+    || /\.(pdf|docx|pptx|xls|xlsx|txt|csv|md|json|xml|rtf)$/i.test(name);
 }
