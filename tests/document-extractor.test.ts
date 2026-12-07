@@ -17,6 +17,15 @@ describe('document-extractor', () => {
     await expect(extractDocumentText({ name: 'arabic.pdf', mimeType: 'application/pdf', base64 })).resolves.toContain(phrase);
   });
 
+  it('detects Arabic UTF-16BE and UTF-16LE PDF hex strings without a BOM', async () => {
+    const phrase = 'نص عربي دقيق';
+    const be = Array.from(phrase, character => character.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+    const le = Array.from(phrase, character => { const code = character.charCodeAt(0); return `${(code & 0xff).toString(16).padStart(2, '0')}${(code >> 8).toString(16).padStart(2, '0')}`; }).join('');
+    const makePdf = (hex: string) => Buffer.from(`%PDF-1.4\nstream\nBT\n<${hex}> Tj\nET\nendstream\n%%EOF`, 'binary').toString('base64');
+    await expect(extractDocumentText({ name: 'arabic-be.pdf', mimeType: 'application/pdf', base64: makePdf(be) })).resolves.toContain(phrase);
+    await expect(extractDocumentText({ name: 'arabic-le.pdf', mimeType: 'application/pdf', base64: makePdf(le) })).resolves.toContain(phrase);
+  });
+
   it('extracts text from a PDF content stream without a native PDF runtime', async () => {
     const pdf = '%PDF-1.4\n1 0 obj\n<< /Length 47 >>\nstream\nBT\n/F1 12 Tf\n(Local PDF text) Tj\nET\nendstream\nendobj\n%%EOF';
     const base64 = Buffer.from(pdf, 'binary').toString('base64');

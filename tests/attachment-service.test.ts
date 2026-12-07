@@ -5,6 +5,7 @@ import {
   buildAttachmentContext,
   formatBytes,
   normalizeAttachment,
+  splitExtractedText,
   validateAttachments,
 } from '../lib/attachment-service';
 
@@ -57,5 +58,16 @@ describe('attachment-service', () => {
 
   it('formats gigabyte-sized attachments', () => {
     expect(formatBytes(1024 * 1024 * 1024)).toBe('1.00 GB');
+  });
+
+  it('splits large Arabic text at paragraph or word boundaries without dropping content', () => {
+    const first = 'فقرة عربية أولى '.repeat(80);
+    const second = 'فقرة عربية ثانية '.repeat(80);
+    const source = `${first}\n\n${second}`;
+    const chunks = splitExtractedText(source, 256);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.join(' ')).toContain('فقرة عربية أولى');
+    expect(chunks.join(' ')).toContain('فقرة عربية ثانية');
+    expect(chunks.every(chunk => chunk.length <= 256)).toBe(true);
   });
 });

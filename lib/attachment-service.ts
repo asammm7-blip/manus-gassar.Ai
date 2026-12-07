@@ -33,6 +33,7 @@ export type AttachmentProgressCallback = (progress: { current: number; total: nu
 export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
 export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
+export const MAX_ATTACHMENT_TEXT_CHUNK_CHARS = 12_000;
 
 // Keep this allowlist aligned with document-extractor and request-builder.
 // Keep Office word-processing and presentation files here because they are
@@ -108,9 +109,48 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
     const name = attachment.name || data.name || 'مرفق';
     const matching = extractedByName.get(name) || [];
     const extracted = matching.shift();
-    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extracted ? `\n  النص المستخرج:\n${extracted}` : ''}`;
+    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extracted ? `\n  النص المستخرج:\n${formatExtractedText(extracted)}` : ''}`;
   });
   return `\n\n[مرفقات الرسالة — استخدمها في الإجابة إن كان النموذج يدعمها]\n${lines.join('\n')}`;
+}
+
+/**
+ * تقسيم النص لا يقتطع المحتوى: يبدأ بحدود الفقرات، ثم يقسم الفقرة الطويلة
+ * عند أقرب مسافة ممكنة، ويضع رقم الجزء كي يحافظ النموذج على ترتيب القراءة.
+ */
+export function splitExtractedText(text: string, maxChars = MAX_ATTACHMENT_TEXT_CHUNK_CHARS): string[] {
+  if (!Number.isInteger(maxChars) || maxChars < 256) throw new Error('حد تقسيم النص غير صالح.');
+  const normalized = text.replace(/\r\n/g, '\n').trim();
+  if (!normalized) return [];
+  const paragraphs = normalized.split(/\n{2,}/).map(value => value.trim()).filter(Boolean);
+  const chunks: string[] = [];
+  let current = '';
+  const push = (value: string) => { if (value) chunks.push(value); };
+  for (const paragraph of paragraphs) {
+    if (paragraph.length <= maxChars) {
+      if (!current) current = paragraph;
+      else if (current.length + 2 + paragraph.length <= maxChars) current += `\n\n${paragraph}`;
+      else { push(current); current = paragraph; }
+      continue;
+    }
+    if (current) { push(current); current = ''; }
+    let remaining = paragraph;
+    while (remaining.length > maxChars) {
+      let cut = remaining.lastIndexOf(' ', maxChars);
+      if (cut < Math.floor(maxChars * 0.6)) cut = maxChars;
+      push(remaining.slice(0, cut).trim());
+      remaining = remaining.slice(cut).trimStart();
+    }
+    current = remaining;
+  }
+  push(current);
+  return chunks;
+}
+
+function formatExtractedText(text: string): string {
+  const chunks = splitExtractedText(text);
+  if (chunks.length <= 1) return chunks[0] || '';
+  return chunks.map((chunk, index) => `  [جزء ${index + 1}/${chunks.length}]\n${chunk}`).join('\n');
 }
 
 export function isTextExtractableMime(mimeType: string): boolean {

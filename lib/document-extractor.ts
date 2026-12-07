@@ -54,6 +54,15 @@ function decodePdfTextBytes(bytes: Uint8Array): string {
     }
     return codepoints.join('');
   }
+  if (bytes.length >= 4 && bytes.length % 2 === 0) {
+    const arabicBe = Array.from({ length: bytes.length / 2 }, (_, index) => (bytes[index * 2] << 8) | bytes[index * 2 + 1]);
+    const arabicLe = Array.from({ length: bytes.length / 2 }, (_, index) => bytes[index * 2] | (bytes[index * 2 + 1] << 8));
+    const isArabicCodePoint = (code: number) => (code >= 0x0600 && code <= 0x06ff) || (code >= 0x0750 && code <= 0x077f) || (code >= 0x08a0 && code <= 0x08ff);
+    const beArabicCount = arabicBe.filter(isArabicCodePoint).length;
+    const leArabicCount = arabicLe.filter(isArabicCodePoint).length;
+    if (beArabicCount >= 2 && beArabicCount * 2 >= arabicBe.length) return String.fromCharCode(...arabicBe);
+    if (leArabicCount >= 2 && leArabicCount * 2 >= arabicLe.length) return String.fromCharCode(...arabicLe);
+  }
   try {
     const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     if (/[\u0600-\u06ff]/.test(utf8) || /[\u0080-\uffff]/.test(utf8)) return utf8;
