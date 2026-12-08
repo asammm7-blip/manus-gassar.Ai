@@ -19,6 +19,7 @@ import { localModelManager, LocalModel } from '@/lib/local-model-manager';
 import { isMultimodalProjectorFile } from '@/src/ml/model-safety';
 import { cloudModelService } from '@/lib/cloud-model-service';
 import { MOCK_MODEL } from '@/lib/mock-model-service';
+import { ModelLoadingModal } from '@/components/model-loading-modal';
 
 type TabType = 'installed' | 'cloud' | 'available';
 
@@ -31,6 +32,7 @@ export default function ModelsScreen() {
   const [installedModels, setInstalledModels] = useState<LocalModel[]>([]);
   const [configuredCloudIds, setConfiguredCloudIds] = useState<string[]>([]);
   const [loadingState, setLoadingState] = useState(localModelManager.getState());
+  const [activationOverlay, setActivationOverlay] = useState<{ name: string; progress: number; message: string } | null>(null);
 
   const cloudModels = cloudModelService.getAvailableModels().map((model) => ({
     id: model.id,
@@ -92,8 +94,11 @@ export default function ModelsScreen() {
   };
 
   const handleActivateModel = useCallback(async (model: any) => {
+    const isCloud = model.source === 'cloud';
+    const isMock = model.source === 'mock';
+    if (isCloud || isMock) setActivationOverlay({ name: model.name, progress: 18, message: isCloud ? 'جاري اختبار اتصال مزود النموذج…' : 'جاري تشغيل محاكي التطوير…' });
     try {
-      if (model.source === 'cloud') {
+      if (isCloud) {
         const configured = await cloudModelService.hasApiKey(model.provider);
         if (!configured) {
           Alert.alert(
@@ -106,14 +111,22 @@ export default function ModelsScreen() {
           );
           return;
         }
+        setActivationOverlay({ name: model.name, progress: 62, message: 'جاري تفعيل النموذج السحابي…' });
         await selectModel(model as LocalModel);
+        setActivationOverlay({ name: model.name, progress: 100, message: 'تم تفعيل النموذج بنجاح' });
+        setTimeout(() => setActivationOverlay(null), 650);
         Alert.alert('تم التفعيل', `تم ربط ${model.name} بالدردشة السحابية.`);
         return;
       }
       await selectModel(model as LocalModel);
       refreshModels();
+      if (isMock) {
+        setActivationOverlay({ name: model.name, progress: 100, message: 'تم تفعيل النموذج بنجاح' });
+        setTimeout(() => setActivationOverlay(null), 650);
+      }
       Alert.alert('تم التفعيل', model.source === 'mock' ? 'تم اختيار gassar.ai كمحاكي تطوير مؤقت.' : `تم تفعيل نموذج ${model.name} بنجاح`);
     } catch (error) {
+      setActivationOverlay(null);
       Alert.alert('خطأ', `فشل تفعيل النموذج: ${String(error)}`);
     }
   }, [refreshModels, router, selectModel]);
@@ -326,19 +339,13 @@ export default function ModelsScreen() {
         </TouchableOpacity>
       </View>
 
-      {loadingState.status !== 'idle' && loadingState.status !== 'active' ? (
-        <View style={{ marginHorizontal: 16, marginBottom: 12, padding: 14, borderRadius: 14, backgroundColor: loadingState.status === 'error' ? `${colors.error}20` : `${colors.primary}18`, borderWidth: 1, borderColor: loadingState.status === 'error' ? colors.error : colors.primary }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            {loadingState.status !== 'error' ? <ActivityIndicator color={colors.primary} /> : <MaterialIcons name="error-outline" size={22} color={colors.error} />}
-            <Text style={{ flex: 1, color: colors.foreground, fontWeight: '600' }}>{loadingState.message || 'جارٍ تنفيذ العملية'}</Text>
-            <Text style={{ color: loadingState.status === 'error' ? colors.error : colors.primary, fontWeight: '700' }}>{loadingState.progress > 0 ? `${Math.round(loadingState.progress)}%` : 'جارٍ القياس…'}</Text>
-          </View>
-          <View style={{ height: 6, marginTop: 10, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.surface }}>
-            <View style={{ width: `${Math.max(0, Math.min(100, loadingState.progress))}%`, height: '100%', backgroundColor: loadingState.status === 'error' ? colors.error : colors.primary }} />
-          </View>
-          {loadingState.error ? <Text style={{ color: colors.error, fontSize: 12, marginTop: 8 }}>{loadingState.error}</Text> : null}
-        </View>
-      ) : null}
+      <ModelLoadingModal
+        state={loadingState}
+        visible={Boolean(activationOverlay) || undefined}
+        progress={activationOverlay?.progress}
+        message={activationOverlay?.message}
+        modelName={activationOverlay?.name}
+      />
 
       {/* Tabs */}
       <View style={{ flexDirection: 'row', paddingHorizontal: 16, marginBottom: 12, gap: 8 }}>

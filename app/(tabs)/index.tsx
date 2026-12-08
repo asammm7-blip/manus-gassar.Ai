@@ -24,6 +24,8 @@ import { useChatContext, type Conversation } from '@/lib/chat-context';
 import { SidebarDrawer } from '@/components/sidebar-drawer';
 import { MediaMenu } from '@/components/media-menu';
 import { ModelDropdown } from '@/components/model-dropdown';
+import { ModelLoadingModal } from '@/components/model-loading-modal';
+import { localModelManager, type ModelLoadingState } from '@/lib/local-model-manager';
 import { ConnectionModeDropdown } from '@/components/connection-mode-dropdown';
 import { AttachmentPreview } from '@/components/attachment-preview';
 import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
@@ -66,11 +68,14 @@ export default function HomeScreen() {
   const [renameText, setRenameText] = useState('');
   const [renameConversationId, setRenameConversationId] = useState<string | null>(null);
   const [isSendingTransition, setIsSendingTransition] = useState(false);
+  const [modelLoadingState, setModelLoadingState] = useState<ModelLoadingState>(() => localModelManager.getState());
+  const [cloudActivation, setCloudActivation] = useState<{ name: string; progress: number; message: string } | null>(null);
   const navigationLock = useRef(false);
   const inputRef = useRef<TextInput>(null);
   const transitionOpacity = useRef(new Animated.Value(1)).current;
   const transitionTranslateY = useRef(new Animated.Value(0)).current;
   useEffect(() => { setInputText(''); setAttachments([]); setShowRenameDialog(false); setShowConversationMenu(false); }, [state.namespace]);
+  useEffect(() => localModelManager.subscribe(setModelLoadingState), []);
 
   const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
     if (!text.trim() || navigationLock.current) return;
@@ -175,8 +180,19 @@ export default function HomeScreen() {
   }, [createNewConversation, router]);
 
   const handleDropdownModel = useCallback(async (model: NonNullable<typeof state.activeModel>) => {
-    await selectModel(model);
-  }, [selectModel, state]);
+    if (model.source === 'cloud') setCloudActivation({ name: model.name, progress: 18, message: 'جاري اختبار اتصال مزود النموذج…' });
+    try {
+      if (model.source === 'cloud') setCloudActivation({ name: model.name, progress: 62, message: 'جاري تفعيل النموذج السحابي…' });
+      await selectModel(model);
+      if (model.source === 'cloud') {
+        setCloudActivation({ name: model.name, progress: 100, message: 'تم تفعيل النموذج بنجاح' });
+        setTimeout(() => setCloudActivation(null), 650);
+      }
+    } catch (error) {
+      setCloudActivation(null);
+      Alert.alert('خطأ', `فشل في تفعيل النموذج: ${String(error)}`);
+    }
+  }, [selectModel]);
 
   const isDark = colors.background === '#0D0D1A';
   const isOffline = state.connectionMode === 'offline';
@@ -441,6 +457,13 @@ export default function HomeScreen() {
         isOpen={isMediaMenuOpen}
         onClose={() => setIsMediaMenuOpen(false)}
         onMediaSelected={handleMediaSelected}
+      />
+      <ModelLoadingModal
+        state={modelLoadingState}
+        visible={Boolean(cloudActivation) || undefined}
+        progress={cloudActivation?.progress}
+        message={cloudActivation?.message}
+        modelName={cloudActivation?.name}
       />
       <ModelDropdown
         visible={isModelDropdownOpen}

@@ -25,6 +25,7 @@ import { useChatContext } from '@/lib/chat-context';
 import { ModelDropdown } from '@/components/model-dropdown';
 import { ConnectionModeDropdown } from '@/components/connection-mode-dropdown';
 import { MediaMenu } from '@/components/media-menu';
+import { ModelLoadingModal } from '@/components/model-loading-modal';
 import { AttachmentPreview } from '@/components/attachment-preview';
 import { localModelManager, LocalModel, type ModelLoadingState } from '@/lib/local-model-manager';
 import { canSendMessage } from '@/src/chat/connection-mode';
@@ -700,26 +701,13 @@ export default function ChatScreen() {
       </View>
 
       {/* القائمتان تستخدمان نفس مسار التفعيل والحفظ الموجود في الشاشة الرئيسية. */}
-      <Modal
-        visible={Boolean(cloudActivation) || ['selecting', 'loading', 'initializing'].includes(modelLoadingState.status)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => undefined}
-      >
-        <View style={styles.modelProgressBackdrop}>
-          <View style={[styles.modelProgressCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
-            <View style={styles.modelProgressIcon}><MaterialIcons name="memory" size={28} color="#4285F4" /></View>
-            <Text style={[styles.modelProgressTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]}>تهيئة النموذج</Text>
-            <Text style={[styles.modelProgressMessage, { color: isDark ? '#B9C7DF' : '#687076' }]}>
-              {cloudActivation?.message || modelLoadingState.message || 'جاري تحميل الأوزان وتهيئة الذاكرة…'}
-            </Text>
-            <View style={[styles.modelProgressTrack, { backgroundColor: isDark ? '#2A3B5D' : '#E6ECF5' }]}>
-              <View style={[styles.modelProgressFill, { width: `${Math.max(5, Math.min(100, Math.round(cloudActivation?.progress ?? modelLoadingState.progress)))}%` }]} />
-            </View>
-            <Text style={[styles.modelProgressPercent, { color: '#4285F4' }]}>{Math.round(cloudActivation?.progress ?? modelLoadingState.progress)}%</Text>
-          </View>
-        </View>
-      </Modal>
+      <ModelLoadingModal
+        state={modelLoadingState}
+        visible={Boolean(cloudActivation) || undefined}
+        progress={cloudActivation?.progress}
+        message={cloudActivation?.message}
+        modelName={cloudActivation?.model.name}
+      />
 
       <ModelDropdown
         visible={showModelSelector}
