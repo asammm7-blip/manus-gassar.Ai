@@ -63,6 +63,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   }, [isOpen, opacityAnim, scaleAnim]);
 
   const handleCamera = async () => {
+    onClose();
     try {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
@@ -78,7 +79,6 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         onMediaSelected('camera', result.assets[0]);
-        onClose();
       }
     } catch {
       Alert.alert('خطأ', 'فشل في فتح الكاميرا');
@@ -86,6 +86,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   };
 
   const handleImage = async () => {
+    onClose();
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -95,7 +96,6 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         onMediaSelected('image', result.assets[0]);
-        onClose();
       }
     } catch {
       Alert.alert('خطأ', 'فشل في اختيار الصورة');
@@ -103,6 +103,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   };
 
   const handleFile = async () => {
+    onClose();
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: '*/*',
@@ -131,6 +132,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   };
 
   const handleVideo = async () => {
+    onClose();
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Videos,
@@ -142,7 +144,6 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
         const attachment = { type: 'video' as const, data: { uri: asset.uri, name: asset.fileName || 'فيديو', mimeType: asset.mimeType || 'video/mp4', size: asset.fileSize ?? undefined, width: asset.width, height: asset.height, duration: asset.duration ?? undefined }, name: asset.fileName || 'فيديو' };
         validateAttachments([attachment]);
         onMediaSelected('video', attachment.data);
-        onClose();
       }
     } catch (error) {
       Alert.alert('فيديو غير مدعوم', String(error).replace(/^Error:\s*/i, ''));
@@ -150,6 +151,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   };
 
   const handleAudio = async () => {
+    onClose();
     try {
       const result = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true, multiple: false });
       if (!result.canceled && result.assets?.[0]) {
@@ -157,7 +159,6 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
         const attachment = { type: 'audio' as const, data: { uri: asset.uri, name: asset.name, mimeType: asset.mimeType || 'audio/mpeg', size: asset.size ?? undefined }, name: asset.name };
         validateAttachments([attachment]);
         onMediaSelected('audio', attachment.data);
-        onClose();
       }
     } catch (error) {
       Alert.alert('صوت غير مدعوم', String(error).replace(/^Error:\s*/i, ''));

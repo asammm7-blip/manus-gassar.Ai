@@ -30,6 +30,12 @@ vi.mock('@/lib/android-speech-settings', () => ({ openSpeechRecognitionSettings:
 vi.mock('@/lib/chat-drafts', () => ({ getChatDraft: vi.fn(), removeChatDraft: vi.fn() }));
 vi.mock('@/lib/tts-service', () => ({ stopSpeaking: vi.fn() }));
 vi.mock('@/lib/conversation-export-service', () => ({ shareConversationFile: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('@/lib/local-model-manager', () => ({
+  localModelManager: {
+    getState: () => ({ status: 'idle', message: '', progress: 0, selectedModel: null }),
+    subscribe: () => () => undefined,
+  },
+}));
 vi.mock('@/components/screen-container', () => ({ ScreenContainer: 'ScreenContainer' }));
 vi.mock('@/components/model-dropdown', () => ({ ModelDropdown: 'ModelDropdown' }));
 vi.mock('@/components/connection-mode-dropdown', () => ({ ConnectionModeDropdown: 'ConnectionModeDropdown' }));

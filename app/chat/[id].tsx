@@ -26,7 +26,7 @@ import { ModelDropdown } from '@/components/model-dropdown';
 import { ConnectionModeDropdown } from '@/components/connection-mode-dropdown';
 import { MediaMenu } from '@/components/media-menu';
 import { AttachmentPreview } from '@/components/attachment-preview';
-import { LocalModel } from '@/lib/local-model-manager';
+import { localModelManager, LocalModel, type ModelLoadingState } from '@/lib/local-model-manager';
 import { canSendMessage } from '@/src/chat/connection-mode';
 import { AssistantMessageActions } from '@/components/assistant-message-actions';
 import { UserMessageActions } from '@/components/user-message-actions';
@@ -67,6 +67,8 @@ export default function ChatScreen() {
   const [showScrollToLatest, setShowScrollToLatest] = useState(false);
   const [inputAreaHeight, setInputAreaHeight] = useState(128);
   const [isAutoSendingDraft, setIsAutoSendingDraft] = useState(false);
+  const [modelLoadingState, setModelLoadingState] = useState<ModelLoadingState>(() => localModelManager.getState());
+  const [cloudActivation, setCloudActivation] = useState<{ model: LocalModel; progress: number; message: string } | null>(null);
   const [sttDirectSend, setSttDirectSend] = useState(false);
   const [transitionMessageId, setTransitionMessageId] = useState<string | null>(null);
   const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
@@ -154,6 +156,8 @@ export default function ChatScreen() {
     if (!thinkingSupported && thinkingEnabled) setThinkingEnabled(false);
   }, [thinkingEnabled, thinkingSupported]);
 
+  useEffect(() => localModelManager.subscribe(setModelLoadingState), []);
+
   useEffect(() => () => { void stopSpeaking(); }, [conversationId, state.namespace]);
 
   useEffect(() => {
@@ -213,10 +217,18 @@ export default function ChatScreen() {
   }, [transitionMessageId, transitionMessageOpacity, transitionMessageTranslateY]);
 
   const handleSelectModel = async (model: LocalModel) => {
+    setShowModelSelector(false);
+    const isCloud = model.source === 'cloud';
+    if (isCloud) setCloudActivation({ model, progress: 18, message: 'جاري اختبار اتصال مزود النموذج…' });
     try {
+      if (isCloud) setCloudActivation({ model, progress: 62, message: 'جاري تفعيل النموذج السحابي…' });
       await selectModel(model);
-      setShowModelSelector(false);
+      if (isCloud) {
+        setCloudActivation({ model, progress: 100, message: 'تم تفعيل النموذج بنجاح' });
+        setTimeout(() => setCloudActivation(null), 650);
+      }
     } catch (error) {
+      setCloudActivation(null);
       Alert.alert('خطأ', `فشل في تحديد النموذج: ${String(error)}`);
     }
   };
@@ -688,6 +700,27 @@ export default function ChatScreen() {
       </View>
 
       {/* القائمتان تستخدمان نفس مسار التفعيل والحفظ الموجود في الشاشة الرئيسية. */}
+      <Modal
+        visible={Boolean(cloudActivation) || ['selecting', 'loading', 'initializing'].includes(modelLoadingState.status)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => undefined}
+      >
+        <View style={styles.modelProgressBackdrop}>
+          <View style={[styles.modelProgressCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
+            <View style={styles.modelProgressIcon}><MaterialIcons name="memory" size={28} color="#4285F4" /></View>
+            <Text style={[styles.modelProgressTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]}>تهيئة النموذج</Text>
+            <Text style={[styles.modelProgressMessage, { color: isDark ? '#B9C7DF' : '#687076' }]}>
+              {cloudActivation?.message || modelLoadingState.message || 'جاري تحميل الأوزان وتهيئة الذاكرة…'}
+            </Text>
+            <View style={[styles.modelProgressTrack, { backgroundColor: isDark ? '#2A3B5D' : '#E6ECF5' }]}>
+              <View style={[styles.modelProgressFill, { width: `${Math.max(5, Math.min(100, Math.round(cloudActivation?.progress ?? modelLoadingState.progress)))}%` }]} />
+            </View>
+            <Text style={[styles.modelProgressPercent, { color: '#4285F4' }]}>{Math.round(cloudActivation?.progress ?? modelLoadingState.progress)}%</Text>
+          </View>
+        </View>
+      </Modal>
+
       <ModelDropdown
         visible={showModelSelector}
         activeModel={state.activeModel}
@@ -1108,4 +1141,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
+  modelProgressBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(5,12,25,0.58)', padding: 24 },
+  modelProgressCard: { width: '100%', maxWidth: 390, borderRadius: 24, padding: 24, alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 20, elevation: 12 },
+  modelProgressIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: '#E8F0FE', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  modelProgressTitle: { fontSize: 19, fontWeight: '800' },
+  modelProgressMessage: { fontSize: 13, textAlign: 'center', marginTop: 8, marginBottom: 18 },
+  modelProgressTrack: { width: '100%', height: 9, borderRadius: 5, overflow: 'hidden' },
+  modelProgressFill: { height: '100%', borderRadius: 5, backgroundColor: '#4285F4' },
+  modelProgressPercent: { fontSize: 13, fontWeight: '800', marginTop: 10 },
+
 });

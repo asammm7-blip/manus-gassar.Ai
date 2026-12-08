@@ -24,6 +24,7 @@ export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSe
   const isDark = colors.background === '#0D0D1A';
   const [localModels, setLocalModels] = useState<LocalModel[]>([]);
   const [loading, setLoading] = useState(false);
+  const [selectingModel, setSelectingModel] = useState(false);
   const cloudModels = useMemo(() => cloudModelService.getAvailableModels(), []);
 
   useEffect(() => {
@@ -63,18 +64,22 @@ export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSe
   });
 
   const choose = async (model: LocalModel) => {
+    if (selectingModel) return;
+    setSelectingModel(true);
+    onClose();
     try {
       await onSelect(model);
-      onClose();
     } catch {
       // تظهر رسالة الخطأ في طبقة التفعيل، وتبقى القائمة متاحة للمحاولة مجدداً.
+    } finally {
+      setSelectingModel(false);
     }
   };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} />
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={selectingModel ? undefined : onClose} />
         <View style={[styles.sheet, { width, marginBottom: insets.bottom + 8, paddingBottom: 12, backgroundColor: isDark ? '#111C31' : '#FFFFFF' }]}> 
           <View style={styles.handle} />
           <View style={styles.header}>
@@ -82,19 +87,19 @@ export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSe
               <Text style={[styles.title, { color: isDark ? '#F4F7FF' : '#17233B' }]}>اختر النموذج</Text>
               <Text style={[styles.subtitle, { color: isDark ? '#A7B5CC' : '#687076' }]}>النماذج المتاحة على جهازك وحسابك</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton} accessibilityLabel="إغلاق قائمة النماذج">
+            <TouchableOpacity onPress={selectingModel ? undefined : onClose} style={styles.closeButton} accessibilityLabel="إغلاق قائمة النماذج" disabled={selectingModel}>
               <MaterialIcons name="close" size={20} color={isDark ? '#F4F7FF' : '#17233B'} />
             </TouchableOpacity>
           </View>
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
             {loading && <ActivityIndicator color="#4285F4" style={styles.loader} />}
-            <ModelRow key={MOCK_MODEL.id} model={MOCK_MODEL} active={activeModel?.id === MOCK_MODEL.id} isDark={isDark} mock onPress={() => void choose(MOCK_MODEL)} />
+            <ModelRow key={MOCK_MODEL.id} model={MOCK_MODEL} active={activeModel?.id === MOCK_MODEL.id} isDark={isDark} mock onPress={() => void choose(MOCK_MODEL)} disabled={selectingModel} />
             {localModels.map((model) => (
-              <ModelRow key={model.id} model={{ ...model, name: getDisplayModelName(model.name) }} active={activeModel?.id === model.id} isDark={isDark} onPress={() => void choose(model)} />
+              <ModelRow key={model.id} model={{ ...model, name: getDisplayModelName(model.name) }} active={activeModel?.id === model.id} isDark={isDark} onPress={() => void choose(model)} disabled={selectingModel} />
             ))}
             {cloudModels.map((model) => {
               const cloud = cloudAsLocal(model);
-              return <ModelRow key={cloud.id} model={cloud} active={activeModel?.id === cloud.id} isDark={isDark} cloud onPress={() => void choose(cloud)} />;
+              return <ModelRow key={cloud.id} model={cloud} active={activeModel?.id === cloud.id} isDark={isDark} cloud onPress={() => void choose(cloud)} disabled={selectingModel} />;
             })}
             {!loading && localModels.length === 0 && cloudModels.length === 0 && (
               <View style={styles.empty}>
@@ -109,9 +114,9 @@ export function ModelDropdown({ visible, activeModel, width = 190, onClose, onSe
   );
 }
 
-function ModelRow({ model, active, isDark, cloud, mock, onPress }: { model: LocalModel; active: boolean; isDark: boolean; cloud?: boolean; mock?: boolean; onPress: () => void }) {
+function ModelRow({ model, active, isDark, cloud, mock, onPress, disabled }: { model: LocalModel; active: boolean; isDark: boolean; cloud?: boolean; mock?: boolean; onPress: () => void; disabled?: boolean }) {
   return (
-    <TouchableOpacity style={[styles.row, { backgroundColor: active ? (isDark ? '#1C355B' : '#EEF4FF') : (isDark ? '#17243A' : '#F8FAFC'), borderColor: active ? '#4285F4' : (isDark ? '#2A3B5D' : '#E6ECF5') }]} onPress={onPress} activeOpacity={0.75}>
+    <TouchableOpacity disabled={disabled} style={[styles.row, { backgroundColor: active ? (isDark ? '#1C355B' : '#EEF4FF') : (isDark ? '#17243A' : '#F8FAFC'), borderColor: active ? '#4285F4' : (isDark ? '#2A3B5D' : '#E6ECF5'), opacity: disabled ? 0.65 : 1 }]} onPress={onPress} activeOpacity={0.75}>
       <View style={[styles.icon, { backgroundColor: cloud ? '#F0E9FF' : mock ? '#E8F8F1' : '#E8F0FE' }] }>
         <MaterialIcons name={cloud ? 'cloud' : mock ? 'science' : 'memory'} size={19} color={cloud ? '#7C4DFF' : mock ? '#0F9D58' : '#4285F4'} />
       </View>
