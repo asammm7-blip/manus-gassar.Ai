@@ -25,7 +25,7 @@ import { SidebarDrawer } from '@/components/sidebar-drawer';
 import { MediaMenu } from '@/components/media-menu';
 import { ModelDropdown } from '@/components/model-dropdown';
 import { ModelLoadingModal } from '@/components/model-loading-modal';
-import { localModelManager, type ModelLoadingState } from '@/lib/local-model-manager';
+import { localModelManager, type LocalModel, type ModelLoadingState } from '@/lib/local-model-manager';
 import { ConnectionModeDropdown } from '@/components/connection-mode-dropdown';
 import { AttachmentPreview } from '@/components/attachment-preview';
 import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
@@ -179,7 +179,7 @@ export default function HomeScreen() {
     if (convId) router.push(`/chat/${convId}`);
   }, [createNewConversation, router]);
 
-  const handleDropdownModel = useCallback(async (model: NonNullable<typeof state.activeModel>) => {
+  const handleDropdownModel = useCallback(async (model: LocalModel) => {
     if (model.source === 'cloud') setCloudActivation({ name: model.name, progress: 18, message: 'جاري اختبار اتصال مزود النموذج…' });
     try {
       if (model.source === 'cloud') setCloudActivation({ name: model.name, progress: 62, message: 'جاري تفعيل النموذج السحابي…' });
