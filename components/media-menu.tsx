@@ -262,7 +262,7 @@ export function MediaMenu({ isOpen, onClose, onMediaSelected }: MediaMenuProps) 
   return (
     <>
       <LinkModal />
-      <View style={StyleSheet.absoluteFill} pointerEvents={isOpen ? 'auto' : 'none'}>
+      <View style={[StyleSheet.absoluteFill, { pointerEvents: isOpen ? 'auto' : 'none' }]}>
         {/* Overlay */}
         <TouchableWithoutFeedback onPress={onClose}>
           <Animated.View

@@ -603,6 +603,7 @@ export default function ChatScreen() {
               accessibilityLabel="اختيار النموذج النشط"
             >
               <MaterialIcons name="memory" size={17} color="#4285F4" />
+              <Text style={[styles.toolLabel, { color: isDark ? '#D9E5FF' : '#244A82' }]}>النموذج</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.iconToolButton, { backgroundColor: isDark ? '#1A2945' : '#F3F0FF', borderColor: isDark ? '#4B3D80' : '#D9D0FF' }]}
@@ -611,6 +612,7 @@ export default function ChatScreen() {
               accessibilityLabel="اختيار وضع الاتصال"
             >
               <MaterialIcons name={state.connectionMode === 'auto' ? 'auto-awesome' : state.connectionMode === 'offline' ? 'cloud-off' : 'cloud'} size={17} color={state.connectionMode === 'offline' ? '#F59E0B' : '#7C4DFF'} />
+              <Text style={[styles.toolLabel, { color: isDark ? '#E4DFFF' : '#4F3B91' }]}>الاتصال</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.iconToolButton, thinkingEnabled && styles.featureButtonActive, !thinkingSupported && styles.featureButtonDisabled]}
@@ -620,6 +622,7 @@ export default function ChatScreen() {
               accessibilityState={{ disabled: state.isLoading || !thinkingSupported, selected: thinkingEnabled }}
             >
               <MaterialIcons name="psychology" size={18} color={thinkingEnabled ? '#FFFFFF' : !thinkingSupported ? '#98A2B3' : '#7C4DFF'} />
+              <Text style={[styles.toolLabel, { color: thinkingEnabled ? '#FFFFFF' : !thinkingSupported ? '#98A2B3' : (isDark ? '#E4DFFF' : '#4F3B91') }]}>التفكير</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.iconToolButton, webEnabled && styles.webButtonActive]}
@@ -628,6 +631,7 @@ export default function ChatScreen() {
               accessibilityLabel={webEnabled ? 'إيقاف البحث في الويب' : 'تفعيل البحث في الويب'}
             >
               <MaterialIcons name="language" size={18} color={webEnabled ? '#FFFFFF' : '#0F9D8A'} />
+              <Text style={[styles.toolLabel, { color: webEnabled ? '#FFFFFF' : (isDark ? '#B9F1E8' : '#087A6B') }]}>الويب</Text>
             </TouchableOpacity>
           </View>
 
@@ -1017,7 +1021,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
     marginBottom: 9,
     paddingHorizontal: 2,
     overflow: 'hidden',
@@ -1071,15 +1075,25 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F3F4',
   },
   iconToolButton: {
-    width: 32,
-    height: 30,
+    flex: 1,
+    minWidth: 0,
+    height: 32,
     flexShrink: 0,
-    borderRadius: 15,
+    borderRadius: 16,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F1F3F4',
     borderWidth: 1,
     borderColor: '#E3E7EF',
+  },
+  toolLabel: {
+    flexShrink: 1,
+    marginStart: 3,
+    fontSize: 10,
+    fontWeight: '800',
+    includeFontPadding: false,
+    textAlign: 'center',
   },
   featureButtonActive: { backgroundColor: '#7C4DFF', borderColor: '#7C4DFF' },
   featureButtonDisabled: { opacity: 0.55 },

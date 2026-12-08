@@ -252,8 +252,7 @@ export default function HomeScreen() {
         keyboardVerticalOffset={0}
       >
         <Animated.View
-          pointerEvents={isSendingTransition ? 'none' : 'auto'}
-          style={[styles.flex1, { opacity: transitionOpacity, transform: [{ translateY: transitionTranslateY }] }]}
+          style={[styles.flex1, { pointerEvents: isSendingTransition ? 'none' : 'auto', opacity: transitionOpacity, transform: [{ translateY: transitionTranslateY }] }]}
         >
         <FlatList
           data={[]}
