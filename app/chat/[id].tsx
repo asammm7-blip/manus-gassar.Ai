@@ -581,51 +581,40 @@ export default function ChatScreen() {
 
           <View style={styles.toolsRow} accessibilityLabel="أدوات الرد في صف واحد">
             <View style={styles.toolsLabelWrap} accessibilityLabel="أيقونة أدوات الرد">
-              <MaterialIcons name="auto-awesome" size={15} color={isDark ? '#A9B9FF' : '#6374C8'} />
-              <Text style={[styles.toolsLabel, { color: isDark ? '#B8C4E8' : '#667085' }]}>أدوات الرد</Text>
+              <MaterialIcons name="auto-awesome" size={16} color={isDark ? '#A9B9FF' : '#6374C8'} />
             </View>
             <TouchableOpacity
-              style={[styles.selectorButton, { backgroundColor: isDark ? '#1A2945' : '#EEF4FF', borderColor: isDark ? '#35517F' : '#C9DBFF' }]}
+              style={[styles.iconToolButton, { backgroundColor: isDark ? '#1A2945' : '#EEF4FF', borderColor: isDark ? '#35517F' : '#C9DBFF' }]}
               onPress={() => setShowModelSelector(true)}
               disabled={state.isLoading}
               accessibilityLabel="اختيار النموذج النشط"
             >
               <MaterialIcons name="memory" size={17} color="#4285F4" />
-              <Text style={[styles.selectorButtonText, { color: isDark ? '#D9E5FF' : '#2457A6' }]} numberOfLines={1} ellipsizeMode="middle">
-                {state.activeModel?.name || 'اختيار النموذج'}
-              </Text>
-              <MaterialIcons name="keyboard-arrow-down" size={16} color="#4285F4" />
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.selectorButton, { backgroundColor: isDark ? '#1A2945' : '#F3F0FF', borderColor: isDark ? '#4B3D80' : '#D9D0FF' }]}
+              style={[styles.iconToolButton, { backgroundColor: isDark ? '#1A2945' : '#F3F0FF', borderColor: isDark ? '#4B3D80' : '#D9D0FF' }]}
               onPress={() => setShowConnectionDropdown(true)}
               disabled={state.isLoading}
               accessibilityLabel="اختيار وضع الاتصال"
             >
               <MaterialIcons name={state.connectionMode === 'auto' ? 'auto-awesome' : state.connectionMode === 'offline' ? 'cloud-off' : 'cloud'} size={17} color={state.connectionMode === 'offline' ? '#F59E0B' : '#7C4DFF'} />
-              <Text style={[styles.selectorButtonText, { color: isDark ? '#E2D9FF' : '#5B3DB8' }]} numberOfLines={1}>
-                {state.connectionMode === 'auto' ? 'تلقائي' : state.connectionMode === 'offline' ? 'أوفلاين' : 'أونلاين'}
-              </Text>
-              <MaterialIcons name="keyboard-arrow-down" size={16} color="#7C4DFF" />
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.featureButton, thinkingEnabled && styles.featureButtonActive, !thinkingSupported && styles.featureButtonDisabled]}
+              style={[styles.iconToolButton, thinkingEnabled && styles.featureButtonActive, !thinkingSupported && styles.featureButtonDisabled]}
               onPress={() => { if (thinkingSupported) setThinkingEnabled((value) => !value); }}
               disabled={state.isLoading || !thinkingSupported}
               accessibilityLabel={!thinkingSupported ? 'التفكير غير مدعوم في النموذج النشط' : thinkingEnabled ? 'إيقاف وضع التفكير' : 'تفعيل وضع التفكير'}
               accessibilityState={{ disabled: state.isLoading || !thinkingSupported, selected: thinkingEnabled }}
             >
-              <MaterialIcons name="psychology" size={19} color={thinkingEnabled ? '#FFFFFF' : !thinkingSupported ? '#98A2B3' : '#7C4DFF'} />
-              <Text style={[styles.featureButtonText, thinkingEnabled && styles.featureButtonTextActive, !thinkingSupported && styles.featureButtonTextDisabled]}>{thinkingSupported ? 'التفكير' : 'غير مدعوم'}</Text>
+              <MaterialIcons name="psychology" size={18} color={thinkingEnabled ? '#FFFFFF' : !thinkingSupported ? '#98A2B3' : '#7C4DFF'} />
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.featureButton, webEnabled && styles.webButtonActive]}
+              style={[styles.iconToolButton, webEnabled && styles.webButtonActive]}
               onPress={() => setWebEnabled((value) => !value)}
               disabled={state.isLoading}
               accessibilityLabel={webEnabled ? 'إيقاف البحث في الويب' : 'تفعيل البحث في الويب'}
             >
               <MaterialIcons name="language" size={18} color={webEnabled ? '#FFFFFF' : '#0F9D8A'} />
-              <Text style={[styles.featureButtonText, webEnabled && styles.featureButtonTextActive]}>بحث الويب</Text>
             </TouchableOpacity>
           </View>
 
@@ -1003,23 +992,21 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   toolsRow: {
-    minHeight: 38,
+    minHeight: 32,
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     marginBottom: 9,
     paddingHorizontal: 2,
+    overflow: 'hidden',
   },
   toolsLabelWrap: {
-    flexDirection: 'row',
+    width: 28,
+    height: 30,
     alignItems: 'center',
-    gap: 5,
-    marginRight: 0,
-  },
-  toolsLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   errorBanner: {
     flexDirection: 'row',
@@ -1062,16 +1049,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#F1F3F4',
   },
-  featureButton: {
-    minWidth: 58,
-    height: 36,
-    flexShrink: 1,
-    paddingHorizontal: 5,
-    borderRadius: 20,
-    flexDirection: 'row',
+  iconToolButton: {
+    width: 32,
+    height: 30,
+    flexShrink: 0,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
     backgroundColor: '#F1F3F4',
     borderWidth: 1,
     borderColor: '#E3E7EF',
@@ -1079,23 +1063,6 @@ const styles = StyleSheet.create({
   featureButtonActive: { backgroundColor: '#7C4DFF', borderColor: '#7C4DFF' },
   featureButtonDisabled: { opacity: 0.55 },
   webButtonActive: { backgroundColor: '#0F9D8A', borderColor: '#0F9D8A' },
-  featureButtonText: { fontSize: 10, fontWeight: '800', color: '#344054', flexShrink: 1 },
-  featureButtonTextActive: { color: '#FFFFFF' },
-  featureButtonTextDisabled: { color: '#98A2B3' },
-  selectorButton: {
-    minWidth: 78,
-    maxWidth: 112,
-    minHeight: 36,
-    flexShrink: 1,
-    paddingHorizontal: 5,
-    borderRadius: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    borderWidth: 1,
-  },
-  selectorButtonText: { flexShrink: 1, minWidth: 0, fontSize: 10, fontWeight: '800', textAlign: 'right' },
   toolsAttachmentButton: {
     width: 34,
     height: 36,

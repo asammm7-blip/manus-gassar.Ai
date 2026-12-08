@@ -84,8 +84,8 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
   });
   it('renders live model and connection selectors beside response tools', () => {
     const tree = render(ChatScreen);
-    expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && text(node).includes('local'))).toBe(true);
-    expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && text(node).includes('تلقائي'))).toBe(true);
+    expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && node.props.accessibilityLabel === 'اختيار النموذج النشط')).toBe(true);
+    expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && node.props.accessibilityLabel === 'اختيار وضع الاتصال')).toBe(true);
   });
   it('keeps response icon, model, connection, thinking, and web controls in one non-wrapping row', () => {
     const tree = render(ChatScreen);
