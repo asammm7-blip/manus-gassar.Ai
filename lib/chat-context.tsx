@@ -21,6 +21,7 @@ function makeController() {
   const repository = new ChatRepository(AsyncStorage);
   const controller: ChatController = new ChatController({ repository, uuid: () => Crypto.randomUUID(),
     activate: model => localModelManager.activateModel(model.id).then(() => undefined),
+    deactivate: () => localModelManager.deactivateModel(),
     cancelLocal: () => localModelManager.stopGeneration(),
     readSettings: (id, namespace) => getModelSettings(id, namespace),
     saveSettings: (id, settings, namespace) => saveModelSettings(id, settings, namespace),

@@ -4,6 +4,7 @@ import type { ChatAttachment, PreparedInlineAttachment } from '../../lib/attachm
 
 const id = z.string().min(1).max(256);
 const time = z.number().finite().nonnegative();
+const optionalTime = z.preprocess((value) => value == null ? undefined : value, time.optional());
 export const modelSettingsSchema = z.object({
   temperature: z.number().finite().min(0).max(2), topK: z.number().int().min(1).max(1000),
   topP: z.number().finite().min(0).max(1), minP: z.number().finite().min(0).max(1),
@@ -18,7 +19,7 @@ export const DEFAULT_MODEL_SETTINGS: ModelSettings = { temperature: 0.7, topK: 4
 const attachmentSchema = z.object({ id: id.optional(), type: z.enum(['camera', 'image', 'file', 'audio', 'video', 'link']),
   name: z.string().max(1024).optional(), data: z.object({ uri: z.string().max(8192).optional(),
     url: z.string().max(8192).optional(), name: z.string().max(1024).optional(),
-    mimeType: z.string().max(256).optional(), size: time.optional(), width: time.optional(), height: time.optional(), duration: time.optional(),
+    mimeType: z.string().max(256).optional(), size: optionalTime, width: optionalTime, height: optionalTime, duration: optionalTime,
   }) });
 const inlineSchema = z.object({ type: z.enum(['image', 'file', 'audio', 'video']), name: z.string().max(1024),
   mimeType: z.string().max(256), base64: z.string().max(28 * 1024 * 1024), text: z.string().max(2000000).optional() });

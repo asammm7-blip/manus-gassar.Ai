@@ -5,7 +5,7 @@ import { chatReducer, EMPTY_STORE, DEFAULT_MODEL_SETTINGS, conversationSchema, s
 import { buildRequest, type BuiltRequest } from '@/src/chat/request-builder';
 import { exportBackup, parseBackup, previewBackup } from '@/src/chat/backup';
 import type { LocalModel } from '@/lib/local-model-manager';
-import type { PreparedInlineAttachment, ChatAttachment } from '@/lib/attachment-service';
+import { normalizeAttachment, type PreparedInlineAttachment, type ChatAttachment } from '@/lib/attachment-service';
 const model: LocalModel = { id: 'local-model', name: 'Local', path: '/owned/model.gguf', size: 20, type: 'language', isLoaded: true, isActive: true, version: '1', description: '', source: 'local' };
 const cloud: LocalModel = { ...model, id: 'cloud-model', source: 'cloud', provider: 'gemini', remoteModel: 'configured-model', capabilities: { vision: true, thinking: false, tools: false, embeddings: false } };
 const conversation = (id = 'A', messages: Message[] = []): Conversation => ({ id, title: id, messages, model, createdAt: 1, updatedAt: 1, retention: 'saved' });
@@ -24,6 +24,22 @@ async function setup(generate: ChatDependencies['generate'] = vi.fn(async (_requ
   return { ...m, repo, c, generate: generate as any };
 }
 describe('production normalized reducer and selectors', () => {
+  it('normalizes null and invalid attachment metadata without losing valid values', () => {
+    expect(normalizeAttachment({ type: 'video', name: 'clip.mp4', data: {
+      uri: 'file:///clip.mp4', mimeType: 'video/mp4', size: null as any, width: -1 as any, height: 720, duration: null as any,
+    } })).toMatchObject({
+      name: 'clip.mp4', data: { size: undefined, width: undefined, height: 720, duration: undefined },
+    });
+  });
+
+  it('accepts legacy null attachment duration during schema hydration', () => {
+    const parsed = conversationSchema.safeParse(conversation('legacy', [{ ...user(), attachments: [{
+      type: 'video', name: 'clip.mp4', data: { uri: 'file:///clip.mp4', mimeType: 'video/mp4', duration: null as any },
+    }] }]));
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.messages[0].attachments?.[0].data.duration).toBeUndefined();
+  });
+
   it('separates embedded think tags from visible assistant content', () => {
     expect(separateEmbeddedReasoning('<think>اختيار الخطة</think>\nالنتيجة النهائية')).toEqual({
       text: 'النتيجة النهائية', reasoning: 'اختيار الخطة',
@@ -134,6 +150,31 @@ describe('production repository hydration and retention', () => {
   });
 });
 describe('production controller request ownership and branch semantics', () => {
+  it('persists a normalized attachment instead of failing on null duration', async () => {
+    const m = memory(); const repo = new ChatRepository(m.storage); let n = 0;
+    const c = new ChatController({ repository: repo, uuid: () => `attachment-${++n}`, generate: async () => 'answer', reader: {
+      extract: async () => [], inline: async () => [{ type: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'image-bytes' }],
+    } });
+    await c.switchIdentity({ kind: 'guest' }); c.restoreModel(cloud, 'online'); const id = c.createNewConversation();
+    const result = await c.sendMessage('صف الصورة', [{ type: 'image', name: 'photo.png', data: {
+      uri: 'file:///photo.png', mimeType: 'image/png', size: null as any, duration: null as any,
+    } }]);
+    expect(result.status).toBe('complete'); await repo.flush();
+    const saved = JSON.parse(m.values.get(dataKey('guest'))!);
+    expect(saved.conversations.find((item: Conversation) => item.id === id).messages[0].attachments[0].data).not.toHaveProperty('duration');
+  });
+
+  it('releases the previous local model before activating a different model', async () => {
+    const events: string[] = []; const m = memory(); const repo = new ChatRepository(m.storage);
+    const localTwo = { ...model, id: 'local-model-two' };
+    const c = new ChatController({ repository: repo, uuid: () => 'switch-id', generate: async () => 'answer',
+      activate: async (next) => { events.push(`activate:${next.id}`); }, deactivate: async () => { events.push('deactivate'); },
+    });
+    await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto'); await c.selectModel(cloud);
+    c.restoreModel(model, 'auto'); await c.selectModel(localTwo);
+    expect(events).toEqual(['deactivate', 'deactivate', 'activate:local-model-two']);
+  });
+
   it('admits once before deferred attachment reads, late A completion never lands in B', async () => {
     const network = deferred<string>(); const reading = deferred<{ name: string; text: string }[]>();
     const m = memory(); const repo = new ChatRepository(m.storage); const generate = vi.fn(() => network.promise); let n = 0;

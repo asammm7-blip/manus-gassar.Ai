@@ -52,15 +52,30 @@ const ALLOWED_MIME_TYPES = new Set([
 
 export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment {
   const data = attachment.data || {};
+  const safeNumber = (value: unknown): number | undefined => {
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+    return undefined;
+  };
+  const safeString = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined;
+  const name = safeString(attachment.name) || safeString(data.name) || 'مرفق';
+  const mimeType = safeString(data.mimeType);
   return {
     type: attachment.type,
-    name: attachment.name || data.name || 'مرفق',
+    name,
     data: {
       ...data,
-      name: attachment.name || data.name || 'مرفق',
-      mimeType: !data.mimeType || data.mimeType === 'application/octet-stream'
-        ? inferMimeType(data.name || attachment.name || '')
-        : data.mimeType,
+      uri: safeString(data.uri),
+      url: safeString(data.url),
+      name,
+      mimeType: !mimeType || mimeType === 'application/octet-stream' ? inferMimeType(name) : mimeType,
+      size: safeNumber(data.size),
+      width: safeNumber(data.width),
+      height: safeNumber(data.height),
+      duration: safeNumber(data.duration),
     },
   };
 }

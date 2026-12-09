@@ -3,7 +3,7 @@ import { ChatRepository, emptyEnvelope, namespaceFor, envelopeSchema, type DataI
 import { buildRequest, type BuiltRequest, type AttachmentReader, type RequestFeatures } from './request-builder';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
-import type { ChatAttachment, AttachmentProgressCallback } from '../../lib/attachment-service';
+import { normalizeAttachment, type ChatAttachment, type AttachmentProgressCallback } from '../../lib/attachment-service';
 import { StreamPacer } from './stream-pacer';
 export type ChatPhase = 'idle' | 'composing' | 'submitting' | 'thinking' | 'streaming' | 'cancelled' | 'error';
 export type SendResult = { status: 'complete'; accepted: true; requestId: string; conversationId: string; userMessageId: string; message: Message }
@@ -13,7 +13,7 @@ export interface ControllerState { store: ChatStore; hydrated: boolean; namespac
   modelSettings: ModelSettings; settingsByModel: Record<string, ModelSettings>; connectionMode: ConnectionMode; error: string | null;
   pending: { requestId: string; conversationId: string } | null; phase: ChatPhase; userMessages: string[]; warnings: string[]; }
 export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal, onDelta?: (delta: GenerationDelta) => void): Promise<string | { text: string; reasoning?: string }>;
-  cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; reader?: AttachmentReader;
+  cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; deactivate?(): Promise<void>; reader?: AttachmentReader;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
 
@@ -138,7 +138,10 @@ export class ChatController {
   async selectModel(model: LocalModel) {
     if (this.operation || this.modelLock) throw new Error('انتظر نهاية الطلب قبل تبديل النموذج.');
     modelSchema.parse(model); this.modelLock = true; const epoch = this.epoch; const namespace = this.state.namespace;
-    try { if (model.source !== 'cloud' && model.source !== 'mock') await this.deps.activate?.(model);
+    try {
+      const previous = this.state.activeModel;
+      if (previous && previous.id !== model.id && previous.source !== 'cloud' && previous.source !== 'mock') await this.deps.deactivate?.();
+      if (model.source !== 'cloud' && model.source !== 'mock') await this.deps.activate?.(model);
       if (epoch !== this.epoch) return;
       const settings = this.state.settingsByModel[model.id] ?? await this.deps.readSettings?.(model.id, namespace) ?? { ...DEFAULT_MODEL_SETTINGS };
       if (epoch !== this.epoch) return;
@@ -217,7 +220,10 @@ export class ChatController {
     const source = c.messages[index];
     if (input.kind !== 'send' && source?.role !== 'user') return { status: 'refused', accepted: false, reason: 'سؤال غير صالح' };
     const text = input.content ?? source?.content ?? ''; if (!text.trim()) return { status: 'refused', accepted: false, reason: 'اكتب رسالة أولاً.' };
-    const target: Message = input.kind === 'retry' || input.kind === 'regenerate' ? { ...source } : { id: this.deps.uuid(), role: 'user', content: text, timestamp: Date.now(), attachments: input.attachments ?? source?.attachments };
+    const attachments = (input.attachments ?? source?.attachments)?.map(normalizeAttachment);
+    const target: Message = input.kind === 'retry' || input.kind === 'regenerate'
+      ? { ...source, attachments: source?.attachments?.map(normalizeAttachment) }
+      : { id: this.deps.uuid(), role: 'user', content: text, timestamp: Date.now(), ...(attachments ? { attachments } : {}) };
     if (input.kind === 'edit' && source?.attachmentSnapshot && JSON.stringify(target.attachments ?? []) === JSON.stringify(source.attachments ?? [])) target.attachmentSnapshot = source.attachmentSnapshot;
     const op = { requestId: this.deps.uuid(), conversationId: c.id, epoch: this.epoch, abort: new AbortController(), route: undefined as BuiltRequest['route'] | undefined };
     this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null }); // synchronous before FIRST await
