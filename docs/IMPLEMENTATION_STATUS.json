@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baselineCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-10T23:08:34Z",
+  "updatedAt": "2026-12-10T23:11:05Z",
   "currentStage": "04-oauth-session-hardening",
   "statusVocabulary": [
     "pending",
@@ -31,26 +31,26 @@
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
-    "sourceCheckpoint": "03-ui-accessibility-title-search-checkpoint-verified",
-    "lastProvenSourceCommit": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
+    "sourceCheckpoint": "04-oauth-mobile-post-body-no-store-source-tested",
+    "lastProvenSourceCommit": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
     "stage02ImplementationCommit": "containing-commit",
     "verifyCommand": "pnpm verify",
     "verifyResult": {
       "status": "passed",
-      "verifiedCommit": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
+      "verifiedCommit": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
       "typescript": "passed",
-      "tests": "241 passed in 33 files",
+      "tests": "244 passed in 35 files",
       "syncTests": "40 passed",
       "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
       "serverBuild": "passed",
       "diffCheck": "passed"
     },
-    "githubMainSha": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
+    "githubMainSha": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
     "workingTreeVerification": {
-      "baseCommit": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
+      "fullVerifyBaseCommit": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
       "verifiedAt": "2026-12-10T23:07:13Z",
-      "status": "passed-with-uncommitted-oauth-transport-changes",
-      "typescript": "passed",
+      "status": "oauth-code-committed-and-synced",
+      "sourceCommit": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
       "tests": "244 passed in 35 files",
       "syncTests": "40 passed",
       "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
@@ -60,7 +60,7 @@
       "nativeDevice": "not-tested"
     },
     "oauthTransportEvidence": {
-      "status": "source-tested-checkpoint-pending",
+      "status": "committed-source-tested-synced",
       "client": "lib/_core/api.ts sends code/state in POST JSON body",
       "server": "server/_core/oauth.ts accepts POST only at /api/oauth/mobile",
       "responseHeaders": [
@@ -77,7 +77,19 @@
         "revocation set is process-memory only",
         "JWT expiry is one year",
         "local AsyncStorage accounts remain separate"
-      ]
+      ],
+      "checkpoint": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe"
+    },
+    "sourceCommitValidation": {
+      "commit": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
+      "checks": [
+        "check",
+        "test",
+        "test:sync",
+        "lint"
+      ],
+      "remoteSha": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
+      "syncStatus": "success"
     }
   },
   "auditIds": {
