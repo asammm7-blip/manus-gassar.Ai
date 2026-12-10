@@ -120,6 +120,38 @@ function dataUrlParts(url: string): { mimeType: string; base64: string } | null 
   return match ? { mimeType: match[1].toLowerCase(), base64: match[2].replace(/\s/g, "") } : null;
 }
 
+function normalizeFileUri(uri: string): string | null {
+  try {
+    const decoded = decodeURIComponent(uri);
+    if (!/^file:\/\/\//i.test(decoded) || decoded.includes("\\") || decoded.includes("\0")) return null;
+    const path = decoded.slice("file://".length);
+    if (!path.startsWith("/")) return null;
+    const segments: string[] = [];
+    for (const segment of path.split("/")) {
+      if (!segment || segment === ".") continue;
+      if (segment === "..") {
+        if (!segments.length) return null;
+        segments.pop();
+      } else {
+        segments.push(segment);
+      }
+    }
+    return `file:///${segments.join("/")}`;
+  } catch {
+    return null;
+  }
+}
+
+function isWithinAppStorage(uri: string, roots: Array<string | null>): boolean {
+  const target = normalizeFileUri(uri);
+  if (!target) return false;
+  return roots.some((root) => {
+    if (!root) return false;
+    const normalizedRoot = normalizeFileUri(root);
+    return Boolean(normalizedRoot && target.startsWith(`${normalizedRoot.replace(/\/$/, "")}/`));
+  });
+}
+
 export class LocalModelServer {
   readonly ready: Promise<void>;
   private settings = { ...DEFAULT_SERVER_SETTINGS };
@@ -266,6 +298,7 @@ export class LocalModelServer {
       if (Platform.OS === "android") {
         const native = await import("gassar-device-telemetry");
         await native.updateServerService(url, false, settings.overlayEnabled);
+        if (epoch !== this.epoch) throw new Error("تم إلغاء تشغيل الخادم.");
       }
       this.update({
         status: "running",
@@ -309,10 +342,16 @@ export class LocalModelServer {
       }
     });
     this.servers = [];
-    if (Platform.OS === "android")
-      this.nativeStopping = import("gassar-device-telemetry")
-        .then((native) => native.stopServerService())
+    if (Platform.OS === "android") {
+      const pendingStart = this.starting;
+      this.nativeStopping = this.nativeStopping
+        .then(async () => {
+          await pendingStart?.then(() => undefined, () => undefined);
+          const native = await import("gassar-device-telemetry");
+          await native.stopServerService();
+        })
         .catch(() => undefined);
+    }
     this.update({
       status: "stopped",
       port: this.settings.port,
@@ -404,6 +443,12 @@ export class LocalModelServer {
         if (typeof source !== "string") throw new Error("يجب إرسال الملف كـ Data URL أو مسار file:// محلي.");
         let encoded = dataUrlParts(source);
         if (!encoded && /^file:\/\//i.test(source)) {
+          if (!isWithinAppStorage(source, [FileSystem.cacheDirectory, FileSystem.documentDirectory]))
+            throw new Error("يُسمح بالوصول فقط إلى الملفات داخل مساحة تخزين التطبيق.");
+          const info = await FileSystem.getInfoAsync(source);
+          if (!info.exists || info.isDirectory || !Number.isFinite(info.size))
+            throw new Error("تعذر التحقق من الملف المحلي.");
+          if (info.size > 20 * 1024 * 1024) throw new Error("المستند أكبر من الحد المحلي 20 MB.");
           const base64 = await FileSystem.readAsStringAsync(source, { encoding: FileSystem.EncodingType.Base64 });
           encoded = { mimeType, base64 };
         }
@@ -434,6 +479,12 @@ export class LocalModelServer {
         continue;
       }
       if (/^file:\/\//i.test(source)) {
+        if (!isWithinAppStorage(source, [FileSystem.cacheDirectory, FileSystem.documentDirectory]))
+          throw new Error("يُسمح بالوصول فقط إلى الملفات داخل مساحة تخزين التطبيق.");
+        const info = await FileSystem.getInfoAsync(source);
+        if (!info.exists || info.isDirectory || !Number.isFinite(info.size))
+          throw new Error("تعذر التحقق من الوسيط المحلي.");
+        if (info.size > 12 * 1024 * 1024) throw new Error("الوسيط أكبر من الحد المحلي 12 MB.");
         if (isAudio) result.push({ type: "input_audio", input_audio: { format: part.input_audio.format, url: source } });
         else result.push({ type: "image_url", image_url: { url: source } });
         continue;
@@ -456,7 +507,12 @@ export class LocalModelServer {
       return;
     }
     this.sockets.add(socket);
-    let bytes = new Uint8Array(0);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    let scannedHeaderBytes = 0;
+    let separatorMatch = 0;
+    let headerByteLength: number | null = null;
+    let expectedRequestBytes: number | null = null;
     let handled = false;
     let closed = false;
     const timer = setTimeout(() => {
@@ -481,17 +537,63 @@ export class LocalModelServer {
       try {
         const next =
           typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
-        if (bytes.length + next.length > this.settings.maxBodyBytes + 16384)
+        if (totalBytes + next.length > this.settings.maxBodyBytes + 16388)
           throw new Error("Request body too large");
-        const joined = new Uint8Array(bytes.length + next.length);
-        joined.set(bytes);
-        joined.set(next, bytes.length);
-        bytes = joined;
-        const request = parseHttpRequest(new TextDecoder().decode(bytes), this.settings.maxBodyBytes);
-        if (!request) return;
+        const previousTotal = totalBytes;
+        totalBytes += next.length;
+        chunks.push(next);
+        const combine = (length: number) => {
+          const result = new Uint8Array(length);
+          let offset = 0;
+          for (const part of chunks) {
+            if (offset >= length) break;
+            const count = Math.min(part.length, length - offset);
+            result.set(part.subarray(0, count), offset);
+            offset += count;
+          }
+          return result;
+        };
+        if (headerByteLength === null) {
+          const delimiter = [13, 10, 13, 10];
+          for (let index = 0; index < next.length; index++) {
+            const value = next[index];
+            scannedHeaderBytes++;
+            if (value === delimiter[separatorMatch]) separatorMatch++;
+            else separatorMatch = value === delimiter[0] ? 1 : 0;
+            if (separatorMatch === delimiter.length) {
+              headerByteLength = previousTotal + index + 1;
+              break;
+            }
+            if (scannedHeaderBytes > 16388) throw new Error("Request headers too large");
+          }
+        }
+        if (headerByteLength === null) return;
+        if (expectedRequestBytes === null) {
+          const header = new TextDecoder().decode(combine(headerByteLength));
+          const partial = parseHttpRequest(header, this.settings.maxBodyBytes);
+          if (partial) expectedRequestBytes = headerByteLength;
+          else {
+            const separator = header.indexOf("\r\n\r\n");
+            const contentLengthLine = header
+              .slice(0, separator)
+              .split("\r\n")
+              .slice(1)
+              .find((line) => line.slice(0, line.indexOf(":")).trim().toLowerCase() === "content-length");
+            const bodyLength = contentLengthLine
+              ? Number(contentLengthLine.slice(contentLengthLine.indexOf(":") + 1).trim())
+              : 0;
+            expectedRequestBytes = headerByteLength + bodyLength;
+          }
+        }
+        if (totalBytes < expectedRequestBytes) return;
+        const request = parseHttpRequest(
+          new TextDecoder().decode(combine(expectedRequestBytes)),
+          this.settings.maxBodyBytes,
+        );
+        if (!request) throw new Error("Incomplete HTTP request body");
         handled = true;
         clearTimeout(timer);
-        bytes = new Uint8Array(0);
+        chunks.length = 0;
         void this.route(request, socket, token, dashboard, epoch).catch(
           (error) => {
             if (this.inferenceSocket === socket) this.inferenceSocket = null;
@@ -509,6 +611,7 @@ export class LocalModelServer {
       } catch (error) {
         handled = true;
         clearTimeout(timer);
+        chunks.length = 0;
         socket.end(httpResponse(400, { error: { message: String(error) } }));
       }
     });
@@ -520,6 +623,10 @@ export class LocalModelServer {
     dashboard: boolean,
     epoch: number,
   ) {
+    let clientDisconnected = false;
+    socket.on("close", () => {
+      clientDisconnected = true;
+    });
     const origin = request.headers.origin;
     const send = (status: number, body: unknown) =>
       socket.end(httpResponse(status, body, false, origin));
@@ -666,26 +773,6 @@ export class LocalModelServer {
     // Reserve the single inference slot before attachment materialization yields.
     this.inferenceSocket = socket;
     const createdMediaPaths: string[] = [];
-    let history: { role: "user" | "assistant"; content: string | GgufContentPart[] }[];
-    let userContent: string | GgufContentPart[];
-    try {
-      history = await Promise.all(messages
-        .slice(0, -1)
-        .filter((message) => message.role !== "system")
-        .map(async (message) => ({
-          role: message.role as "user" | "assistant",
-          content: await this.materializeContent(message.content, createdMediaPaths),
-        })));
-      userContent = await this.materializeContent(latestContent, createdMediaPaths);
-    } catch (error) {
-      await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
-      throw error;
-    }
-    if (epoch !== this.epoch || this.state.status !== "running") {
-      await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
-      if (this.inferenceSocket === socket) this.inferenceSocket = null;
-      return;
-    }
     const system =
       body.system ||
       messages
@@ -700,18 +787,39 @@ export class LocalModelServer {
       body.temperature ??
       body.options?.temperature ??
       this.settings.temperature;
-    if (
-      !Number.isInteger(maxTokens) ||
-      maxTokens < 1 ||
-      maxTokens > 4096 ||
-      !Number.isFinite(temperature) ||
-      temperature < 0 ||
-      temperature > 2
-    )
-      throw new Error("Invalid generation parameters");
     const openai = request.path.startsWith("/v1");
     const stream = body.stream ?? !openai;
-    if (typeof stream !== "boolean") throw new Error("stream must be boolean");
+    let history: { role: "user" | "assistant"; content: string | GgufContentPart[] }[];
+    let userContent: string | GgufContentPart[];
+    try {
+      history = await Promise.all(messages
+        .slice(0, -1)
+        .filter((message) => message.role !== "system")
+        .map(async (message) => ({
+          role: message.role as "user" | "assistant",
+          content: await this.materializeContent(message.content, createdMediaPaths),
+        })));
+      userContent = await this.materializeContent(latestContent, createdMediaPaths);
+      if (clientDisconnected || epoch !== this.epoch || this.state.status !== "running") {
+        await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+        if (this.inferenceSocket === socket) this.inferenceSocket = null;
+        return;
+      }
+      if (
+        !Number.isInteger(maxTokens) ||
+        maxTokens < 1 ||
+        maxTokens > 4096 ||
+        !Number.isFinite(temperature) ||
+        temperature < 0 ||
+        temperature > 2
+      )
+        throw new Error("Invalid generation parameters");
+      if (typeof stream !== "boolean") throw new Error("stream must be boolean");
+    } catch (error) {
+      await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+      if (this.inferenceSocket === socket) this.inferenceSocket = null;
+      throw error;
+    }
     const modelName = activeModel?.name || "gassar-local";
     const id = `chatcmpl-${Crypto.randomUUID()}`;
     const started = Date.now();
