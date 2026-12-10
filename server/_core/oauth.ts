@@ -138,15 +138,16 @@ export function registerOAuthRoutes(app: Express) {
   });
 
   app.post("/api/auth/logout", async (req: Request, res: Response) => {
-    const authHeader = req.headers.authorization || req.headers.Authorization;
-    const bearer = typeof authHeader === "string" && authHeader.startsWith("Bearer ")
-      ? authHeader.slice("Bearer ".length).trim()
-      : undefined;
-    const cookieToken = req.headers.cookie?.match(new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`))?.[1];
-    await sdk.revokeSessionToken(bearer || cookieToken);
     const cookieOptions = getSessionCookieOptions(req);
-    res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-    res.json({ success: true });
+    try {
+      await sdk.revokeRequestSession(req);
+      res.clearCookie(COOKIE_NAME, cookieOptions);
+      res.json({ success: true });
+    } catch (error) {
+      logger.error("Session revocation failed", error);
+      res.clearCookie(COOKIE_NAME, cookieOptions);
+      res.status(503).json({ error: "Session revocation unavailable" });
+    }
   });
 
   // Get current authenticated user - works with both cookie (web) and Bearer token (mobile)

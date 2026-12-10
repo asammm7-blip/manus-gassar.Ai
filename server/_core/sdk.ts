@@ -26,8 +26,6 @@ export type SessionPayload = {
   name: string;
 };
 
-const revokedSessionIds = new Set<string>();
-
 const EXCHANGE_TOKEN_PATH = `/webdev.v1.WebDevAuthPublicService/ExchangeToken`;
 const GET_USER_INFO_PATH = `/webdev.v1.WebDevAuthPublicService/GetUserInfo`;
 const GET_USER_INFO_WITH_JWT_PATH = `/webdev.v1.WebDevAuthPublicService/GetUserInfoWithJwt`;
@@ -165,20 +163,38 @@ class SDKServer {
     payload: SessionPayload,
     options: { expiresInMs?: number } = {},
   ): Promise<string> {
+    if (!isNonEmptyString(payload.openId) || !isNonEmptyString(payload.appId)) {
+      throw new Error("AUTH_SESSION_CLAIMS_INVALID");
+    }
+    if (payload.name !== undefined && typeof payload.name !== "string") {
+      throw new Error("AUTH_SESSION_NAME_INVALID");
+    }
     const issuedAt = Date.now();
     const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
+    if (!Number.isFinite(expiresInMs) || expiresInMs <= 0) {
+      throw new Error("AUTH_SESSION_EXPIRY_INVALID");
+    }
     const expirationSeconds = Math.floor((issuedAt + expiresInMs) / 1000);
+    const jti = randomUUID();
     const secretKey = this.getSessionSecret();
 
-    return new SignJWT({
+    const token = await new SignJWT({
       openId: payload.openId,
       appId: payload.appId,
-      name: payload.name,
+      name: payload.name ?? "",
     })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-      .setJti(randomUUID())
+      .setJti(jti)
+      .setIssuedAt(Math.floor(issuedAt / 1000))
       .setExpirationTime(expirationSeconds)
       .sign(secretKey);
+
+    await db.createAuthSession({
+      jti,
+      openId: payload.openId,
+      expiresAt: new Date(expirationSeconds * 1000),
+    });
+    return token;
   }
 
   async verifySession(
@@ -191,18 +207,19 @@ class SDKServer {
       const { payload } = await jwtVerify(cookieValue, secretKey, {
         algorithms: ["HS256"],
       });
-      const { openId, appId, name, jti } = payload as Record<string, unknown>;
+      const { openId, appId, name, jti, exp } = payload as Record<string, unknown>;
 
-      if (!isNonEmptyString(jti) || revokedSessionIds.has(jti)) return null;
+      if (!isNonEmptyString(jti) || typeof exp !== "number" || !Number.isFinite(exp)) return null;
 
-      if (!isNonEmptyString(openId) || !isNonEmptyString(appId) || appId !== ENV.appId || !isNonEmptyString(name)) {
+      if (!isNonEmptyString(openId) || !isNonEmptyString(appId) || appId !== ENV.appId) {
         return null;
       }
+      if (!(await db.isAuthSessionActive(jti, openId))) return null;
 
       return {
         openId,
         appId,
-        name,
+        name: typeof name === "string" ? name : "",
       };
     } catch (error) {
       logger.debug("Session verification failed", { error: error instanceof Error ? error.message : "unknown" });
@@ -212,12 +229,30 @@ class SDKServer {
 
   async revokeSessionToken(token: string | undefined | null): Promise<void> {
     if (!token) return;
+    let payload: Record<string, unknown>;
     try {
-      const { payload } = await jwtVerify(token, this.getSessionSecret(), { algorithms: ["HS256"] });
-      if (typeof payload.jti === "string") revokedSessionIds.add(payload.jti);
+      const result = await jwtVerify(token, this.getSessionSecret(), { algorithms: ["HS256"] });
+      payload = result.payload as Record<string, unknown>;
     } catch {
       // Logout is idempotent and must not reveal token validity.
+      return;
     }
+    if (!isNonEmptyString(payload.jti) || !isNonEmptyString(payload.openId)
+      || payload.appId !== ENV.appId) return;
+    await db.revokeAuthSession(payload.jti, payload.openId);
+  }
+
+  getSessionTokenFromRequest(req: Request): string | undefined {
+    const authHeader = req.headers.authorization || req.headers.Authorization;
+    if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.slice("Bearer ".length).trim();
+      if (token) return token;
+    }
+    return this.parseCookies(req.headers.cookie).get(COOKIE_NAME);
+  }
+
+  async revokeRequestSession(req: Request): Promise<void> {
+    await this.revokeSessionToken(this.getSessionTokenFromRequest(req));
   }
 
   async getUserInfoWithJwt(jwtToken: string): Promise<GetUserInfoWithJwtResponse> {
@@ -243,15 +278,7 @@ class SDKServer {
   }
 
   async authenticateRequest(req: Request): Promise<User> {
-    // Regular authentication flow
-    const authHeader = req.headers.authorization || req.headers.Authorization;
-    let token: string | undefined;
-    if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
-      token = authHeader.slice("Bearer ".length).trim();
-    }
-
-    const cookies = this.parseCookies(req.headers.cookie);
-    const sessionCookie = token || cookies.get(COOKIE_NAME);
+    const sessionCookie = this.getSessionTokenFromRequest(req);
     const session = await this.verifySession(sessionCookie);
 
     if (!session) {

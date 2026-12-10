@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "baselineCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-10T23:11:05Z",
-  "currentStage": "04-oauth-session-hardening",
+  "updatedAt": "2026-12-10T23:42:19Z",
+  "currentStage": "05-persistent-auth-sessions",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -31,27 +31,27 @@
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
-    "sourceCheckpoint": "04-oauth-mobile-post-body-no-store-source-tested",
-    "lastProvenSourceCommit": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
+    "sourceCheckpoint": "05-persistent-auth-sessions-source-tested",
+    "lastProvenSourceCommit": "containing-commit",
     "stage02ImplementationCommit": "containing-commit",
     "verifyCommand": "pnpm verify",
     "verifyResult": {
       "status": "passed",
-      "verifiedCommit": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
+      "verifiedCommit": "containing-commit",
       "typescript": "passed",
-      "tests": "244 passed in 35 files",
+      "tests": "253 passed in 36 files",
       "syncTests": "40 passed",
       "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
       "serverBuild": "passed",
       "diffCheck": "passed"
     },
-    "githubMainSha": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
+    "githubMainSha": "pending-checkpoint-hook",
     "workingTreeVerification": {
-      "fullVerifyBaseCommit": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
-      "verifiedAt": "2026-12-10T23:07:13Z",
-      "status": "oauth-code-committed-and-synced",
-      "sourceCommit": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
-      "tests": "244 passed in 35 files",
+      "fullVerifyBaseCommit": "c442dc68592652c496c41c0fca2c132f7bf1dc30",
+      "verifiedAt": "2026-12-10T23:41:45Z",
+      "status": "persistent-auth-sessions-source-tested-awaiting-checkpoint-sync",
+      "sourceCommit": "containing-commit",
+      "tests": "253 passed in 36 files",
       "syncTests": "40 passed",
       "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
       "serverBuild": "passed",
@@ -73,23 +73,42 @@
         "tests/oauth-routes.test.ts"
       ],
       "remaining": [
-        "OAuth state is deterministic base64 of redirect URI without a nonce",
-        "revocation set is process-memory only",
+        "OAuth state is deterministic base64 of redirect URI without a nonce; provider state contract remains pending",
         "JWT expiry is one year",
         "local AsyncStorage accounts remain separate"
       ],
       "checkpoint": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe"
     },
     "sourceCommitValidation": {
-      "commit": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
+      "commit": "containing-commit",
       "checks": [
         "check",
         "test",
         "test:sync",
         "lint"
       ],
-      "remoteSha": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe",
-      "syncStatus": "success"
+      "remoteSha": "pending-checkpoint-hook",
+      "syncStatus": "pending-checkpoint-hook"
+    },
+    "persistentSessionEvidence": {
+      "status": "source-tested-migration-generated-not-applied",
+      "schema": "drizzle/schema.ts: auth_sessions stores jti, openId, expiresAt, revokedAt, createdAt; JWT text is not stored",
+      "migration": "drizzle/0001_auth_sessions.sql generated with Drizzle; DATABASE_URL absent and migration not applied",
+      "databaseOperations": "server/db.ts creates sessions, checks active/unexpired/unrevoked rows, and revokes by jti and openId",
+      "sessionBehavior": "server/_core/sdk.ts fails closed on missing session storage, missing numeric exp, wrong appId, missing record, expiry, or revocation; empty name is accepted",
+      "logout": "REST and tRPC revoke the durable session; both clear the cookie even when storage fails",
+      "tests": [
+        "tests/auth.sessions.test.ts",
+        "tests/auth.logout.test.ts",
+        "tests/oauth-routes.test.ts"
+      ],
+      "targetedTests": "13 passed in 3 files",
+      "remaining": [
+        "Apply migration and run MySQL integration tests with an explicitly configured DATABASE_URL",
+        "Existing JWTs lack auth_sessions rows and will require users to sign in again",
+        "JWT expiry remains one year; OAuth state nonce/provider contract and expired-session cleanup remain open"
+      ],
+      "checkpoint": "containing-commit"
     }
   },
   "auditIds": {
@@ -1081,39 +1100,44 @@
       "title": "عقد JWT يقبل تطبيقاً مختلفاً وغياب الانتهاء، ويرفض جلسة يصدرها بنفسه",
       "audit": "docs/audits/2026-11-07/08-backend.md",
       "status": "implemented-source-tested",
-      "sourceValidation": "passed-targeted-tests",
+      "sourceValidation": "passed-targeted-tests-and-pnpm-verify",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
       "evidence": [
-        "lib/_core/logger.ts",
-        "src/chat/context-budget.ts",
-        "tests/cloud-model-service.test.ts",
-        "tests/local-server-safety.test.ts"
+        "server/_core/sdk.ts",
+        "tests/auth.sessions.test.ts"
       ],
       "remaining": [
-        "JWT verifies HS256, appId, exp, required claims and jti"
+        "JWT claims and issuer-created sessions are covered with a mocked session store; MySQL integration remains untested"
       ],
       "implementationCommit": "containing-commit",
-      "implementedInStage": "03-security-and-context-foundation"
+      "implementedInStage": "05-persistent-auth-sessions"
     },
     "BE-06": {
       "title": "الخروج يمسح كوكي العميل ولا يبطل JWT ذي العمر الطويل",
       "audit": "docs/audits/2026-11-07/08-backend.md",
       "status": "partially-implemented-source-tested",
-      "sourceValidation": "passed-targeted-tests",
+      "sourceValidation": "passed-targeted-tests-and-pnpm-verify",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
       "evidence": [
-        "lib/_core/logger.ts",
-        "src/chat/context-budget.ts",
-        "tests/cloud-model-service.test.ts",
-        "tests/local-server-safety.test.ts"
+        "drizzle/schema.ts",
+        "drizzle/0001_auth_sessions.sql",
+        "server/db.ts",
+        "server/_core/sdk.ts",
+        "server/_core/oauth.ts",
+        "server/routers.ts",
+        "tests/auth.sessions.test.ts",
+        "tests/auth.logout.test.ts",
+        "tests/oauth-routes.test.ts"
       ],
       "remaining": [
-        "logout revokes jti in current process; persistent revocation store remains pending"
+        "Migration generated but not applied; DATABASE_URL is absent and MySQL integration is untested",
+        "Existing JWTs without auth_sessions records will be rejected after deployment; plan user reauthentication",
+        "One-year JWT expiry and expired-session cleanup policy remain open"
       ],
       "implementationCommit": "containing-commit",
-      "implementedInStage": "03-security-and-context-foundation"
+      "implementedInStage": "05-persistent-auth-sessions"
     },
     "BE-07": {
       "title": "سجلات التشخيص في مسار OAuth قد تسجل بيانات اعتماد وهوية",

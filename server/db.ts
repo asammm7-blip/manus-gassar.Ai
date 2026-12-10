@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { authSessions, InsertUser, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -87,6 +87,39 @@ export async function getUserByOpenId(openId: string) {
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
 
   return result.length > 0 ? result[0] : undefined;
+}
+
+export async function createAuthSession(session: { jti: string; openId: string; expiresAt: Date }): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("AUTH_SESSION_STORE_UNAVAILABLE");
+  await db.insert(authSessions).values(session);
+}
+
+export async function isAuthSessionActive(jti: string, openId: string, now = new Date()): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  const matches = await db.select({ jti: authSessions.jti })
+    .from(authSessions)
+    .where(and(
+      eq(authSessions.jti, jti),
+      eq(authSessions.openId, openId),
+      isNull(authSessions.revokedAt),
+      gt(authSessions.expiresAt, now),
+    ))
+    .limit(1);
+  return matches.length > 0;
+}
+
+export async function revokeAuthSession(jti: string, openId: string, revokedAt = new Date()): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("AUTH_SESSION_STORE_UNAVAILABLE");
+  await db.update(authSessions)
+    .set({ revokedAt })
+    .where(and(
+      eq(authSessions.jti, jti),
+      eq(authSessions.openId, openId),
+      isNull(authSessions.revokedAt),
+    ));
 }
 
 // TODO: add feature queries here as your schema grows.

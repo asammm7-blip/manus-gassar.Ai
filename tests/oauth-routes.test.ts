@@ -7,7 +7,7 @@ const dependencies = vi.hoisted(() => ({
     exchangeCodeForToken: vi.fn(),
     getUserInfo: vi.fn(),
     createSessionToken: vi.fn(),
-    revokeSessionToken: vi.fn(),
+    revokeRequestSession: vi.fn(),
     authenticateRequest: vi.fn(),
   },
   getUserByOpenId: vi.fn(),
@@ -40,6 +40,7 @@ describe("OAuth mobile exchange route", () => {
       loginMethod: "google",
     });
     dependencies.sdk.createSessionToken.mockResolvedValue("session-token-fixture");
+    dependencies.sdk.revokeRequestSession.mockResolvedValue(undefined);
     dependencies.getUserByOpenId.mockResolvedValue({
       id: 7,
       openId: "provider-user-fixture",
@@ -86,5 +87,26 @@ describe("OAuth mobile exchange route", () => {
 
     expect(response.status).toBe(404);
     expect(dependencies.sdk.exchangeCodeForToken).not.toHaveBeenCalled();
+  });
+
+  it("revokes the request session and clears its cookie on logout", async () => {
+    const response = await fetch(`${baseUrl}/api/auth/logout`, { method: "POST" });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(dependencies.sdk.revokeRequestSession).toHaveBeenCalledOnce();
+    expect(response.headers.get("set-cookie")).toContain("Expires=");
+    expect(response.headers.get("set-cookie")).not.toContain("Max-Age");
+  });
+
+  it("reports unavailable revocation and still clears the cookie", async () => {
+    dependencies.sdk.revokeRequestSession.mockRejectedValue(new Error("database unavailable"));
+
+    const response = await fetch(`${baseUrl}/api/auth/logout`, { method: "POST" });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toContain("Expires=");
+    expect(response.headers.get("set-cookie")).not.toContain("Max-Age");
+    expect(await response.json()).toEqual({ error: "Session revocation unavailable" });
   });
 });
