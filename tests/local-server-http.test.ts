@@ -72,6 +72,19 @@ describe('local server HTTP integration with mocked GGUF', () => {
     expect(response.status).toBe(200); expect((await response.json()).choices[0].message.content).toBe('مرحباً');
     expect(server.getState().metrics).toMatchObject({ activeSessions: 0, totalTokens: 7, tokensPerSecond: 14, totalRequests: 1 });
   });
+  it('rejects a concurrent inference while the first request is being prepared', async () => {
+    const url = `${server.getState().url}/v1/chat/completions`;
+    const request = () => fetch(url, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const materialize = vi.spyOn(server as any, 'materializeContent').mockImplementation(async () => { await gate; return 'hi'; });
+    const first = request();
+    await vi.waitFor(() => expect(materialize).toHaveBeenCalled());
+    const second = await request();
+    expect(second.status).toBe(429);
+    release();
+    expect((await first).status).toBe(200);
+  });
   it.each(['/api/chat', '/api/generate'])('supports Ollama non-streaming %s', async path => {
     const response = await fetch(`${server.getState().url}${path}`, { method: 'POST', headers: auth(), body: JSON.stringify({ stream: false, prompt: 'hi', messages: [{ role: 'user', content: 'hi' }] }) });
     expect(response.status).toBe(200); expect((await response.json()).done).toBe(true);
@@ -80,6 +93,19 @@ describe('local server HTTP integration with mocked GGUF', () => {
     const response = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: 'hi' }] }) });
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     expect(await response.text()).toContain('data: [DONE]');
+  });
+  it('uses the requesting permitted origin for preflight and streaming responses', async () => {
+    const origin = 'http://localhost:8097';
+    const preflight = await fetch(`${server.getState().url}/v1/chat/completions`, {
+      method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' },
+    });
+    expect(preflight.headers.get('access-control-allow-origin')).toBe(origin);
+    const response = await fetch(`${server.getState().url}/v1/chat/completions`, {
+      method: 'POST', headers: { ...auth(), Origin: origin },
+      body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: 'hi' }] }),
+    });
+    expect(response.headers.get('access-control-allow-origin')).toBe(origin);
+    await response.text();
   });
   it('streams Ollama NDJSON with a final done record', async () => {
     const response = await fetch(`${server.getState().url}/api/chat`, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });

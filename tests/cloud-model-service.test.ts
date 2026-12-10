@@ -127,6 +127,41 @@ describe('CloudModelService', () => {
     expect(forbiddenFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('includes historical user images in OpenAI Responses input', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('openai-key');
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) => ({ ok: true, json: async () => ({ output_text: 'reply' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await new CloudModelService().generateResponse({
+      provider: 'openai', model: 'gpt-6.2-astra', userMessage: 'current',
+      history: [{ role: 'user', content: 'old question', attachments: [{ type: 'image', name: 'old.png', mimeType: 'image/png', base64: 'historic-image-data' }] }],
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
+    expect(body.input[0]).toMatchObject({ role: 'user', content: [
+      { type: 'input_text', text: 'old question' },
+      { type: 'input_image', image_url: 'data:image/png;base64,historic-image-data' },
+    ] });
+  });
+
+  it('does not retry a transient stream failure after exposing a delta', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}\n'));
+        setTimeout(() => controller.error(new TypeError('network connection lost')), 0);
+      },
+    });
+    const fetchMock = vi.fn(async () => ({ ok: true, body: stream }));
+    vi.stubGlobal('fetch', fetchMock);
+    const onDelta = vi.fn();
+
+    await expect(new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'stream', onDelta }))
+      .rejects.toThrow('network connection lost');
+    expect(onDelta).toHaveBeenCalledWith({ text: 'partial' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('stops waiting for a retry when the request is aborted', async () => {
     vi.useFakeTimers();
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');

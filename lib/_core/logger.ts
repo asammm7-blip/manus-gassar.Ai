@@ -2,16 +2,21 @@ type LogValue = unknown;
 
 const SENSITIVE_KEY = /(authorization|cookie|set-cookie|token|secret|password|api[-_]?key|code|state|body|headers|user|email)/i;
 
+function sanitizeText(value: string): string {
+  return value
+    .replace(/([?&](?:key|token|code|state|sessionToken|api[_-]?key)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]');
+}
+
 function redact(value: LogValue, key?: string): LogValue {
   if (key && SENSITIVE_KEY.test(key)) return '[REDACTED]';
-  if (value == null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+  if (typeof value === 'string') return sanitizeText(value);
+  if (value == null || typeof value === 'number' || typeof value === 'boolean') {
     return value;
   }
   if (value instanceof Error) return {
     name: value.name,
-    message: value.message
-      .replace(/([?&](?:key|token|code|state|sessionToken|api[_-]?key)=)[^&\s]+/gi, '$1[REDACTED]')
-      .replace(/Bearer\s+[^\s]+/gi, 'Bearer [REDACTED]'),
+    message: sanitizeText(value.message),
   };
   if (Array.isArray(value)) return value.map((item) => redact(item));
   if (typeof value === 'object') {

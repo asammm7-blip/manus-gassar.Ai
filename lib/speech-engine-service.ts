@@ -122,9 +122,10 @@ export async function checkLocalSpeechRecognition(): Promise<LocalSpeechCheck> {
   let arabicLocaleAvailable = false;
   try {
     const locales = await ExpoSpeechRecognitionModule.getSupportedLocales({});
-    arabicLocale = locales.installedLocales?.find((locale) => /^ar(?:-|$)/i.test(locale))
-      ?? locales.locales?.find((locale) => /^ar(?:-|$)/i.test(locale));
-    arabicLocaleAvailable = Boolean(arabicLocale);
+    const installedArabicLocale = locales.installedLocales?.find((locale) => /^ar(?:-|$)/i.test(locale));
+    const supportedArabicLocale = locales.locales?.find((locale) => /^ar(?:-|$)/i.test(locale));
+    arabicLocale = installedArabicLocale ?? supportedArabicLocale;
+    arabicLocaleAvailable = Boolean(installedArabicLocale);
   } catch {
     // Locale enumeration is unavailable on Android 12 and older.
   }

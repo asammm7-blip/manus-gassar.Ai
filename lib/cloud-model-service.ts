@@ -371,11 +371,17 @@ export class CloudModelService {
     const apiKey = await getStoredApiKey(keyName(options.provider));
     if (!apiKey) throw new Error(`لم يتم حفظ مفتاح ${providerLabels[options.provider]}`);
 
+    let emittedDelta = false;
+    const attemptOptions: CloudGenerationOptions = options.onDelta
+      ? { ...options, onDelta: (delta) => { emittedDelta = true; options.onDelta?.(delta); } }
+      : options;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.generateOnce(apiKey, options);
+        return await this.generateOnce(apiKey, attemptOptions);
       } catch (error) {
         if (options.signal?.aborted) throw new Error('تم إلغاء طلب النموذج السحابي.');
+        // Retrying after visible output would append a duplicate second attempt.
+        if (emittedDelta) throw error;
         if (attempt >= MAX_GENERATION_RETRIES || !isTransientGenerationError(error)) throw error;
         await waitBeforeRetry(attempt, options.signal);
       }
@@ -446,7 +452,15 @@ export class CloudModelService {
   private async generateOpenAIResponses(apiKey: string, options: CloudGenerationOptions): Promise<string | CloudGenerationResult> {
     const input = [
       ...(options.systemPrompt ? [{ role: 'system', content: [{ type: 'input_text', text: options.systemPrompt }] }] : []),
-      ...(options.history || []).map((message) => ({ role: message.role, content: [{ type: message.role === 'user' ? 'input_text' : 'output_text', text: message.content }] })),
+      ...(options.history || []).map((message) => ({
+        role: message.role,
+        content: [
+          { type: message.role === 'user' ? 'input_text' : 'output_text', text: message.content },
+          ...(message.role === 'user' ? (message.attachments || []).filter((attachment) => attachment.type === 'image').map((attachment) => ({
+            type: 'input_image', image_url: `data:${attachment.mimeType};base64,${attachment.base64}`,
+          })) : []),
+        ],
+      })),
       { role: 'user', content: [{ type: 'input_text', text: options.userMessage }, ...(options.attachments || []).filter((a) => a.type === 'image').map((a) => ({ type: 'input_image', image_url: `data:${a.mimeType};base64,${a.base64}` }))] },
     ];
     const response = await fetchWithTimeout('https://api.openai.com/v1/responses', {

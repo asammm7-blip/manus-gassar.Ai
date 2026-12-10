@@ -225,10 +225,20 @@ export class LocalModelManager {
     if (!info.exists || info.isDirectory) throw new Error('ملف mmproj غير موجود أو المسار مجلد');
     const sourceName = originalName || projectorPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'mmproj.gguf';
     if (getModelExtension(sourceName) !== 'gguf') throw new Error('يجب اختيار ملف Projector بصيغة GGUF');
+    const validationError = validateModelMetadata(sourceName, info.size);
+    if (validationError) throw new Error(validationError);
+    await this.assertResourceBudget(info.size, !this.isOwnedPersistentPath(projectorPath));
     const stablePath = await this.copyToPersistentStorage(
       projectorPath,
       `mmproj-${model.id}-${sanitizeModelFileName(sourceName)}`,
     );
+    const stableInfo = await FileSystem.getInfoAsync(stablePath);
+    const stableValidationError = validateModelMetadata(sourceName, 'size' in stableInfo ? stableInfo.size : undefined);
+    if (!stableInfo.exists || stableInfo.isDirectory || stableValidationError) {
+      await FileSystem.deleteAsync(stablePath, { idempotent: true }).catch(() => undefined);
+      throw new Error(stableValidationError || 'تعذر التحقق من نسخة Projector المنسوخة.');
+    }
+    const previousProjector = model.multimodalProjector;
     model.multimodalProjector = stablePath;
     model.capabilities = {
       vision: true,
@@ -238,7 +248,16 @@ export class LocalModelManager {
       audioInput: model.capabilities?.audioInput ?? false,
       multimodalProjector: stablePath,
     };
-    await this.saveModelsToStorage();
+    try {
+      await this.saveModelsToStorage();
+    } catch (error) {
+      model.multimodalProjector = previousProjector;
+      await FileSystem.deleteAsync(stablePath, { idempotent: true }).catch(() => undefined);
+      throw error;
+    }
+    if (previousProjector && previousProjector !== stablePath && this.isOwnedPersistentPath(previousProjector)) {
+      await FileSystem.deleteAsync(previousProjector, { idempotent: true });
+    }
   }
 
   async activateModel(modelId: string): Promise<void> {

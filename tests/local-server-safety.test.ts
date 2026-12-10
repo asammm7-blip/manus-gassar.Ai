@@ -25,6 +25,12 @@ describe('local server safety', () => {
   it('includes authorization preflight headers', () => {
     expect(httpResponse(200, { ok: true })).toContain('Access-Control-Allow-Headers: Authorization, Content-Type');
   });
+  it('varies response CORS for a permitted local origin without reflecting arbitrary origins', () => {
+    expect(httpResponse(200, { ok: true }, false, 'http://localhost:9090'))
+      .toContain('Access-Control-Allow-Origin: http://localhost:9090');
+    expect(httpResponse(200, { ok: true }, false, 'https://evil.example'))
+      .not.toContain('Access-Control-Allow-Origin: https://evil.example');
+  });
   it('rejects oversized headers', () => {
     expect(() => parseHttpRequest('x'.repeat(17000))).toThrow();
   });

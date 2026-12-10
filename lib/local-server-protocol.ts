@@ -52,7 +52,8 @@ export function httpResponse(
   status: number,
   body: unknown,
   html = false,
+  origin?: string,
 ): string {
   const payload = html ? String(body) : JSON.stringify(body);
-  return `HTTP/1.1 ${status} ${status === 200 ? "OK" : "Error"}\r\nContent-Type: ${html ? "text/html" : "application/json"}; charset=utf-8\r\nContent-Length: ${new TextEncoder().encode(payload).byteLength}\r\n${corsHeaders}Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n${payload}`;
+  return `HTTP/1.1 ${status} ${status === 200 ? "OK" : "Error"}\r\nContent-Type: ${html ? "text/html" : "application/json"}; charset=utf-8\r\nContent-Length: ${new TextEncoder().encode(payload).byteLength}\r\n${getCorsHeaders(origin)}Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n${payload}`;
 }

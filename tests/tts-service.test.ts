@@ -38,6 +38,11 @@ afterEach(() => {
 });
 
 describe('tts-service cancellation', () => {
+  it('does not speak when the user has disabled TTS', async () => {
+    await speakResponse('new response', { ...settings, enabled: false });
+    expect(speechState.speak).not.toHaveBeenCalled();
+  });
+
   it('stops a long response without starting its remaining chunks', async () => {
     const pending = speakResponse('x'.repeat(501), settings);
     await vi.waitFor(() => expect(speechState.speak).toHaveBeenCalledTimes(1));

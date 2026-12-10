@@ -134,7 +134,7 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
 export async function speakResponseFor(id: string | null, text: string, settings?: TtsSettings): Promise<void> {
   const resolved = settings ?? await getTtsSettings();
   const spokenText = cleanTextForSpeech(text);
-  if (!spokenText || resolved.volume <= 0) return;
+  if (!resolved.enabled || !spokenText || resolved.volume <= 0) return;
 
   const generation = ++speechGeneration;
   await Speech.stop();

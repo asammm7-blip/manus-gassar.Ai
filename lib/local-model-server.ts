@@ -7,7 +7,7 @@ import { localModelManager } from "@/lib/local-model-manager";
 import {
   parseHttpRequest,
   httpResponse,
-  corsHeaders,
+  getCorsHeaders,
   type HttpRequest,
 } from "@/lib/local-server-protocol";
 import {
@@ -141,6 +141,7 @@ export class LocalModelServer {
   private nativeStopping: Promise<void> = Promise.resolve();
   private epoch = 0;
   private ownsGeneration = false;
+  private inferenceSocket: Socket | null = null;
   constructor() {
     this.ready = this.loadSettings();
   }
@@ -297,6 +298,7 @@ export class LocalModelServer {
     if (this.ownsGeneration)
       void localModelManager.stopGeneration().catch(() => undefined);
     this.ownsGeneration = false;
+    this.inferenceSocket = null;
     this.sockets.forEach((socket) => socket.destroy());
     this.sockets.clear();
     this.servers.forEach((server) => {
@@ -492,6 +494,7 @@ export class LocalModelServer {
         bytes = new Uint8Array(0);
         void this.route(request, socket, token, dashboard, epoch).catch(
           (error) => {
+            if (this.inferenceSocket === socket) this.inferenceSocket = null;
             if (!closed)
               socket.end(
                 httpResponse(400, {
@@ -517,14 +520,15 @@ export class LocalModelServer {
     dashboard: boolean,
     epoch: number,
   ) {
+    const origin = request.headers.origin;
     const send = (status: number, body: unknown) =>
-      socket.end(httpResponse(status, body));
+      socket.end(httpResponse(status, body, false, origin));
     if (request.method === "OPTIONS") {
       send(200, { ok: true });
       return;
     }
     if (request.method === "GET" && request.path === "/") {
-      socket.end(httpResponse(200, dashboardHtml(), true));
+      socket.end(httpResponse(200, dashboardHtml(), true, origin));
       return;
     }
     if (
@@ -596,7 +600,7 @@ export class LocalModelServer {
       send(404, { error: { message: "Endpoint not found" } });
       return;
     }
-    if (this.state.metrics.activeSessions || localModelManager.isGenerating()) {
+    if (this.inferenceSocket || this.state.metrics.activeSessions || localModelManager.isGenerating()) {
       send(429, {
         error: { message: "Model busy; retry after current generation" },
       });
@@ -659,6 +663,8 @@ export class LocalModelServer {
       throw new Error("النموذج الحالي لا يعلن دعم الصوت المدخل مع Projector فعّال.");
     }
     const prompt = textContent(latestContent);
+    // Reserve the single inference slot before attachment materialization yields.
+    this.inferenceSocket = socket;
     const createdMediaPaths: string[] = [];
     let history: { role: "user" | "assistant"; content: string | GgufContentPart[] }[];
     let userContent: string | GgufContentPart[];
@@ -674,6 +680,11 @@ export class LocalModelServer {
     } catch (error) {
       await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
       throw error;
+    }
+    if (epoch !== this.epoch || this.state.status !== "running") {
+      await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+      if (this.inferenceSocket === socket) this.inferenceSocket = null;
+      return;
     }
     const system =
       body.system ||
@@ -716,7 +727,7 @@ export class LocalModelServer {
     });
     if (stream)
       socket.write(
-        `HTTP/1.1 200 OK\r\nContent-Type: ${openai ? "text/event-stream" : "application/x-ndjson"}; charset=utf-8\r\n${corsHeaders}Cache-Control: no-cache\r\nConnection: close\r\n\r\n`,
+        `HTTP/1.1 200 OK\r\nContent-Type: ${openai ? "text/event-stream" : "application/x-ndjson"}; charset=utf-8\r\n${getCorsHeaders(origin)}Cache-Control: no-cache\r\nConnection: close\r\n\r\n`,
       );
     const timeout = setTimeout(() => {
       finished = true;
@@ -835,6 +846,7 @@ export class LocalModelServer {
         this.ownsGeneration = false;
         this.updateMetrics({ activeSessions: 0 });
       }
+      if (this.inferenceSocket === socket) this.inferenceSocket = null;
     }
   }
 }

@@ -237,6 +237,16 @@ export default function VoiceScreen() {
     router.back();
   }, [router]);
 
+  const replayResponse = useCallback(async () => {
+    if (Platform.OS === 'web' || !aiResponse) return;
+    try {
+      const settings = await getTtsSettings();
+      await speakResponse(aiResponse, settings);
+    } catch (error) {
+      Alert.alert('تعذر تشغيل الرد الصوتي', error instanceof Error ? error.message : 'تحقق من إعدادات محرك تحويل النص إلى كلام.');
+    }
+  }, [aiResponse]);
+
   const getStateLabel = () => {
     switch (voiceState) {
       case 'idle': return 'اضغط للتحدث';
@@ -335,7 +345,7 @@ export default function VoiceScreen() {
           <TouchableOpacity style={styles.endControl} onPress={endSession} accessibilityLabel="إنهاء المحادثة الصوتية">
             <MaterialIcons name="call-end" size={22} color="#FFFFFF" />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => { if (Platform.OS !== 'web' && aiResponse) void getTtsSettings().then((settings) => speakResponse(aiResponse, settings)); }} accessibilityLabel="إعادة تشغيل الرد الصوتي">
+          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => void replayResponse()} accessibilityLabel="إعادة تشغيل الرد الصوتي">
             <MaterialIcons name="volume-up" size={22} color="#7C4DFF" />
             <Text style={[styles.voiceControlText, { color: isDark ? '#E8EAED' : '#202124' }]}>إعادة الرد</Text>
           </TouchableOpacity>
@@ -374,9 +384,7 @@ export default function VoiceScreen() {
               {aiResponse}
             </Text>
             <View style={styles.responseActions}>
-              <TouchableOpacity style={styles.responseAction} onPress={() => {
-                if (Platform.OS !== 'web') void getTtsSettings().then((settings) => speakResponse(aiResponse, settings));
-              }}>
+              <TouchableOpacity style={styles.responseAction} onPress={() => void replayResponse()}>
                 <MaterialIcons name="volume-up" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
               </TouchableOpacity>
               <TouchableOpacity style={styles.responseAction} onPress={handleSendToChat}>
