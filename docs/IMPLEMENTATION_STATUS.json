@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baselineCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-10T23:42:19Z",
+  "updatedAt": "2026-12-10T23:45:49Z",
   "currentStage": "05-persistent-auth-sessions",
   "statusVocabulary": [
     "pending",
@@ -32,12 +32,12 @@
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
     "sourceCheckpoint": "05-persistent-auth-sessions-source-tested",
-    "lastProvenSourceCommit": "containing-commit",
+    "lastProvenSourceCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
     "stage02ImplementationCommit": "containing-commit",
     "verifyCommand": "pnpm verify",
     "verifyResult": {
       "status": "passed",
-      "verifiedCommit": "containing-commit",
+      "verifiedCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
       "typescript": "passed",
       "tests": "253 passed in 36 files",
       "syncTests": "40 passed",
@@ -45,12 +45,12 @@
       "serverBuild": "passed",
       "diffCheck": "passed"
     },
-    "githubMainSha": "pending-checkpoint-hook",
+    "githubMainSha": "8b491726e9d2b79b15130f161f0fa0828d36573e",
     "workingTreeVerification": {
       "fullVerifyBaseCommit": "c442dc68592652c496c41c0fca2c132f7bf1dc30",
-      "verifiedAt": "2026-12-10T23:41:45Z",
-      "status": "persistent-auth-sessions-source-tested-awaiting-checkpoint-sync",
-      "sourceCommit": "containing-commit",
+      "verifiedAt": "2026-12-10T23:43:43Z",
+      "status": "persistent-auth-sessions-source-tested-committed-and-synced",
+      "sourceCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
       "tests": "253 passed in 36 files",
       "syncTests": "40 passed",
       "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
@@ -80,15 +80,15 @@
       "checkpoint": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe"
     },
     "sourceCommitValidation": {
-      "commit": "containing-commit",
+      "commit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
       "checks": [
         "check",
         "test",
         "test:sync",
         "lint"
       ],
-      "remoteSha": "pending-checkpoint-hook",
-      "syncStatus": "pending-checkpoint-hook"
+      "remoteSha": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "syncStatus": "success"
     },
     "persistentSessionEvidence": {
       "status": "source-tested-migration-generated-not-applied",
@@ -108,7 +108,7 @@
         "Existing JWTs lack auth_sessions rows and will require users to sign in again",
         "JWT expiry remains one year; OAuth state nonce/provider contract and expired-session cleanup remain open"
       ],
-      "checkpoint": "containing-commit"
+      "checkpoint": "8b491726e9d2b79b15130f161f0fa0828d36573e"
     }
   },
   "auditIds": {
@@ -1110,7 +1110,7 @@
       "remaining": [
         "JWT claims and issuer-created sessions are covered with a mocked session store; MySQL integration remains untested"
       ],
-      "implementationCommit": "containing-commit",
+      "implementationCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
       "implementedInStage": "05-persistent-auth-sessions"
     },
     "BE-06": {
@@ -1136,7 +1136,7 @@
         "Existing JWTs without auth_sessions records will be rejected after deployment; plan user reauthentication",
         "One-year JWT expiry and expired-session cleanup policy remain open"
       ],
-      "implementationCommit": "containing-commit",
+      "implementationCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
       "implementedInStage": "05-persistent-auth-sessions"
     },
     "BE-07": {
