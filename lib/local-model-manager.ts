@@ -140,6 +140,12 @@ export class LocalModelManager {
   }
 
   async selectModel(modelPath: string, originalName?: string): Promise<void> {
+    const operation = this.activationQueue.then(() => this.selectModelInternal(modelPath, originalName));
+    this.activationQueue = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private async selectModelInternal(modelPath: string, originalName?: string): Promise<void> {
     try {
       await this.ready;
       this.updateState({
@@ -206,6 +212,12 @@ export class LocalModelManager {
   }
 
   async selectProjector(modelId: string, projectorPath: string, originalName?: string): Promise<void> {
+    const operation = this.activationQueue.then(() => this.selectProjectorInternal(modelId, projectorPath, originalName));
+    this.activationQueue = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private async selectProjectorInternal(modelId: string, projectorPath: string, originalName?: string): Promise<void> {
     await this.ready;
     const model = this.models.get(modelId);
     if (!model) throw new Error('نموذج GGUF غير موجود');
@@ -323,7 +335,8 @@ export class LocalModelManager {
     }
     if (!context || !selectedProfile) throw new Error(`تعذر تهيئة نموذج GGUF بكل خطط الذاكرة المتاحة: ${String(lastError)}`);
 
-    if (model.multimodalProjector) {
+    try {
+      if (model.multimodalProjector) {
       const projectorInfo = await FileSystem.getInfoAsync(model.multimodalProjector);
       if (!projectorInfo.exists || projectorInfo.isDirectory) {
         throw new Error('ملف mmproj المرتبط غير موجود؛ أعد ربط Projector بالنموذج.');
@@ -348,14 +361,19 @@ export class LocalModelManager {
         vision: Boolean(support?.vision ?? true),
         multimodalProjector: model.multimodalProjector,
       };
-    }
+      }
 
-    this.modelCache.set(model.id, {
-      context,
-      info,
-      loadedAt: Date.now(),
-    });
-    this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 100 });
+      this.modelCache.set(model.id, {
+        context,
+        info,
+        loadedAt: Date.now(),
+      });
+      this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 100 });
+    } catch (error) {
+      this.modelCache.delete(model.id);
+      await context.release().catch(() => undefined);
+      throw error;
+    }
   }
 
   private async ensureStableModelPath(model: LocalModel): Promise<void> {
@@ -522,6 +540,12 @@ export class LocalModelManager {
   getActiveSessionInfo(): GgufModelInfo | null { return this.activeModel ? this.modelCache.get(this.activeModel.id)?.info ?? null : null; }
 
   async deactivateModel(): Promise<void> {
+    const operation = this.activationQueue.then(() => this.deactivateModelInternal());
+    this.activationQueue = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private async deactivateModelInternal(): Promise<void> {
     if (this.generating) throw new Error('أوقف التوليد الجاري قبل تفريغ النموذج من الذاكرة.');
     if (!this.activeModel) return;
     const modelId = this.activeModel.id;
@@ -536,9 +560,15 @@ export class LocalModelManager {
   }
 
   async deleteModel(modelId: string): Promise<void> {
+    const operation = this.activationQueue.then(() => this.deleteModelInternal(modelId));
+    this.activationQueue = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private async deleteModelInternal(modelId: string): Promise<void> {
     const model = this.models.get(modelId);
     if (!model) return;
-    if (this.activeModel?.id === modelId) await this.deactivateModel();
+    if (this.activeModel?.id === modelId) await this.deactivateModelInternal();
     const cached = this.modelCache.get(modelId);
     if (cached) await cached.context.release();
     this.modelCache.delete(modelId);
