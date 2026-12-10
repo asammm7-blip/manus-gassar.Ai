@@ -277,7 +277,7 @@ export default function VoiceScreen() {
   }, [conversationId, createNewConversation, handsFreeEnabled, isMuted, selectConversation, sendMessage, transcript]);
 
   useEffect(() => {
-    if (handsFreeEnabled && finalTranscriptPendingRef.current && transcript && voiceState === 'listening') {
+    if (handsFreeEnabled && finalTranscriptPendingRef.current && transcript && (voiceState === 'listening' || voiceState === 'idle')) {
       void handleSendVoiceMessage();
     }
   }, [handsFreeEnabled, handleSendVoiceMessage, transcript, voiceState]);
