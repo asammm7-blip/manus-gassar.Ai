@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baselineCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-10T22:01:16.820779+00:00",
+  "updatedAt": "2026-12-10T22:59:07Z",
   "currentStage": "03-security-and-context-foundation",
   "statusVocabulary": [
     "pending",
@@ -32,19 +32,33 @@
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
     "sourceCheckpoint": "security-context-foundation-implemented-source-tests-passing",
-    "lastProvenSourceCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
+    "lastProvenSourceCommit": "d5fc11ee347fab15890c143c72fff3cd64fb813d",
     "stage02ImplementationCommit": "containing-commit",
     "verifyCommand": "pnpm verify",
     "verifyResult": {
       "status": "passed",
+      "verifiedCommit": "d5fc11ee347fab15890c143c72fff3cd64fb813d",
       "typescript": "passed",
-      "tests": "232 passed in 31 files",
+      "tests": "239 passed in 33 files",
       "syncTests": "40 passed",
       "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
       "serverBuild": "passed",
       "diffCheck": "passed"
     },
-    "githubMainSha": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6"
+    "githubMainSha": "d5fc11ee347fab15890c143c72fff3cd64fb813d",
+    "workingTreeVerification": {
+      "baseCommit": "d5fc11ee347fab15890c143c72fff3cd64fb813d",
+      "verifiedAt": "2026-12-10T22:56:41Z",
+      "status": "passed-with-uncommitted-ui-and-search-changes",
+      "typescript": "passed",
+      "tests": "241 passed in 33 files",
+      "syncTests": "40 passed",
+      "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
+      "serverBuild": "passed",
+      "diffCheck": "passed",
+      "nativeBuild": "not-run-android-sdk-unavailable",
+      "nativeDevice": "not-tested"
+    }
   },
   "auditIds": {
     "BLD-001": {
@@ -1316,5 +1330,6 @@
       "04 chunk provenance/aggregate memory/disk limits"
     ],
     "advancedSamplers": "disabled-until-stage03-supported-backend-mapping"
-  }
+  },
+  "countsAsOfCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6"
 }

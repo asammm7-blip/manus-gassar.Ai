@@ -92,6 +92,11 @@ describe('production normalized reducer and selectors', () => {
     expect(selectConversations(s, { favorite: true }).map(c => c.id)).toEqual(['2']);
     expect(selectConversations(s, { archived: true, query: '3' }).map(c => c.id)).toEqual(['3']);
   });
+  it('supports session-title-only search without changing the default content search', () => {
+    const s = chatReducer(EMPTY_STORE, { type: 'hydrate', conversations: [conversation('جلسة عامة', [user('u', 'عبارة خاصة')])] });
+    expect(selectConversations(s, { query: 'عبارة خاصة', queryScope: 'title' })).toEqual([]);
+    expect(selectConversations(s, { query: 'عبارة خاصة' }).map(c => c.id)).toEqual(['جلسة عامة']);
+  });
   it('rejects bad activeVersion/duplicate message IDs and malformed times', () => {
     expect(conversationSchema.safeParse(conversation('A', [{ ...assistant(), versions: ['a'], activeVersion: 2 }])).success).toBe(false);
     expect(conversationSchema.safeParse(conversation('A', [user(), user()])).success).toBe(false);

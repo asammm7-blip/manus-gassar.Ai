@@ -69,10 +69,12 @@ export function chatReducer(state: ChatStore, action: ChatAction): ChatStore {
   else next = { ...old, ...action.patch, id: old.id, updatedAt: Date.now() };
   return { ...state, byId: { ...state.byId, [old.id]: next } };
 }
-export function selectConversations(store: ChatStore, options: { query?: string; favorite?: boolean; archived?: boolean; limit?: number } = {}): Conversation[] {
+export function selectConversations(store: ChatStore, options: { query?: string; queryScope?: 'all' | 'title'; favorite?: boolean; archived?: boolean; limit?: number } = {}): Conversation[] {
   const query = options.query?.trim().toLocaleLowerCase();
   return Object.values(store.byId).filter(c => Boolean(c.archived) === Boolean(options.archived) && (!options.favorite || c.favorite)
-    && (!query || [c.title, ...c.messages.map(m => m.content)].some(text => text.toLocaleLowerCase().includes(query))))
+    && (!query || (options.queryScope === 'title'
+      ? c.title.toLocaleLowerCase().includes(query)
+      : [c.title, ...c.messages.map(m => m.content)].some(text => text.toLocaleLowerCase().includes(query)))))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
     .slice(0, options.limit ?? Infinity);
 }

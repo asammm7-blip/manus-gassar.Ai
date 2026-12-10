@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { DEFAULT_MODEL_SETTINGS } from '@/src/chat/chat-data';
+import HomeScreen from '@/app/(tabs)/index';
 import ChatScreen from '@/app/chat/[id]';
 import ModelSettingsScreen from '@/app/model-settings/index';
 const m = vi.hoisted(() => ({ context: {} as any, params: { id: 'B' } as any, alert: vi.fn(), share: vi.fn(),
@@ -15,12 +16,13 @@ vi.mock('react', async original => {
 vi.mock('react-native', () => ({ View: 'View', Text: 'Text', ScrollView: 'ScrollView', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity',
   ActivityIndicator: 'ActivityIndicator', FlatList: 'FlatList', KeyboardAvoidingView: 'KeyboardAvoidingView', Modal: 'Modal',
   Animated: { View: 'Animated.View', Value: class { value: number; constructor(value: number) { this.value = value; } setValue(value: number) { this.value = value; } }, timing: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }), parallel: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }) },
-  StyleSheet: { create: (v: any) => v, absoluteFill: {} }, Platform: { OS: 'android' }, Keyboard: { dismiss: vi.fn() }, Alert: { alert: m.alert }, Share: { share: m.share } }));
+  StyleSheet: { create: (v: any) => v, absoluteFill: {} }, Dimensions: { get: () => ({ width: 390, height: 844 }) }, Platform: { OS: 'android' }, Keyboard: { dismiss: vi.fn() }, Alert: { alert: m.alert }, Share: { share: m.share } }));
 vi.mock('expo-router', () => ({ useLocalSearchParams: () => m.params, useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
 vi.mock('@expo/vector-icons', () => ({ MaterialIcons: 'MaterialIcons' }));
 vi.mock('expo-linear-gradient', () => ({ LinearGradient: 'LinearGradient' }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
-vi.mock('@/hooks/use-colors', () => ({ useColors: () => ({ background: '#FFFFFF', foreground: '#111', muted: '#555' }) }));
+vi.mock('@/hooks/use-colors', () => ({ useColors: () => ({ background: '#F8F9FA', foreground: '#202124', muted: '#5F6368', surface: '#FFFFFF', surfaceVariant: '#EEF2FF', border: '#DADCE0', tint: '#4285F4', secondary: '#7C4DFF', inputBg: '#FFFFFF' }) }));
+vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => 'light' }));
 vi.mock('@/lib/chat-context', () => ({ useChatContext: () => m.context }));
 vi.mock('@/lib/app-settings-context', () => ({ useAppSettings: () => ({ fontScaleFactor: 1, fontFamilyValue: undefined }) }));
 vi.mock('expo-speech-recognition', () => ({ useSpeechRecognitionEvent: vi.fn(), ExpoSpeechRecognitionModule: { abort: vi.fn() } }));
@@ -38,9 +40,11 @@ vi.mock('@/lib/local-model-manager', () => ({
   },
 }));
 vi.mock('@/components/screen-container', () => ({ ScreenContainer: 'ScreenContainer' }));
+vi.mock('@/components/sidebar-drawer', () => ({ SidebarDrawer: 'SidebarDrawer' }));
 vi.mock('@/components/model-dropdown', () => ({ ModelDropdown: 'ModelDropdown' }));
 vi.mock('@/components/connection-mode-dropdown', () => ({ ConnectionModeDropdown: 'ConnectionModeDropdown' }));
 vi.mock('@/components/media-menu', () => ({ MediaMenu: 'MediaMenu' }));
+vi.mock('@/components/model-loading-modal', () => ({ ModelLoadingModal: 'ModelLoadingModal' }));
 vi.mock('@/components/attachment-preview', () => ({ AttachmentPreview: 'AttachmentPreview' }));
 vi.mock('@/components/assistant-message-actions', () => ({ AssistantMessageActions: 'AssistantMessageActions' }));
 vi.mock('@/components/user-message-actions', () => ({ UserMessageActions: 'UserMessageActions' }));
@@ -65,8 +69,19 @@ beforeEach(() => {
     selectConversation: vi.fn(), updateMessage: vi.fn(), regenerateResponse: vi.fn(), retryMessage: vi.fn(), editUserMessage: vi.fn(), sendMessage: vi.fn(),
     selectModel: vi.fn(), setConnectionMode: vi.fn().mockResolvedValue(undefined), cancelGeneration: vi.fn(), restoreBranch: vi.fn(), createNewConversation: vi.fn(), deleteConversation: vi.fn(), renameConversation: vi.fn(),
     toggleConversationPinned: vi.fn(), toggleConversationFavorite: vi.fn(), toggleConversationArchived: vi.fn(), updateModelSettings: vi.fn().mockResolvedValue(undefined) };
+  m.context.listConversations = vi.fn(() => []);
 });
 describe('production stage02 screen callbacks (not native rendering proof)', () => {
+  it('home exposes the model entry point and labeled primary controls', () => {
+    const tree = render(HomeScreen);
+    expect(tree.some((node) => node.props?.accessibilityLabel === 'فتح النماذج لإضافة نموذج أو تنزيله')).toBe(true);
+    expect(tree.some((node) => node.props?.accessibilityLabel === 'فتح القائمة الجانبية')).toBe(true);
+    expect(tree.some((node) => node.props?.accessibilityLabel === 'إرفاق صورة أو ملف أو وسائط')).toBe(true);
+    expect(tree.some((node) => node.props?.accessibilityLabel === 'فتح الإملاء الصوتي')).toBe(true);
+    expect(tree.some((node) => node.props?.accessibilityLabel?.startsWith('اختيار النموذج. الحالي:'))).toBe(true);
+    expect(tree.some((node) => node.props?.accessibilityLabel?.startsWith('وضع الاتصال:'))).toBe(true);
+    expect(tree.find((node) => node.props?.accessibilityLabel === 'فتح القائمة الجانبية')?.props.style.width).toBe(44);
+  });
   it('A pending locks generation globally, hides reply actions, and only A route renders loading indicators', () => {
     m.context.state.currentConversation.messages[0].generationStatus = 'pending';
     let tree = render(ChatScreen); expect(tree.find(n => n.type === ('AssistantMessageActions' as any))).toBeUndefined();
