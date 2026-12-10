@@ -207,8 +207,12 @@ export default function VoiceScreen() {
         if (result.status === 'complete') {
           setTranscript('');
           setAiResponse(result.message.content);
-          if (Platform.OS !== 'web') {
+          if (Platform.OS !== 'web' && !isMuted) {
             const ttsSettings = await getTtsSettings();
+            if (!ttsSettings.enabled) {
+              setVoiceState('idle');
+              return;
+            }
             startedSpeaking = true;
             setVoiceState('speaking');
             await speakResponse(result.message.content, ttsSettings);
@@ -216,12 +220,15 @@ export default function VoiceScreen() {
           } else setVoiceState('idle');
         }
         else Alert.alert('لم يكتمل الطلب', result.reason);
-      } catch { Alert.alert('خطأ', 'تعذر إرسال النص؛ أعد المحاولة.'); }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        Alert.alert('تعذر تشغيل المحادثة الصوتية', detail || 'تعذر إرسال النص أو تشغيل محرك الكلام؛ أعد المحاولة.');
+      }
       finally { if (!startedSpeaking) setVoiceState('idle'); }
     } else {
       Alert.alert('تنبيه', 'يرجى التحدث أولاً');
     }
-  }, [conversationId, createNewConversation, selectConversation, sendMessage, transcript]);
+  }, [conversationId, createNewConversation, isMuted, selectConversation, sendMessage, transcript]);
 
   const toggleMute = useCallback(() => {
     if (isMuted) { setIsMuted(false); return; }
