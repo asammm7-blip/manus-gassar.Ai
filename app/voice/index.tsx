@@ -24,6 +24,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
 import { checkLocalSpeechRecognition, getPreferredArabicRecognitionLocale } from '@/lib/speech-engine-service';
 import { normalizeArabicTranscript, selectBestTranscript } from '@/lib/voice/speech-result';
+import { LiveVoiceConversationEngine } from '@/lib/voice/live-voice-conversation-engine';
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
 
@@ -38,7 +39,13 @@ export default function VoiceScreen() {
   const [aiResponse, setAiResponse] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
+  const [handsFreeEnabled] = useState(true);
   const speechSessionRef = useRef(false);
+  const liveVoiceEngineRef = useRef(new LiveVoiceConversationEngine());
+  const liveSessionIdRef = useRef<string | null>(null);
+  const liveTurnIdRef = useRef(0);
+  const finalTranscriptPendingRef = useRef(false);
+  const autoResumeRef = useRef(false);
 
   // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -57,6 +64,7 @@ export default function VoiceScreen() {
     if (event.isFinal) {
       setTranscript(result);
       setInterimTranscript('');
+      finalTranscriptPendingRef.current = true;
     } else {
       setInterimTranscript(result);
     }
@@ -166,6 +174,9 @@ export default function VoiceScreen() {
         ]);
         return;
       }
+      const sessionId = liveSessionIdRef.current ?? `voice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      liveSessionIdRef.current = sessionId;
+      liveVoiceEngineRef.current.start(sessionId);
       speechSessionRef.current = true;
       setVoiceState('listening');
       const recognitionLocale = Platform.OS === 'android' ? await getPreferredArabicRecognitionLocale() : 'ar-SA';
@@ -189,6 +200,13 @@ export default function VoiceScreen() {
     }
   }, [isMuted, state.connectionMode, voiceState]);
 
+  useEffect(() => {
+    if (voiceState === 'idle' && autoResumeRef.current && handsFreeEnabled && !isMuted) {
+      autoResumeRef.current = false;
+      void toggleRecording();
+    }
+  }, [handsFreeEnabled, isMuted, toggleRecording, voiceState]);
+
   const handleSendToChat = useCallback(() => {
     if (transcript) {
       let convId = conversationId;
@@ -211,6 +229,15 @@ export default function VoiceScreen() {
       }
       if (!convId) return;
       selectConversation(convId);
+      const sessionId = liveSessionIdRef.current;
+      if (sessionId && finalTranscriptPendingRef.current) {
+        try {
+          liveTurnIdRef.current = liveVoiceEngineRef.current.beginTurn(sessionId).turnId;
+        } catch {
+          finalTranscriptPendingRef.current = false;
+        }
+      }
+      finalTranscriptPendingRef.current = false;
       setVoiceState('processing');
       let startedSpeaking = false;
       try {
@@ -221,12 +248,20 @@ export default function VoiceScreen() {
           if (Platform.OS !== 'web' && !isMuted) {
             const ttsSettings = await getTtsSettings();
             if (!ttsSettings.enabled) {
+              if (handsFreeEnabled && liveSessionIdRef.current) autoResumeRef.current = true;
               setVoiceState('idle');
               return;
             }
             startedSpeaking = true;
+            if (liveSessionIdRef.current) {
+              try { liveVoiceEngineRef.current.beginSpeaking(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* stale session is handled by the UI state */ }
+            }
             setVoiceState('speaking');
             await speakResponse(result.message.content, ttsSettings);
+            if (liveSessionIdRef.current) {
+              try { liveVoiceEngineRef.current.finishSpeaking(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* cleanup remains best effort */ }
+            }
+            if (handsFreeEnabled) autoResumeRef.current = true;
             setVoiceState('idle');
           } else setVoiceState('idle');
         }
@@ -239,7 +274,13 @@ export default function VoiceScreen() {
     } else {
       Alert.alert('تنبيه', 'يرجى التحدث أولاً');
     }
-  }, [conversationId, createNewConversation, isMuted, selectConversation, sendMessage, transcript]);
+  }, [conversationId, createNewConversation, handsFreeEnabled, isMuted, selectConversation, sendMessage, transcript]);
+
+  useEffect(() => {
+    if (handsFreeEnabled && finalTranscriptPendingRef.current && transcript && voiceState === 'listening') {
+      void handleSendVoiceMessage();
+    }
+  }, [handsFreeEnabled, handleSendVoiceMessage, transcript, voiceState]);
 
   const toggleMute = useCallback(() => {
     if (isMuted) { setIsMuted(false); return; }
@@ -250,6 +291,11 @@ export default function VoiceScreen() {
 
   const endSession = useCallback(() => {
     speechSessionRef.current = false;
+    autoResumeRef.current = false;
+    if (liveSessionIdRef.current) {
+      try { liveVoiceEngineRef.current.end(liveSessionIdRef.current); } catch { /* session cleanup is idempotent */ }
+    }
+    liveSessionIdRef.current = null;
     if (Platform.OS !== 'web') { ExpoSpeechRecognitionModule.abort(); void stopSpeaking(); }
     setVoiceState('idle');
     router.back();
