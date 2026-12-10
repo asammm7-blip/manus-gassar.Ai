@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "baselineCommit": "c21b19d39881395209af12ef526a825cf4ef800c",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-11-07T03:47:26.953110+00:00",
-  "currentStage": "02-chat-data",
+  "updatedAt": "2026-12-10T19:07:50.862316+00:00",
+  "currentStage": "03-security-and-context-foundation",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -31,7 +31,7 @@
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
-    "sourceCheckpoint": "stage02-ready-uncommitted-parent-will-save-and-sync",
+    "sourceCheckpoint": "security-context-foundation-implemented-source-tests-passing",
     "lastProvenSourceCommit": "f800747990d0263be55a484177a93d391ad03ff1",
     "stage02ImplementationCommit": "containing-commit"
   },
@@ -248,13 +248,21 @@
     "CLD-02": {
       "title": "السر يدخل عنوان Gemini ورسائل الخطأ لا تنقح",
       "audit": "docs/audits/2026-11-07/03-cloud.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "05-cloud",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "passed Gemini header regression; error paths remain provider-specific"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "CLD-03": {
       "title": "الطلب السحابي بلا مهلة تطبيقية أو إلغاء أو سياسة تعافٍ",
@@ -314,23 +322,26 @@
     "CLD-07": {
       "title": "بناء سجل الطلب يكرر سؤال إعادة التوليد ولا يضبط السياق بالتوكنات",
       "audit": "docs/audits/2026-11-07/03-cloud.md",
-      "status": "partially-implemented-source-tested",
-      "sourceValidation": "passed-production-import-regressions",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "05-cloud",
       "evidence": [
-        "src/chat/request-builder.ts",
-        "tests/cloud-model-service.test.ts",
         "docs/implementation/02-chat-data.md",
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "src/chat/request-builder.ts",
         "tests/chat-data.test.ts",
         "tests/chat-stage02-contracts.test.ts",
-        "tests/chat-stage02-ui.test.ts"
+        "tests/chat-stage02-ui.test.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
       ],
       "remaining": [
-        "تكرار السؤال وإعادة المصدر أصلحا؛ history آخر12 رسالة وليس token budget؛ usage/tokenize/input+output reserve/trimming للمراحل03/04/05."
+        "Context Budget distributes system/history/attachments/output; tokenization remains model-provider dependent"
       ],
       "implementationCommit": "containing-commit",
-      "implementedInStage": "02-chat-data"
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "CLD-08": {
       "title": "الرد المختصر يخفي الانقطاع والحجب والاستهلاك",
@@ -446,13 +457,21 @@
     "ATT-07": {
       "title": "حفظ URI مؤقت لا يضمن بقاء المرفق مع المحادثة",
       "audit": "docs/audits/2026-11-07/04-attachments.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "04-documents-rag",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "stable attachment identity added; app-owned byte persistence and cleanup remain pending"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "ATT-08": {
       "title": "مسار قراءة المرفقات يستخدم API غير متاح على الويب",
@@ -843,13 +862,21 @@
     "SRV-03": {
       "title": "الحدود المضبوطة للحجم والرموز ليست سقوفاً فعلية",
       "audit": "docs/audits/2026-11-07/07-server.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "07-local-server",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "parser uses validated LocalServerSettings.maxBodyBytes; stream token cap remains separately tracked"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "SRV-04": {
       "title": "اتصالات غير مصادقة تستطيع احتكار فتحتي API والمتابعة",
@@ -977,46 +1004,78 @@
     "BE-04": {
       "title": "OAuth لا يربط state بعملية دخول، وcallback يقبل الهوية من الرابط",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "redirect callback rejects token/user URL values; provider state binding remains pending"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "BE-05": {
       "title": "عقد JWT يقبل تطبيقاً مختلفاً وغياب الانتهاء، ويرفض جلسة يصدرها بنفسه",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "JWT verifies HS256, appId, exp, required claims and jti"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "BE-06": {
       "title": "الخروج يمسح كوكي العميل ولا يبطل JWT ذي العمر الطويل",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "logout revokes jti in current process; persistent revocation store remains pending"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "BE-07": {
       "title": "سجلات التشخيص في مسار OAuth قد تسجل بيانات اعتماد وهوية",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "OAuth/API/auth paths no longer log credentials; shared redacting logger added"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "BE-08": {
       "title": "الخدمة تعلن الصحة ونجاح الدخول رغم غياب اعتماد لازم لاستمرار الجلسة",

@@ -12,6 +12,7 @@ export interface ChatAttachmentData {
 }
 
 export interface ChatAttachment {
+  id?: string;
   type: ChatAttachmentType;
   data: ChatAttachmentData;
   name?: string;
@@ -63,7 +64,9 @@ export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment 
   const safeString = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined;
   const name = safeString(attachment.name) || safeString(data.name) || 'مرفق';
   const mimeType = safeString(data.mimeType);
+  const identity = attachment.id?.trim() || createAttachmentId(attachment.type, name, data.uri || data.url || '', data.size);
   return {
+    id: identity,
     type: attachment.type,
     name,
     data: {
@@ -78,6 +81,16 @@ export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment 
       duration: safeNumber(data.duration),
     },
   };
+}
+
+/** Stable ownership key; it never moves or deletes the user's source file. */
+export function createAttachmentId(type: ChatAttachmentType, name: string, uri: string, size?: number): string {
+  let hash = 2166136261;
+  for (const char of `${type}\0${name}\0${uri}\0${size ?? ''}`) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `att_${(hash >>> 0).toString(16).padStart(8, '0')}`;
 }
 
 export function validateAttachments(attachments: ChatAttachment[]): ChatAttachment[] {

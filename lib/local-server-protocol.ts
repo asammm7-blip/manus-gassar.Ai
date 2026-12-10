@@ -1,10 +1,12 @@
+import { DEFAULT_SERVER_SETTINGS } from './local-server-settings';
+
 export type HttpRequest = {
   method: string;
   path: string;
   headers: Record<string, string>;
   body: string;
 };
-export function parseHttpRequest(raw: string): HttpRequest | null {
+export function parseHttpRequest(raw: string, maxBodyBytes = DEFAULT_SERVER_SETTINGS.maxBodyBytes): HttpRequest | null {
   const separator = raw.indexOf("\r\n\r\n");
   if (separator < 0) {
     if (raw.length > 16384) throw new Error("Request headers too large");
@@ -27,7 +29,7 @@ export function parseHttpRequest(raw: string): HttpRequest | null {
   const lengthText = headers["content-length"] || "0";
   if (!/^\d+$/.test(lengthText)) throw new Error("Invalid Content-Length");
   const length = Number(lengthText);
-  if (!Number.isSafeInteger(length) || length > 8 * 1024 * 1024)
+  if (!Number.isSafeInteger(length) || length > maxBodyBytes)
     throw new Error("Request body too large");
   const bytes = new TextEncoder().encode(raw.slice(separator + 4));
   if (bytes.byteLength < length) return null;
@@ -38,8 +40,14 @@ export function parseHttpRequest(raw: string): HttpRequest | null {
     body: new TextDecoder().decode(bytes.slice(0, length)),
   };
 }
-export const corsHeaders =
-  "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\n";
+export function getCorsHeaders(origin?: string): string {
+  const allowed = origin && /^(https?:\/\/)(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+    ? origin
+    : 'http://localhost:8081';
+  return `Access-Control-Allow-Origin: ${allowed}\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\nVary: Origin\r\n`;
+}
+
+export const corsHeaders = getCorsHeaders();
 export function httpResponse(
   status: number,
   body: unknown,

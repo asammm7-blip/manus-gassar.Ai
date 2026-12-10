@@ -7,7 +7,8 @@
     "dev": "concurrently -k \"pnpm dev:server\" \"pnpm dev:metro\"",
     "dev:server": "cross-env NODE_ENV=development tsx watch server/_core/index.ts",
     "dev:metro": "cross-env EXPO_NO_METRO_WORKSPACE_ROOT=1 npx expo start --web --port ${EXPO_PORT:-8081}",
-    "build": "esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
+    "build": "expo prebuild --clean && pnpm build:server",
+    "build:server": "esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc --noEmit",
     "lint": "expo lint",
@@ -25,6 +26,7 @@
     "github:sync:dry-run": "python3 scripts/github-sync.py --dry-run",
     "github:sync:enable": "node scripts/install-github-sync.mjs",
     "test:sync": "python3 -m unittest discover -s tests -p github_sync_test.py",
+    "verify": "pnpm check && pnpm test && pnpm test:sync && pnpm lint && pnpm build:server && git diff --check",
     "qr": "node scripts/generate_qr.mjs"
   },
   "dependencies": {

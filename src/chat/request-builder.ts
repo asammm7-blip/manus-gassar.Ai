@@ -3,6 +3,7 @@ import { isDocumentExtractableMime } from '../../lib/document-extractor';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
 import { displayedContent, type AttachmentSnapshot, type Message, type ModelSettings } from './chat-data';
+import { applyContextBudget } from './context-budget';
 export interface RequestHistory { role: 'user' | 'assistant'; content: string; attachments?: PreparedInlineAttachment[]; }
 export interface RequestFeatures { thinking: boolean; web: boolean; }
 export interface BuiltRequest { route: 'local' | 'cloud'; model: LocalModel; settings: ModelSettings; features: RequestFeatures; prompt: string; history: RequestHistory[]; attachments: PreparedInlineAttachment[]; snapshot: AttachmentSnapshot; }
@@ -67,9 +68,12 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
   };
   const snapshot = await materialize(options.target);
   const history: RequestHistory[] = [];
-  for (const m of options.before.slice(-12)) { const s = m.role === 'user' ? await materialize(m) : undefined;
+  for (const m of options.before) { const s = m.role === 'user' ? await materialize(m) : undefined;
     history.push({ role: m.role, content: displayedContent(m) + (s?.context ?? ''), ...(s?.inline.length ? { attachments: s.inline } : {}) }); }
   const features: RequestFeatures = { thinking: Boolean(options.features?.thinking), web: Boolean(options.features?.web) };
   const featurePrompt = [features.thinking ? '\n[وضع التفكير مفعّل: استخدم reasoning الداخلي للنموذج إن كان مدعوماً.]' : '', features.web ? '\n[وضع الويب مفعّل: استخدم أداة البحث المهيأة إن كانت متاحة، ولا تخترع نتائج أو روابط.]' : ''].join('');
-  return { route, model, settings: { ...options.settings }, features, prompt: options.target.content + snapshot.context + featurePrompt, history, attachments: snapshot.inline, snapshot };
+  const budgeted = applyContextBudget({ model, settings: options.settings, system: options.settings.systemInstructions, history, attachmentsContext: snapshot.context });
+  const settings = { ...options.settings, systemInstructions: budgeted.system };
+  const boundedSnapshot = { ...snapshot, context: budgeted.attachmentsContext };
+  return { route, model, settings, features, prompt: options.target.content + boundedSnapshot.context + featurePrompt, history: budgeted.history, attachments: snapshot.inline, snapshot: boundedSnapshot };
 }

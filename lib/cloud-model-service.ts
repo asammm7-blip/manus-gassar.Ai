@@ -343,8 +343,8 @@ export class CloudModelService {
     let url: string;
     let headers: Record<string, string>;
     if (provider === 'gemini') {
-      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}?key=${encodeURIComponent(apiKey)}`;
-      headers = {};
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}`;
+      headers = { 'x-goog-api-key': apiKey };
     } else if (provider === 'openai') {
       url = `https://api.openai.com/v1/models/${encodeURIComponent(selectedModel)}`;
       headers = { Authorization: `Bearer ${apiKey}` };
@@ -397,10 +397,10 @@ export class CloudModelService {
       parts: [{ text: message.content }, ...(message.attachments || []).map(a => ({ inlineData: { mimeType: a.mimeType, data: a.base64 } }))],
     }));
     const operation = options.onDelta ? 'streamGenerateContent?alt=sse' : 'generateContent?';
-    const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:${operation}key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:${operation}`, {
       method: 'POST',
       signal: options.signal,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: options.systemPrompt ? { parts: [{ text: options.systemPrompt }] } : undefined,
         contents: [...history, {

@@ -58,6 +58,17 @@ describe('CloudModelService', () => {
     if (!result.ok) expect(result.message).toContain('Billing');
   });
 
+  it('sends Gemini keys only as headers, never in URL or request body', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-secret');
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'hello' });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).not.toContain('gemini-secret');
+    expect(init.headers).toMatchObject({ 'x-goog-api-key': 'gemini-secret' });
+    expect(init.body as string).not.toContain('gemini-secret');
+  });
+
   it('reports a missing key without making a network request', async () => {
     const service = new CloudModelService();
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue(null);

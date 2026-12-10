@@ -485,7 +485,7 @@ export class LocalModelServer {
         joined.set(bytes);
         joined.set(next, bytes.length);
         bytes = joined;
-        const request = parseHttpRequest(new TextDecoder().decode(bytes));
+        const request = parseHttpRequest(new TextDecoder().decode(bytes), this.settings.maxBodyBytes);
         if (!request) return;
         handled = true;
         clearTimeout(timer);

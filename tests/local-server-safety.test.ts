@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseHttpRequest, httpResponse } from '../lib/local-server-protocol';
+import { parseHttpRequest, httpResponse, getCorsHeaders } from '../lib/local-server-protocol';
 import { validateServerSettings, type LocalServerSettings } from '../lib/local-server-settings';
 
 describe('local server safety', () => {
@@ -27,5 +27,13 @@ describe('local server safety', () => {
   });
   it('rejects oversized headers', () => {
     expect(() => parseHttpRequest('x'.repeat(17000))).toThrow();
+  });
+  it('uses the configured body limit and rejects wildcard CORS', () => {
+    const body = '12345';
+    const request = `POST /api/chat HTTP/1.1\r\nContent-Length: ${body.length}\r\n\r\n${body}`;
+    expect(parseHttpRequest(request, 5)?.body).toBe(body);
+    expect(() => parseHttpRequest(request, 4)).toThrow('Request body too large');
+    expect(getCorsHeaders('https://evil.example')).not.toContain('Access-Control-Allow-Origin: *');
+    expect(getCorsHeaders('http://localhost:8081')).toContain('Access-Control-Allow-Origin: http://localhost:8081');
   });
 });
