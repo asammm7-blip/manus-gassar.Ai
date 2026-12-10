@@ -252,34 +252,55 @@ async function parseError(response: Response, provider: CloudProvider): Promise<
 async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<Response> {
   const boundedTimeout = Math.max(1_000, Math.min(timeoutMs, 120_000));
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
+  const sourceSignal = init.signal;
+  const abortFromSource = () => controller.abort();
+  if (sourceSignal?.aborted) controller.abort();
+  else sourceSignal?.addEventListener('abort', abortFromSource, { once: true });
   try {
     return await Promise.race([
-      fetch(input, init),
+      fetch(input, { ...init, signal: controller.signal }),
       new Promise<Response>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي.')), boundedTimeout);
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي.'));
+        }, boundedTimeout);
       }),
     ]);
   } finally {
     if (timer) clearTimeout(timer);
+    sourceSignal?.removeEventListener('abort', abortFromSource);
   }
 }
 
-async function readSse(response: Response, onEvent: (data: any) => void): Promise<void> {
+async function readSse(response: Response, onEvent: (data: any) => void, signal?: AbortSignal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<void> {
   if (!response.body) return;
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  while (true) {
-    const chunk = await reader.read();
-    if (chunk.done) break;
-    buffer += decoder.decode(chunk.value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() || '';
-    for (const line of lines) {
-      const value = line.replace(/^data:\s?/, '').trim();
-      if (!value || value === '[DONE]') continue;
-      try { onEvent(JSON.parse(value)); } catch { /* Ignore keep-alives and split JSON. */ }
+  const deadline = Date.now() + Math.max(1_000, Math.min(timeoutMs, 180_000));
+  try {
+    while (true) {
+      if (signal?.aborted) throw new Error('تم إلغاء بث الرد.');
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('انتهت مهلة بث الرد من مزود الذكاء الاصطناعي.');
+      let readTimer: ReturnType<typeof setTimeout> | undefined;
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => { readTimer = setTimeout(() => reject(new Error('انتهت مهلة بث الرد من مزود الذكاء الاصطناعي.')), remaining); }),
+      ]).finally(() => { if (readTimer) clearTimeout(readTimer); });
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        const value = line.replace(/^data:\s?/, '').trim();
+        if (!value || value === '[DONE]') continue;
+        try { onEvent(JSON.parse(value)); } catch { /* Ignore keep-alives and split JSON. */ }
+      }
     }
+  } finally {
+    await reader.cancel().catch(() => undefined);
   }
 }
 
@@ -409,7 +430,7 @@ export class CloudModelService {
           if (part.thought) { reasoning += value; options.onDelta?.({ reasoning: value }); }
           else { text += value; options.onDelta?.({ text: value }); }
         }
-      });
+      }, options.signal, options.timeoutMs);
       if (!text.trim()) throw new Error('لم يرجع Gemini نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
     }
@@ -440,7 +461,7 @@ export class CloudModelService {
         const value = event.delta || event.output_text?.delta || event.text || '';
         if (event.type?.includes('reasoning')) { reasoning += value; options.onDelta?.({ reasoning: value }); }
         else if (value) { text += value; options.onDelta?.({ text: value }); }
-      });
+      }, options.signal, options.timeoutMs);
       if (!text.trim()) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
     }
@@ -493,7 +514,7 @@ export class CloudModelService {
         const thought = delta.reasoning_content || delta.reasoning || '';
         if (value) { text += value; options.onDelta?.({ text: value }); }
         if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
-      });
+      }, options.signal, options.timeoutMs);
       if (!text.trim()) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
       return makeGenerationResult(text, reasoning);
     }
@@ -544,7 +565,7 @@ export class CloudModelService {
         const thought = event.delta?.thinking || event.content_block?.thinking || '';
         if (value) { text += value; options.onDelta?.({ text: value }); }
         if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
-      });
+      }, options.signal, options.timeoutMs);
       if (!text.trim()) throw new Error('لم يرجع Claude نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
     }

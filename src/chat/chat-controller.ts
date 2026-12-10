@@ -17,6 +17,8 @@ export interface ChatDependencies { repository: ChatRepository; uuid(): string; 
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
 
+type GenerationOperation = { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud'; assistantId?: string };
+
 const THOUGHT_BLOCK = /<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi;
 const THOUGHT_OPEN = /<(?:think|thinking|reasoning)>\s*([\s\S]*)$/i;
 const CHANNEL_THOUGHT_OPEN = /<\|channel\s*>\s*thought|<\|channel\s*\|?\s*thought\s*>|<\|channel\s*thought>/i;
@@ -84,7 +86,7 @@ export class ChatController {
     modelSettings: { ...DEFAULT_MODEL_SETTINGS }, settingsByModel: {}, connectionMode: 'auto', error: null, pending: null, phase: 'idle', userMessages: [], warnings: [] };
   private listeners = new Set<() => void>();
   private epoch = 0;
-  private operation: { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud' } | null = null;
+  private operation: GenerationOperation | null = null;
   private modelLock = false;
   constructor(private deps: ChatDependencies) {}
   getSnapshot = () => this.state;
@@ -201,9 +203,24 @@ export class ChatController {
   }
   async cancelGeneration() {
     const op = this.operation; if (!op) return;
-    op.abort.abort(); // pending remains until settlement: cancel requested is not proof the native work stopped.
-    if (op.route === 'local') await this.deps.cancelLocal?.();
-    // Keep admission lock until underlying generation settles; a late stop may never stop a newer request.
+    op.abort.abort();
+    // Do not make the UI wait for a native promise that may never settle. The
+    // admission lock remains until run() finally executes, but the partial
+    // answer is immediately visible and durable as an incomplete response.
+    if (op.epoch === this.epoch && this.state.store.byId[op.conversationId]) {
+      const conversation = this.state.store.byId[op.conversationId];
+      const assistant = op.assistantId ? conversation.messages.find(m => m.id === op.assistantId)
+        : conversation.messages.find(m => m.role === 'assistant' && m.requestId === op.requestId);
+      if (assistant) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: assistant.id, patch: { generationStatus: 'cancelled' } });
+      const user = conversation.messages.find(m => m.requestId === op.requestId && m.role === 'user');
+      if (user) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: user.id, patch: { generationStatus: 'cancelled' } });
+      this.set({ pending: null, phase: 'cancelled', error: null });
+      void this.save().catch(() => undefined);
+    }
+    if (op.route === 'local' && this.deps.cancelLocal) {
+      // Native stop is best-effort and must not block the JS cancellation path.
+      void Promise.race([this.deps.cancelLocal(), new Promise<void>(resolve => setTimeout(resolve, 2500))]).catch(() => undefined);
+    }
   }
   sendMessage(content: string, attachments: ChatAttachment[] = [], progress?: AttachmentProgressCallback, features?: Partial<RequestFeatures>): Promise<SendResult> {
     return this.run({ kind: 'send', content, attachments, progress, features });
@@ -225,7 +242,7 @@ export class ChatController {
       ? { ...source, attachments: source?.attachments?.map(normalizeAttachment) }
       : { id: this.deps.uuid(), role: 'user', content: text, timestamp: Date.now(), ...(attachments ? { attachments } : {}) };
     if (input.kind === 'edit' && source?.attachmentSnapshot && JSON.stringify(target.attachments ?? []) === JSON.stringify(source.attachments ?? [])) target.attachmentSnapshot = source.attachmentSnapshot;
-    const op = { requestId: this.deps.uuid(), conversationId: c.id, epoch: this.epoch, abort: new AbortController(), route: undefined as BuiltRequest['route'] | undefined };
+    const op: GenerationOperation = { requestId: this.deps.uuid(), conversationId: c.id, epoch: this.epoch, abort: new AbortController(), route: undefined };
     this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null }); // synchronous before FIRST await
     let accepted = false;
     const owns = () => this.operation === op && this.epoch === op.epoch && !!this.state.store.byId[c.id] && !op.abort.signal.aborted;
@@ -242,6 +259,7 @@ export class ChatController {
       this.reduce({ type: 'put', conversation: { ...next, title: !next.messages.length ? target.content.trim().replace(/\s+/g, ' ').slice(0, 56) : next.title, messages: [...next.messages, target], updatedAt: Date.now() } }); accepted = true;
       await this.save(); if (!owns()) throw new Error('cancelled');
       const assistantId = this.deps.uuid();
+      op.assistantId = assistantId;
       let streamedText = '';
       let streamedReasoning = '';
       const applyDelta = (delta: GenerationDelta) => {
@@ -260,7 +278,22 @@ export class ChatController {
       this.reduce({ type: 'append', id: c.id, message: pendingAssistant });
       await this.save();
       this.set({ phase: 'thinking' });
-      const generated = await this.deps.generate(request, op.abort.signal, onDelta);
+      const hasImage = request.snapshot.inline.some((attachment) => attachment.type === 'image');
+      const generationTimeoutMs = hasImage ? 180_000 : 90_000;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const generation = this.deps.generate(request, op.abort.signal, onDelta);
+      const generated = await Promise.race([
+        generation,
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => {
+            op.abort.abort();
+            if (op.route === 'local' && this.deps.cancelLocal) void this.deps.cancelLocal().catch(() => undefined);
+            reject(new Error(hasImage
+              ? 'انتهت مهلة تحليل الصورة (3 دقائق). تأكد من تحميل ملف mmproj المتوافق مع النموذج ثم أعد المحاولة.'
+              : 'انتهت مهلة توليد الرد. أعد المحاولة أو اختر نموذجاً آخر.'));
+          }, generationTimeoutMs);
+        }),
+      ]).finally(() => { if (timeout) clearTimeout(timeout); });
       await pacer.drain();
       pacer.close();
       const generatedText = typeof generated === 'string' ? generated : generated.text;

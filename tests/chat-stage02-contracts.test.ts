@@ -137,6 +137,26 @@ describe('production identity and owned deletion', () => {
   });
 });
 describe('production controller additional async ownership edges', () => {
+  it('cancellation marks the assistant incomplete immediately without waiting for a stuck generator', async () => {
+    const gate = deferred<string>();
+    const repo = new ChatRepository(mocked.storage);
+    const c = new ChatController({
+      repository: repo,
+      uuid: (() => { let n = 0; return () => `cancel-${++n}`; })(),
+      generate: async (_request, _signal, onDelta) => { onDelta?.({ text: 'جزء محفوظ' }); return gate.promise; },
+    });
+    await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto');
+    const conversationId = c.createNewConversation();
+    const pending = c.sendMessage('سؤال');
+    await vi.waitFor(() => expect(c.getSnapshot().store.byId[conversationId].messages).toHaveLength(2));
+    await c.cancelGeneration();
+    const assistant = c.getSnapshot().store.byId[conversationId].messages.find(message => message.role === 'assistant');
+    expect(assistant?.generationStatus).toBe('cancelled');
+    expect(c.getSnapshot().pending).toBeNull();
+    gate.resolve('نتيجة متأخرة لا يجب حفظها');
+    expect((await pending).status).toBe('cancelled');
+  });
+
   it('A failure never puts its error onto B while A failed question remains retryable', async () => {
     const gate = deferred<string>(); const repo = new ChatRepository(mocked.storage); let n = 0;
     const c = new ChatController({ repository: repo, uuid: () => `r-${++n}`, generate: () => gate.promise });

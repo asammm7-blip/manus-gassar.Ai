@@ -22,6 +22,7 @@ import { getTtsSettings, speakResponse, stopSpeaking } from '@/lib/tts-service';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
+import { checkLocalSpeechRecognition, getPreferredArabicRecognitionLocale } from '@/lib/speech-engine-service';
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
 
@@ -145,7 +146,8 @@ export default function VoiceScreen() {
       }
       const network = await Network.getNetworkStateAsync();
       const allowFallback = (await AsyncStorage.getItem('gassar_stt_allow_fallback')) !== 'false';
-      const localReady = Platform.OS !== 'android' || ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+      const localCheck = Platform.OS === 'android' ? await checkLocalSpeechRecognition() : null;
+      const localReady = Platform.OS !== 'android' || localCheck?.status === 'ready';
       const route = resolveSpeechRoute(state.connectionMode, { isOnline: Boolean(network.isConnected), localReady, allowFallback });
       if (!route.allowed || !route.source) {
         Alert.alert('تعذر تشغيل المحادثة الصوتية', route.userMessageAr || 'لا يوجد مسار صوتي جاهز.', [
@@ -156,8 +158,9 @@ export default function VoiceScreen() {
       }
       speechSessionRef.current = true;
       setVoiceState('listening');
+      const recognitionLocale = Platform.OS === 'android' ? await getPreferredArabicRecognitionLocale() : 'ar-SA';
       ExpoSpeechRecognitionModule.start({
-        lang: 'ar-SA',
+        lang: recognitionLocale,
         interimResults: true,
         continuous: false,
         ...(Platform.OS === 'android' ? {

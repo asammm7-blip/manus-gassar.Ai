@@ -141,7 +141,7 @@ describe('stage02 historic attachment payload integration', () => {
       history: [{ role: 'user', content: 'historic-source', attachments: [{ type: 'image', name: 'original', mimeType: 'image/png', base64: 'snapshot-sentinel' }] }] });
     expect(result).toBe('reply'); expect(fetchMock).toHaveBeenCalledTimes(1);
     const options = fetchMock.mock.calls[0][1] as RequestInit;
-    expect(options.signal).toBe(signal); const body = JSON.parse(options.body as string); const text = options.body as string;
+    expect(options.signal).toBeInstanceOf(AbortSignal); expect(options.signal).not.toBe(signal); const body = JSON.parse(options.body as string); const text = options.body as string;
     expect(text).toContain('snapshot-sentinel'); expect(text).toContain('historic-source'); expect(text.split('target-once')).toHaveLength(2); expect(text).toContain('updated-system');
     if (provider === 'gemini') expect(body.generationConfig).toMatchObject({ temperature: 0.12, topP: 0.4, maxOutputTokens: 33 });
     else expect(body).toMatchObject({ temperature: 0.12, top_p: 0.4, max_tokens: 33 });

@@ -11,6 +11,8 @@ export type LocalSpeechCheck = {
   isOnlineRequired: boolean;
   recognitionAvailable: boolean;
   onDeviceAvailable: boolean;
+  arabicLocaleAvailable: boolean;
+  arabicLocale?: string;
   defaultService?: string;
 };
 
@@ -109,12 +111,23 @@ export async function checkLocalSpeechRecognition(): Promise<LocalSpeechCheck> {
       isOnlineRequired: false,
       recognitionAvailable: false,
       onDeviceAvailable: false,
+      arabicLocaleAvailable: false,
     };
   }
 
   const recognitionAvailable = safeCall(() => Boolean(ExpoSpeechRecognitionModule.isRecognitionAvailable()), false);
   const onDeviceAvailable = safeCall(() => Boolean(ExpoSpeechRecognitionModule.supportsOnDeviceRecognition()), false);
   const defaultService = safeCall(() => ExpoSpeechRecognitionModule.getDefaultRecognitionService()?.packageName, undefined);
+  let arabicLocale: string | undefined;
+  let arabicLocaleAvailable = false;
+  try {
+    const locales = await ExpoSpeechRecognitionModule.getSupportedLocales({});
+    arabicLocale = locales.installedLocales?.find((locale) => /^ar(?:-|$)/i.test(locale))
+      ?? locales.locales?.find((locale) => /^ar(?:-|$)/i.test(locale));
+    arabicLocaleAvailable = Boolean(arabicLocale);
+  } catch {
+    // Locale enumeration is unavailable on Android 12 and older.
+  }
 
   if (!recognitionAvailable) {
     return {
@@ -124,10 +137,12 @@ export async function checkLocalSpeechRecognition(): Promise<LocalSpeechCheck> {
       isOnlineRequired: false,
       recognitionAvailable,
       onDeviceAvailable,
+      arabicLocaleAvailable,
+      arabicLocale,
       defaultService,
     };
   }
-  if (!onDeviceAvailable) {
+  if (!onDeviceAvailable || !arabicLocaleAvailable) {
     return {
       status: 'needs_setup',
       titleAr: 'يحتاج إلى إعداد',
@@ -135,6 +150,8 @@ export async function checkLocalSpeechRecognition(): Promise<LocalSpeechCheck> {
       isOnlineRequired: true,
       recognitionAvailable,
       onDeviceAvailable,
+      arabicLocaleAvailable,
+      arabicLocale,
       defaultService,
     };
   }
@@ -145,15 +162,28 @@ export async function checkLocalSpeechRecognition(): Promise<LocalSpeechCheck> {
     isOnlineRequired: false,
     recognitionAvailable,
     onDeviceAvailable,
+    arabicLocaleAvailable,
+    arabicLocale,
     defaultService,
   };
+}
+
+export async function getPreferredArabicRecognitionLocale(): Promise<string> {
+  try {
+    const locales = await ExpoSpeechRecognitionModule.getSupportedLocales({});
+    return locales.installedLocales?.find((locale) => /^ar(?:-|$)/i.test(locale))
+      ?? locales.locales?.find((locale) => /^ar(?:-|$)/i.test(locale))
+      ?? 'ar-SA';
+  } catch {
+    return 'ar-SA';
+  }
 }
 
 export async function openSpeechRecognitionSettings(): Promise<void> {
   if (Platform.OS === 'web') return;
   if (Platform.OS === 'android') {
     try {
-      await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.VOICE_INPUT_SETTINGS);
+      await IntentLauncher.startActivityAsync('android.settings.SPEECH_RECOGNITION_SETTINGS');
       return;
     } catch {
       // Fall through to the generic app settings screen.

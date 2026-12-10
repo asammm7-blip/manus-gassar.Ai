@@ -27,6 +27,7 @@ vi.mock('expo-speech-recognition', () => ({ useSpeechRecognitionEvent: vi.fn(), 
 vi.mock('expo-network', () => ({ getNetworkStateAsync: vi.fn().mockResolvedValue({ isConnected: true, isInternetReachable: true }) }));
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/lib/android-speech-settings', () => ({ openSpeechRecognitionSettings: vi.fn() }));
+vi.mock('@/lib/speech-engine-service', () => ({ checkLocalSpeechRecognition: vi.fn().mockResolvedValue({ status: 'ready' }), getPreferredArabicRecognitionLocale: vi.fn().mockResolvedValue('ar-SA') }));
 vi.mock('@/lib/chat-drafts', () => ({ getChatDraft: vi.fn(), removeChatDraft: vi.fn() }));
 vi.mock('@/lib/tts-service', () => ({ stopSpeaking: vi.fn() }));
 vi.mock('@/lib/conversation-export-service', () => ({ shareConversationFile: vi.fn().mockResolvedValue(undefined) }));

@@ -41,6 +41,7 @@ import { stopSpeaking } from '@/lib/tts-service';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
+import { checkLocalSpeechRecognition, getPreferredArabicRecognitionLocale } from '@/lib/speech-engine-service';
 import type { Message } from '@/src/chat/chat-data';
 import { MarkdownMessage } from '@/components/markdown-message';
 import { shareConversationFile, type ConversationExportFormat } from '@/lib/conversation-export-service';
@@ -349,7 +350,8 @@ export default function ChatScreen() {
       }
       const network = await Network.getNetworkStateAsync();
       const allowFallback = (await AsyncStorage.getItem('gassar_stt_allow_fallback')) !== 'false';
-      const localReady = Platform.OS !== 'android' || ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+      const localCheck = Platform.OS === 'android' ? await checkLocalSpeechRecognition() : null;
+      const localReady = Platform.OS !== 'android' || localCheck?.status === 'ready';
       const route = resolveSpeechRoute(state.connectionMode, { isOnline: Boolean(network.isConnected), localReady, allowFallback });
       if (!route.allowed || !route.source) {
         Alert.alert('تعذر تشغيل الإدخال الصوتي', route.userMessageAr || 'لا يوجد مسار صوتي جاهز.', [
@@ -368,8 +370,9 @@ export default function ChatScreen() {
           androidService = undefined;
         }
       }
+      const recognitionLocale = Platform.OS === 'android' ? await getPreferredArabicRecognitionLocale() : 'ar-SA';
       ExpoSpeechRecognitionModule.start({
-        lang: 'ar-SA',
+        lang: recognitionLocale,
         interimResults: true,
         continuous: false,
         addsPunctuation: false,
@@ -447,7 +450,7 @@ export default function ChatScreen() {
           <UserMessageActions messageId={message.id} content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
           {(message.generationStatus === 'failed' || message.generationStatus === 'cancelled') && <TouchableOpacity disabled={state.isLoading} onPress={() => void runGenerationAction(() => retryMessage(message.id))} accessibilityLabel="إعادة محاولة السؤال دون تكراره"><Text style={{ color: '#4285F4', padding: 12 }}>إعادة المحاولة</Text></TouchableOpacity>}
         </View>
-      ) : message.generationStatus === 'complete' ? (
+      ) : message.generationStatus === 'complete' || message.generationStatus === 'cancelled' || message.generationStatus === 'failed' ? (
         <AssistantMessageActions
           messageId={message.id}
           content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
@@ -669,7 +672,7 @@ export default function ChatScreen() {
               value={inputText}
               onChangeText={setInputText}
               multiline
-              editable={!state.isLoading && canSendMessage(state.connectionMode, !!state.activeModel)}
+              editable={canSendMessage(state.connectionMode, !!state.activeModel)}
             />
 
             <TouchableOpacity
