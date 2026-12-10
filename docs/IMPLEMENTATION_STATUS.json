@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "baselineCommit": "c21b19d39881395209af12ef526a825cf4ef800c",
+  "baselineCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-10T19:07:50.862316+00:00",
+  "updatedAt": "2026-12-10T22:01:16.820779+00:00",
   "currentStage": "03-security-and-context-foundation",
   "statusVocabulary": [
     "pending",
@@ -32,8 +32,19 @@
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
     "sourceCheckpoint": "security-context-foundation-implemented-source-tests-passing",
-    "lastProvenSourceCommit": "f800747990d0263be55a484177a93d391ad03ff1",
-    "stage02ImplementationCommit": "containing-commit"
+    "lastProvenSourceCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
+    "stage02ImplementationCommit": "containing-commit",
+    "verifyCommand": "pnpm verify",
+    "verifyResult": {
+      "status": "passed",
+      "typescript": "passed",
+      "tests": "232 passed in 31 files",
+      "syncTests": "40 passed",
+      "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
+      "serverBuild": "passed",
+      "diffCheck": "passed"
+    },
+    "githubMainSha": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6"
   },
   "auditIds": {
     "BLD-001": {
