@@ -23,6 +23,7 @@ import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
 import { checkLocalSpeechRecognition, getPreferredArabicRecognitionLocale } from '@/lib/speech-engine-service';
+import { normalizeArabicTranscript, selectBestTranscript } from '@/lib/voice/speech-result';
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
 
@@ -33,6 +34,7 @@ export default function VoiceScreen() {
   const { state, createNewConversation, sendMessage, selectConversation } = useChatContext();
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
   const [transcript, setTranscript] = useState('');
+  const [interimTranscript, setInterimTranscript] = useState('');
   const [aiResponse, setAiResponse] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
@@ -50,8 +52,14 @@ export default function VoiceScreen() {
 
   useSpeechRecognitionEvent('start', () => setVoiceState('listening'));
   useSpeechRecognitionEvent('result', (event) => {
-    const result = event.results[event.results.length - 1]?.transcript?.trim();
-    if (result) setTranscript(result);
+    const result = normalizeArabicTranscript(selectBestTranscript(event));
+    if (!result) return;
+    if (event.isFinal) {
+      setTranscript(result);
+      setInterimTranscript('');
+    } else {
+      setInterimTranscript(result);
+    }
   });
   useSpeechRecognitionEvent('end', () => {
     speechSessionRef.current = false;
@@ -60,6 +68,7 @@ export default function VoiceScreen() {
   useSpeechRecognitionEvent('error', (event) => {
     speechSessionRef.current = false;
     setVoiceState('idle');
+    setInterimTranscript('');
     if (event.error !== 'aborted' && event.error !== 'no-speech') {
       Alert.alert(
         'التعرف الصوتي المحلي غير جاهز',
@@ -134,6 +143,7 @@ export default function VoiceScreen() {
 
     try {
       setTranscript('');
+      setInterimTranscript('');
       setAiResponse('');
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) {
@@ -162,6 +172,7 @@ export default function VoiceScreen() {
       ExpoSpeechRecognitionModule.start({
         lang: recognitionLocale,
         interimResults: true,
+        maxAlternatives: 1,
         continuous: false,
         ...(Platform.OS === 'android' ? {
           requiresOnDeviceRecognition: route.source === 'local',
@@ -359,7 +370,7 @@ export default function VoiceScreen() {
         </View>
 
         {/* Transcript */}
-        {transcript ? (
+        {transcript || interimTranscript ? (
           <View style={[styles.transcriptCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
             <View style={styles.transcriptHeader}>
               <MaterialIcons name="person" size={18} color="#4285F4" />
@@ -368,7 +379,11 @@ export default function VoiceScreen() {
             <Text style={[styles.transcriptText, { color: isDark ? '#E8EAED' : '#202124' }]}>
               {transcript}
             </Text>
-            <TouchableOpacity disabled={state.isLoading} onPress={() => void handleSendVoiceMessage()} style={{ padding: 12 }} accessibilityLabel="إرسال النص المراجع"><Text style={{ color: '#4285F4' }}>إرسال السؤال المراجع</Text></TouchableOpacity>
+            {interimTranscript ? (
+              <Text style={[styles.transcriptInterim, { color: isDark ? '#A7B0C0' : '#687076' }]}>جاري التعرف: {interimTranscript}</Text>
+            ) : (
+              <TouchableOpacity disabled={state.isLoading} onPress={() => void handleSendVoiceMessage()} style={{ padding: 12 }} accessibilityLabel="إرسال النص المراجع"><Text style={{ color: '#4285F4' }}>إرسال السؤال المراجع</Text></TouchableOpacity>
+            )}
           </View>
         ) : null}
 
@@ -569,6 +584,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     textAlign: 'right',
+  },
+  transcriptInterim: {
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'right',
+    fontStyle: 'italic',
   },
   responseCard: {
     width: '100%',
