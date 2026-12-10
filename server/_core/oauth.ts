@@ -10,6 +10,12 @@ function getQueryParam(req: Request, key: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+function setOAuthResponseHeaders(res: Response): void {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Referrer-Policy", "no-referrer");
+}
+
 async function syncUser(userInfo: {
   openId?: string | null;
   name?: string | null;
@@ -64,6 +70,7 @@ function buildUserResponse(
 
 export function registerOAuthRoutes(app: Express) {
   app.get("/api/oauth/callback", async (req: Request, res: Response) => {
+    setOAuthResponseHeaders(res);
     const code = getQueryParam(req, "code");
     const state = getQueryParam(req, "state");
 
@@ -97,9 +104,10 @@ export function registerOAuthRoutes(app: Express) {
     }
   });
 
-  app.get("/api/oauth/mobile", async (req: Request, res: Response) => {
-    const code = getQueryParam(req, "code");
-    const state = getQueryParam(req, "state");
+  app.post("/api/oauth/mobile", async (req: Request, res: Response) => {
+    setOAuthResponseHeaders(res);
+    const code = typeof req.body?.code === "string" ? req.body.code : undefined;
+    const state = typeof req.body?.state === "string" ? req.body.state : undefined;
 
     if (!code || !state) {
       res.status(400).json({ error: "code and state are required" });

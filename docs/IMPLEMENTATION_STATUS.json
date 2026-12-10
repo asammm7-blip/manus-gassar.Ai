@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "baselineCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-10T22:59:07Z",
-  "currentStage": "03-security-and-context-foundation",
+  "updatedAt": "2026-12-10T23:08:34Z",
+  "currentStage": "04-oauth-session-hardening",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -31,33 +31,53 @@
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
-    "sourceCheckpoint": "security-context-foundation-implemented-source-tests-passing",
-    "lastProvenSourceCommit": "d5fc11ee347fab15890c143c72fff3cd64fb813d",
+    "sourceCheckpoint": "03-ui-accessibility-title-search-checkpoint-verified",
+    "lastProvenSourceCommit": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
     "stage02ImplementationCommit": "containing-commit",
     "verifyCommand": "pnpm verify",
     "verifyResult": {
       "status": "passed",
-      "verifiedCommit": "d5fc11ee347fab15890c143c72fff3cd64fb813d",
+      "verifiedCommit": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
       "typescript": "passed",
-      "tests": "239 passed in 33 files",
+      "tests": "241 passed in 33 files",
       "syncTests": "40 passed",
       "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
       "serverBuild": "passed",
       "diffCheck": "passed"
     },
-    "githubMainSha": "d5fc11ee347fab15890c143c72fff3cd64fb813d",
+    "githubMainSha": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
     "workingTreeVerification": {
-      "baseCommit": "d5fc11ee347fab15890c143c72fff3cd64fb813d",
-      "verifiedAt": "2026-12-10T22:56:41Z",
-      "status": "passed-with-uncommitted-ui-and-search-changes",
+      "baseCommit": "86abf55e5c8c4f68ccc97d03e0d40f094a2023fc",
+      "verifiedAt": "2026-12-10T23:07:13Z",
+      "status": "passed-with-uncommitted-oauth-transport-changes",
       "typescript": "passed",
-      "tests": "241 passed in 33 files",
+      "tests": "244 passed in 35 files",
       "syncTests": "40 passed",
       "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
       "serverBuild": "passed",
       "diffCheck": "passed",
       "nativeBuild": "not-run-android-sdk-unavailable",
       "nativeDevice": "not-tested"
+    },
+    "oauthTransportEvidence": {
+      "status": "source-tested-checkpoint-pending",
+      "client": "lib/_core/api.ts sends code/state in POST JSON body",
+      "server": "server/_core/oauth.ts accepts POST only at /api/oauth/mobile",
+      "responseHeaders": [
+        "Cache-Control: no-store",
+        "Pragma: no-cache",
+        "Referrer-Policy: no-referrer"
+      ],
+      "tests": [
+        "tests/oauth-api.test.ts",
+        "tests/oauth-routes.test.ts"
+      ],
+      "remaining": [
+        "OAuth state is deterministic base64 of redirect URI without a nonce",
+        "revocation set is process-memory only",
+        "JWT expiry is one year",
+        "local AsyncStorage accounts remain separate"
+      ]
     }
   },
   "auditIds": {

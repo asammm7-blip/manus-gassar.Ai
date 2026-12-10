@@ -39,9 +39,11 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
 
 export async function exchangeOAuthCode(code: string, state: string): Promise<{ sessionToken: string; user: any }> {
   if (!code || !state) throw new Error("بيانات OAuth غير مكتملة");
-  // OAuth codes remain in the request body/query only for the exchange and are never logged.
-  const params = new URLSearchParams({ code, state });
-  const result = await apiCall<{ app_session_id: string; user: any }>(`/api/oauth/mobile?${params.toString()}`);
+  // Keep one-time OAuth values out of URLs, which may be retained by proxies and access logs.
+  const result = await apiCall<{ app_session_id: string; user: any }>("/api/oauth/mobile", {
+    method: "POST",
+    body: JSON.stringify({ code, state }),
+  });
   return { sessionToken: result.app_session_id, user: result.user };
 }
 
