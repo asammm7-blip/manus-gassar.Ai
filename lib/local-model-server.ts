@@ -470,10 +470,10 @@ export class LocalModelServer {
         await FileSystem.makeDirectoryAsync(mediaRoot, { intermediates: true });
         const extension = encoded.mimeType.split("/")[1].replace(/[^a-z0-9]/gi, "") || "bin";
         const path = `${mediaRoot}${Crypto.randomUUID()}.${extension}`;
+        createdPaths.push(path);
         await FileSystem.writeAsStringAsync(path, encoded.base64, {
           encoding: FileSystem.EncodingType.Base64,
         });
-        createdPaths.push(path);
         if (isAudio) result.push({ type: "input_audio", input_audio: { format: part.input_audio.format, url: `file://${path}` } });
         else result.push({ type: "image_url", image_url: { url: `file://${path}` } });
         continue;
@@ -792,13 +792,14 @@ export class LocalModelServer {
     let history: { role: "user" | "assistant"; content: string | GgufContentPart[] }[];
     let userContent: string | GgufContentPart[];
     try {
-      history = await Promise.all(messages
-        .slice(0, -1)
-        .filter((message) => message.role !== "system")
-        .map(async (message) => ({
-          role: message.role as "user" | "assistant",
+      history = [];
+      for (const message of messages.slice(0, -1)) {
+        if (message.role === "system") continue;
+        history.push({
+          role: message.role,
           content: await this.materializeContent(message.content, createdMediaPaths),
-        })));
+        });
+      }
       userContent = await this.materializeContent(latestContent, createdMediaPaths);
       if (clientDisconnected || epoch !== this.epoch || this.state.status !== "running") {
         await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
@@ -828,6 +829,8 @@ export class LocalModelServer {
       openai
         ? `data: ${JSON.stringify(value)}\n\n`
         : `${JSON.stringify(value)}\n`;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
     this.ownsGeneration = true;
     this.updateMetrics({
       activeSessions: 1,
@@ -837,7 +840,7 @@ export class LocalModelServer {
       socket.write(
         `HTTP/1.1 200 OK\r\nContent-Type: ${openai ? "text/event-stream" : "application/x-ndjson"}; charset=utf-8\r\n${getCorsHeaders(origin)}Cache-Control: no-cache\r\nConnection: close\r\n\r\n`,
       );
-    const timeout = setTimeout(() => {
+    timeout = setTimeout(() => {
       finished = true;
       void localModelManager.stopGeneration().catch(() => undefined);
       if (stream) socket.end(encode({ error: "Inference timeout" }));
@@ -851,7 +854,6 @@ export class LocalModelServer {
     });
     let tokens: number | undefined;
     let toolCalls: Array<{ type: "function"; function: { name: string; arguments: string }; id?: string }> = [];
-    try {
       const text = await localModelManager.generateResponseWithModel(prompt, {
         history,
         userContent,
@@ -948,7 +950,7 @@ export class LocalModelServer {
         else send(500, { error: { message: String(error) } });
       }
     } finally {
-      clearTimeout(timeout);
+      if (timeout) clearTimeout(timeout);
       await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
       if (epoch === this.epoch) {
         this.ownsGeneration = false;

@@ -51,7 +51,7 @@ beforeEach(async () => {
   await server.updateSettings({ port: apiPort, dashboardPort, bindHost: '127.0.0.1' });
   await server.start();
 });
-afterEach(() => server.stop());
+afterEach(() => { server.stop(); vi.restoreAllMocks(); });
 
 describe('local server HTTP integration with mocked GGUF', () => {
   it('opens both listening ports before reporting running', () => {
@@ -126,6 +126,59 @@ describe('local server HTTP integration with mocked GGUF', () => {
     expect(path).toBeTruthy();
     expect(deleteSpy).toHaveBeenCalledWith(path, { idempotent: true });
     expect(generateSpy).not.toHaveBeenCalled();
+  });
+  it('cleans materialized media when writing the streaming response header fails', async () => {
+    const writeFileSpy = vi.spyOn(FileSystem, 'writeAsStringAsync');
+    const deleteSpy = vi.spyOn(FileSystem, 'deleteAsync');
+    const socket = {
+      write: vi.fn(() => { throw new Error('socket write failed'); }),
+      end: vi.fn(),
+      on: vi.fn(),
+      destroy: vi.fn(),
+    };
+    await (server as any).route({
+      method: 'POST', path: '/v1/chat/completions',
+      headers: { authorization: `Bearer ${server.getState().token}` },
+      body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: [
+        { type: 'text', text: 'inspect this' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,aGVsbG8=' } },
+      ] }] }),
+    }, socket, server.getState().token, false, (server as any).epoch);
+    const path = writeFileSpy.mock.calls.at(-1)?.[0];
+    expect(path).toBeTruthy();
+    expect(socket.write).toHaveBeenCalledOnce();
+    expect(deleteSpy).toHaveBeenCalledWith(path, { idempotent: true });
+  });
+  it('deletes a partial media file when writing its Base64 contents fails', async () => {
+    const writeSpy = vi.spyOn(FileSystem, 'writeAsStringAsync').mockRejectedValue(new Error('disk full'));
+    const deleteSpy = vi.spyOn(FileSystem, 'deleteAsync');
+    const response = await fetch(`${server.getState().url}/v1/chat/completions`, {
+      method: 'POST', headers: auth(),
+      body: JSON.stringify({ messages: [{ role: 'user', content: [
+        { type: 'text', text: 'inspect this' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,aGVsbG8=' } },
+      ] }] }),
+    });
+    expect(response.status).toBe(400);
+    const attemptedPath = writeSpy.mock.calls.at(-1)?.[0];
+    expect(attemptedPath).toBeTruthy();
+    expect(deleteSpy).toHaveBeenCalledWith(attemptedPath, { idempotent: true });
+  });
+  it('does not start more history materializations after one fails', async () => {
+    const materialize = vi.spyOn(server as any, 'materializeContent').mockImplementation(async (content: any) => {
+      if (content === 'bad-history') throw new Error('cannot prepare history');
+      return 'prepared';
+    });
+    const response = await fetch(`${server.getState().url}/v1/chat/completions`, {
+      method: 'POST', headers: auth(),
+      body: JSON.stringify({ messages: [
+        { role: 'user', content: 'bad-history' },
+        { role: 'assistant', content: 'must-not-start' },
+        { role: 'user', content: 'latest' },
+      ] }),
+    });
+    expect(response.status).toBe(400);
+    expect(materialize.mock.calls.map(([content]) => content)).toEqual(['bad-history']);
   });
   it('does not start inference after disconnect during attachment preparation', async () => {
     const generateSpy = vi.spyOn(localModelManager, 'generateResponseWithModel');

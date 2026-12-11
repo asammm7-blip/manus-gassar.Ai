@@ -675,7 +675,7 @@ export default function LocalServerScreen() {
               colors={colors}
             />
             <SettingNumber
-              label="الحد الأقصى للطلب بالـ MB (حتى 8)"
+              label="الحد الأقصى للطلب بالـ MB (حتى 32)"
               value={draft.maxBodyBytes / 1048576}
               onChange={(value) =>
                 setDraft({
