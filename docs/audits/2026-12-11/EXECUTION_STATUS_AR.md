@@ -95,3 +95,8 @@
 ## تحديث إضافي — تثبيت نوع وحدة Node
 
 أضيف الحقل `"type": "module"` إلى `package.json` لأن `eslint.config.js` يستخدم صيغة ESM. نجح `pnpm verify` بعد التغيير: **261 اختباراً في 36 ملفاً، 40 اختبار مزامنة، TypeScript، lint، وبناء الخادم**، واختفى تحذير `MODULE_TYPELESS_PACKAGE_JSON`. لا يثبت ذلك بناء Android أو صلاحية صورة EAS.
+
+
+## تحديث متابعة — إعداد صورة EAS
+
+راجعت توثيق Expo الرسمي لإعداد `eas.json`: عند بناء تطبيق Expo يُختار تلقائياً image مناسبة لإصدار SDK، بينما override باسم `latest` يثبت اختياراً غير موثق بالنسبة إلى Expo SDK 57 وNDK المستخدم. أزيلت قيم `image: latest` من profiles Android الثلاثة مع إبقاء `buildType: apk` في development وpreview و`autoIncrement` في production. تحقق `python3 -m json.tool eas.json` ونجح `pnpm verify`: **261 اختباراً في 36 ملفاً، 40 اختبار مزامنة، TypeScript، lint، وبناء الخادم**. ما زال بناء EAS الفعلي وartifact APK/AAB خارج البيئة الحالية، لذلك لم يُعلن اكتمالهما.
