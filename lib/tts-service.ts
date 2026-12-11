@@ -131,6 +131,10 @@ export async function speakResponse(text: string, settings?: TtsSettings): Promi
   return speakResponseFor(null, text, settings);
 }
 
+export function shouldReadResponseAutomatically(settings: Pick<TtsSettings, 'enabled' | 'autoRead'>): boolean {
+  return settings.enabled && settings.autoRead;
+}
+
 export async function speakResponseFor(id: string | null, text: string, settings?: TtsSettings): Promise<void> {
   const resolved = settings ?? await getTtsSettings();
   const spokenText = cleanTextForSpeech(text);

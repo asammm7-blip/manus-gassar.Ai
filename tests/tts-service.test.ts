@@ -27,7 +27,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 
-import { speakResponse, stopSpeaking, type TtsSettings } from '../lib/tts-service';
+import { shouldReadResponseAutomatically, speakResponse, stopSpeaking, type TtsSettings } from '../lib/tts-service';
 
 const settings: TtsSettings = { enabled: true, autoRead: false, rate: 1, voice: 'default', volume: 1 };
 
@@ -38,6 +38,12 @@ afterEach(() => {
 });
 
 describe('tts-service cancellation', () => {
+  it('requires both TTS enabled and automatic reading enabled', () => {
+    expect(shouldReadResponseAutomatically({ enabled: false, autoRead: true })).toBe(false);
+    expect(shouldReadResponseAutomatically({ enabled: true, autoRead: false })).toBe(false);
+    expect(shouldReadResponseAutomatically({ enabled: true, autoRead: true })).toBe(true);
+  });
+
   it('does not speak when the user has disabled TTS', async () => {
     await speakResponse('new response', { ...settings, enabled: false });
     expect(speechState.speak).not.toHaveBeenCalled();

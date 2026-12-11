@@ -18,7 +18,7 @@ import { useChatContext } from '@/lib/chat-context';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
-import { getTtsSettings, speakResponse, stopSpeaking } from '@/lib/tts-service';
+import { getTtsSettings, shouldReadResponseAutomatically, speakResponse, stopSpeaking } from '@/lib/tts-service';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
@@ -247,7 +247,7 @@ export default function VoiceScreen() {
           setAiResponse(result.message.content);
           if (Platform.OS !== 'web' && !isMuted) {
             const ttsSettings = await getTtsSettings();
-            if (!ttsSettings.enabled) {
+            if (!shouldReadResponseAutomatically(ttsSettings)) {
               if (handsFreeEnabled && liveSessionIdRef.current) autoResumeRef.current = true;
               setVoiceState('idle');
               return;
