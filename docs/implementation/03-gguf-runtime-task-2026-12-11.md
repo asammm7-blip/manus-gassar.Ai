@@ -86,3 +86,9 @@
 3. تحقق أن `loadLlamaModelInfo` يعطي metadata وقالباً صحيحين لكل عائلة مستهدفة قبل توسيع capability detection.
 4. لا تعتبر نجاح ONNX أو قراءة Tensor أو نجاح TypeScript دليلاً على نجاح LLM المحلي.
 5. اقرأ `docs/GITHUB_SYNC.md` قبل المزامنة، ولا ترفع ملفات GGUF أو APK أو الأسرار.
+
+## نتيجة الالتزام والمزامنة
+
+- **SHA الالتزام الناتج عن دفعة التنفيذ:** `d0cc83a4bd7d02d1d8ce72ded41cdfd8eb92658d`.
+- **حالة GitHub:** نجحت `pnpm github:sync` بعد إضافة remote `github` المطلوب بالعنوان المعتمد، مع إبقاء `origin` كما كان. اجتازت النسخة immutable أوامر `check` و`test` و`test:sync` و`lint`، وتم التحقق من دفع SHA إلى الفرع `main`.
+- **حدود النتيجة:** هذه مزامنة مصدر JavaScript/TypeScript؛ لا تعني إصدار APK/AAB أو تحقق Android native على جهاز.
