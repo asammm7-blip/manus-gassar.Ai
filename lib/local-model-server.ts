@@ -173,7 +173,8 @@ export class LocalModelServer {
   private requestTimestamps: number[] = [];
   private nativeStopping: Promise<void> = Promise.resolve();
   private epoch = 0;
-  private ownsGeneration = false;
+  private generationSequence = 0;
+  private generationLease: { id: number; socket: Socket; cancelled: boolean } | null = null;
   private inferenceSocket: Socket | null = null;
   constructor() {
     this.ready = this.loadSettings();
@@ -207,6 +208,23 @@ export class LocalModelServer {
   }
   private updateMetrics(patch: Partial<LocalServerMetrics>) {
     this.update({ metrics: { ...this.state.metrics, ...patch } });
+  }
+  private reserveGeneration(socket: Socket): number | null {
+    if (this.generationLease || this.state.metrics.activeSessions > 0 || localModelManager.isGenerating()) return null;
+    const id = ++this.generationSequence;
+    this.generationLease = { id, socket, cancelled: false };
+    this.inferenceSocket = socket;
+    return id;
+  }
+  private releaseGeneration(id: number): void {
+    if (this.generationLease?.id !== id) return;
+    this.generationLease = null;
+    this.inferenceSocket = null;
+    this.updateMetrics({ activeSessions: 0 });
+  }
+  private releaseGenerationForSocket(socket: Socket): void {
+    const lease = this.generationLease;
+    if (lease?.socket === socket) this.releaseGeneration(lease.id);
   }
   async updateSettings(patch: Partial<LocalServerSettings>) {
     await this.ready;
@@ -329,10 +347,10 @@ export class LocalModelServer {
     ++this.epoch;
     if (this.telemetryTimer) clearInterval(this.telemetryTimer);
     this.telemetryTimer = null;
-    if (this.ownsGeneration)
+    if (this.generationLease) {
+      this.generationLease.cancelled = true;
       void localModelManager.stopGeneration().catch(() => undefined);
-    this.ownsGeneration = false;
-    this.inferenceSocket = null;
+    }
     this.sockets.forEach((socket) => socket.destroy());
     this.sockets.clear();
     this.servers.forEach((server) => {
@@ -365,7 +383,8 @@ export class LocalModelServer {
   pause() {
     if (this.state.status === "running") {
       this.update({ status: "paused" });
-      if (this.ownsGeneration) {
+      if (this.generationLease) {
+        this.generationLease.cancelled = true;
         void localModelManager.stopGeneration().catch(() => undefined);
       }
       void this.syncNativeService();
@@ -597,7 +616,7 @@ export class LocalModelServer {
         chunks.length = 0;
         void this.route(request, socket, token, dashboard, epoch).catch(
           (error) => {
-            if (this.inferenceSocket === socket) this.inferenceSocket = null;
+            this.releaseGenerationForSocket(socket);
             if (!closed)
               socket.end(
                 httpResponse(400, {
@@ -715,7 +734,8 @@ export class LocalModelServer {
       send(404, { error: { message: "Endpoint not found" } });
       return;
     }
-    if (this.inferenceSocket || this.state.metrics.activeSessions || localModelManager.isGenerating()) {
+    const generationId = this.reserveGeneration(socket);
+    if (generationId === null) {
       send(429, {
         error: { message: "Model busy; retry after current generation" },
       });
@@ -778,8 +798,6 @@ export class LocalModelServer {
       throw new Error("النموذج الحالي لا يعلن دعم الصوت المدخل مع Projector فعّال.");
     }
     const prompt = textContent(latestContent);
-    // Reserve the single inference slot before attachment materialization yields.
-    this.inferenceSocket = socket;
     const createdMediaPaths: string[] = [];
     const system =
       body.system ||
@@ -811,7 +829,7 @@ export class LocalModelServer {
       userContent = await this.materializeContent(latestContent, createdMediaPaths);
       if (clientDisconnected || epoch !== this.epoch || this.state.status !== "running") {
         await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
-        if (this.inferenceSocket === socket) this.inferenceSocket = null;
+        this.releaseGeneration(generationId);
         return;
       }
       if (
@@ -826,7 +844,7 @@ export class LocalModelServer {
       if (typeof stream !== "boolean") throw new Error("stream must be boolean");
     } catch (error) {
       await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
-      if (this.inferenceSocket === socket) this.inferenceSocket = null;
+      this.releaseGeneration(generationId);
       throw error;
     }
     const modelName = activeModel?.name || "gassar-local";
@@ -839,7 +857,6 @@ export class LocalModelServer {
         : `${JSON.stringify(value)}\n`;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-    this.ownsGeneration = true;
     this.updateMetrics({
       activeSessions: 1,
       totalRequests: this.state.metrics.totalRequests + 1,
@@ -868,6 +885,13 @@ export class LocalModelServer {
         systemInstructions: system,
         nPredict: maxTokens,
         temperature,
+        topK: body.top_k ?? body.options?.top_k,
+        topP: body.top_p ?? body.options?.top_p,
+        minP: body.min_p ?? body.options?.min_p,
+        typicalP: body.typical_p ?? body.options?.typical_p,
+        xtcThreshold: body.xtc_threshold ?? body.options?.xtc_threshold,
+        penaltyRepeat: body.repeat_penalty ?? body.options?.repeat_penalty,
+        penaltyLastN: body.repeat_last_n ?? body.options?.repeat_last_n,
         tools: requestedTools,
         onToolCalls: (calls) => { toolCalls = calls; },
         onToken: (tokenText) => {
@@ -964,11 +988,7 @@ export class LocalModelServer {
     } finally {
       if (timeout) clearTimeout(timeout);
       await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
-      if (epoch === this.epoch) {
-        this.ownsGeneration = false;
-        this.updateMetrics({ activeSessions: 0 });
-      }
-      if (this.inferenceSocket === socket) this.inferenceSocket = null;
+      this.releaseGeneration(generationId);
     }
   }
 }

@@ -1,6 +1,12 @@
 export const MAX_SAFE_MODEL_BYTES = 16 * 1024 * 1024 * 1024;
 export const SUPPORTED_MODEL_EXTENSIONS = ['gguf'] as const;
 
+export interface GgufRuntimeInfo {
+  isChatTemplateSupported?: boolean;
+  metadata?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
 export function isMultimodalProjectorFile(name: string): boolean {
   return /(?:^|[._-])mmproj(?:[._-]|$)/i.test(name);
 }
@@ -35,6 +41,21 @@ export function validateModelMetadata(nameOrUri: string, size: number | undefine
   if (!size || size <= 0) return 'ملف نموذج GGUF فارغ أو تعذر قراءة حجمه.';
   if (size > MAX_SAFE_MODEL_BYTES) {
     return 'حجم نموذج GGUF أكبر من 16GB، وهو خارج نطاق التخزين الآمن على الهاتف.';
+  }
+  return null;
+}
+
+/**
+ * Metadata loading is an actual GGUF/runtime check; file extension and size
+ * alone do not prove that llama.rn can run a conversational model.
+ */
+export function validateGgufRuntimeInfo(info: GgufRuntimeInfo, requireChatTemplate = true): string | null {
+  if (!info || typeof info !== 'object') return 'تعذر قراءة metadata لنموذج GGUF.';
+  if (requireChatTemplate && info.isChatTemplateSupported === false) {
+    return 'نموذج GGUF لا يملك Chat Template مدعوماً للمحادثة في llama.rn.';
+  }
+  if (info.metadata != null && (typeof info.metadata !== 'object' || Array.isArray(info.metadata))) {
+    return 'metadata نموذج GGUF غير صالحة.';
   }
   return null;
 }

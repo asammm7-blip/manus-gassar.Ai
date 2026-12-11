@@ -17,7 +17,6 @@ import * as DocumentPicker from 'expo-document-picker';
 import { localModelManager, LocalModel, ModelLoadingState } from '@/lib/local-model-manager';
 import { useColors } from '@/hooks/use-colors';
 import { cloudModelService } from '@/lib/cloud-model-service';
-import { MOCK_MODEL } from '@/lib/mock-model-service';
 
 interface ModelSelectorModalProps {
   visible: boolean;
@@ -39,7 +38,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
   });
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const cloudModels = cloudModelService.getAvailableModels();
-  const visibleModels = [MOCK_MODEL, ...models];
+  const visibleModels = models;
 
   useEffect(() => {
     const unsubscribe = localModelManager.subscribe((state) => {
@@ -80,10 +79,6 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
   const handleActivateModel = async (modelId: string) => {
     try {
       setSelectedModelId(modelId);
-      if (modelId === MOCK_MODEL.id) {
-        onModelSelected(MOCK_MODEL);
-        return;
-      }
       await localModelManager.activateModel(modelId);
       const activeModel = localModelManager.getActiveModel();
       if (activeModel) {
@@ -164,6 +159,15 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
         },
       },
     ]);
+  };
+
+  const handleDeactivateModel = async () => {
+    try {
+      await localModelManager.deactivateModel();
+      loadAvailableModels();
+    } catch (error) {
+      Alert.alert('تعذر تعطيل النموذج', String(error));
+    }
   };
 
   const renderStatusMessage = () => {
@@ -351,10 +355,11 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
                   ) : (
                     <TouchableOpacity
                       style={[styles.actionButton, { backgroundColor: '#34A853' }]}
-                      disabled
+                      onPress={() => void handleDeactivateModel()}
+                      disabled={loadingState.status === 'initializing'}
                     >
-                      <MaterialIcons name="check" size={16} color="#FFFFFF" />
-                      <Text style={styles.actionButtonText}>مفعل</Text>
+                      <MaterialIcons name="stop" size={16} color="#FFFFFF" />
+                      <Text style={styles.actionButtonText}>تعطيل</Text>
                     </TouchableOpacity>
                   )}
 

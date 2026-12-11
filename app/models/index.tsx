@@ -17,7 +17,6 @@ import { useChatContext } from '@/lib/chat-context';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
 import { isMultimodalProjectorFile } from '@/src/ml/model-safety';
 import { cloudModelService } from '@/lib/cloud-model-service';
-import { MOCK_MODEL } from '@/lib/mock-model-service';
 import { ModelLoadingModal } from '@/components/model-loading-modal';
 
 type TabType = 'installed' | 'cloud' | 'available';
@@ -66,7 +65,6 @@ export default function ModelsScreen() {
 
   const configuredCloudModels = cloudModels.filter((model) => configuredCloudIds.includes(model.id));
   const availableModels = [
-    MOCK_MODEL,
     ...installedModels,
     ...configuredCloudModels.map((model) => ({
       ...model,
@@ -86,7 +84,7 @@ export default function ModelsScreen() {
 
   const getTabData = () => {
     switch (activeTab) {
-      case 'installed': return [MOCK_MODEL, ...installedModels];
+      case 'installed': return installedModels;
       case 'cloud': return cloudModels;
       case 'available': return availableModels;
     }
@@ -94,8 +92,7 @@ export default function ModelsScreen() {
 
   const handleActivateModel = useCallback(async (model: any) => {
     const isCloud = model.source === 'cloud';
-    const isMock = model.source === 'mock';
-    if (isCloud || isMock) setActivationOverlay({ name: model.name, progress: 18, message: isCloud ? 'جاري اختبار اتصال مزود النموذج…' : 'جاري تشغيل محاكي التطوير…' });
+    if (isCloud) setActivationOverlay({ name: model.name, progress: 18, message: 'جاري اختبار اتصال مزود النموذج…' });
     try {
       if (isCloud) {
         const configured = await cloudModelService.hasApiKey(model.provider);
@@ -119,11 +116,7 @@ export default function ModelsScreen() {
       }
       await selectModel(model as LocalModel);
       refreshModels();
-      if (isMock) {
-        setActivationOverlay({ name: model.name, progress: 100, message: 'تم تفعيل النموذج بنجاح' });
-        setTimeout(() => setActivationOverlay(null), 650);
-      }
-      Alert.alert('تم التفعيل', model.source === 'mock' ? 'تم اختيار gassar.ai كمحاكي تطوير مؤقت.' : `تم تفعيل نموذج ${model.name} بنجاح`);
+      Alert.alert('تم التفعيل', `تم تفعيل نموذج ${model.name} بنجاح`);
     } catch (error) {
       setActivationOverlay(null);
       Alert.alert('خطأ', `فشل تفعيل النموذج: ${String(error)}`);

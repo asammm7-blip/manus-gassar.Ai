@@ -5,6 +5,7 @@ import {
   getModelExtension,
   isMultimodalProjectorFile,
   sanitizeModelFileName,
+  validateGgufRuntimeInfo,
   validateModelMetadata,
 } from '../src/ml/model-safety';
 
@@ -33,5 +34,11 @@ describe('GGUF local model safety checks', () => {
   it('يميز ملف Projector المرافق عن نموذج GGUF الرئيسي', () => {
     expect(isMultimodalProjectorFile('mmproj-model-f16.gguf')).toBe(true);
     expect(isMultimodalProjectorFile('Qwen2-VL-7B-Instruct.gguf')).toBe(false);
+  });
+
+  it('يرفض metadata التي لا تملك Chat Template للمحادثة', () => {
+    expect(validateGgufRuntimeInfo({ isChatTemplateSupported: false })).toContain('Chat Template');
+    expect(validateGgufRuntimeInfo({ isChatTemplateSupported: false }, false)).toBeNull();
+    expect(validateGgufRuntimeInfo({ isChatTemplateSupported: true, metadata: {} })).toBeNull();
   });
 });

@@ -37,6 +37,12 @@ export interface GgufContext {
       temperature?: number;
       top_p?: number;
       top_k?: number;
+      min_p?: number;
+      typical_p?: number;
+      penalty_repeat?: number;
+      penalty_last_n?: number;
+      xtc_threshold?: number;
+      xtc_probability?: number;
       stop?: string[];
       jinja?: boolean;
       tools?: unknown[];

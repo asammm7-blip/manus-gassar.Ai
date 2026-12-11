@@ -65,7 +65,9 @@ function makeController() {
         for (const item of request.history) history.push({ ...item, content: await makeContent(item.content, item.attachments) });
         try {
           return await localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
-            systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP, nPredict: s.nPredict,
+            systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP,
+            minP: s.minP, typicalP: s.typicalP, xtcThreshold: s.xtcThreshold,
+            penaltyRepeat: s.penaltyRepeat, penaltyLastN: s.penaltyLastN, nPredict: s.nPredict,
             userContent: await makeContent(promptWithWeb, request.attachments),
             history,
             tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
