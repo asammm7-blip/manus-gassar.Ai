@@ -107,3 +107,8 @@
 أضيف `.env.example` على مستوى المستودع بأسماء المتغيرات وقيم placeholder فقط، مع تنبيه صريح إلى إبقاء أسرار الخادم خارج `EXPO_PUBLIC_` وعدم commit القيم الحقيقية. حدّث `server/README.md` جدول المتغيرات ليشمل إعدادات المنفذ والكوكيز وCORS والـpreview ومتغيرات العميل الحالية. فحص الملفات المتتبعة لم يجد `.env` أو مفاتيح PEM/JKS/P12، وفحص أنماط مفاتيح AWS/GitHub/OpenAI ومفاتيح PEM لم يجد نتائج حقيقية؛ القيم الموجودة في الاختبارات fixtures فقط.
 
 راجعت `AUTH-01`: `state` في عقد Manus الحالي هو Base64 لـ`redirectUri` ويُرسل إلى مزود OAuth كقيمة redirect، وليس nonce عشوائياً مرتبطاً بمعاملة خادمية. لم أستبدله أو أضيف تحققاً تخمينياً حتى لا أكسر عقد المزود؛ إغلاق CSRF/nonce/PKCE يحتاج مواصفة مزود OAuth واختبار تكامل خارجي. نجح `pnpm verify` بعد دفعة البيئة: **261 اختباراً في 36 ملفاً، 40 اختبار مزامنة، TypeScript، lint، وبناء الخادم**.
+
+
+## تحديث متابعة — توافق إعدادات ESM مع بناء Expo
+
+فشل أول تشغيل EAS Cloud قبل إنشاء مهمة البناء لأن `package.json` يعلن `type: module` بينما كان `metro.config.js` يستخدم `require`. عولج السبب الجذري بإعادة تسمية `metro.config.js` و`babel.config.js` إلى `.cjs`، وتحويل `theme.config.js` و`tailwind.config.js` إلى ESM متوافق مع الاستيراد الحالي. تحقق `npx expo config --type public`، ونجح تصدير Android المحلي عبر Metro: **2131 وحدة** وحزمة Hermes Android بحجم **7.9 MB**. كما بقي `pnpm verify` ناجحاً بـ261 اختباراً و40 اختبار مزامنة. هذا يثبت bundling المحلي فقط، ولا يثبت APK/AAB أو اختبار الجهاز.
