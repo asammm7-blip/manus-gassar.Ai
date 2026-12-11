@@ -8,13 +8,13 @@ const optionalTime = z.preprocess((value) => value == null ? undefined : value, 
 export const modelSettingsSchema = z.object({
   temperature: z.number().finite().min(0).max(2), topK: z.number().int().min(1).max(1000),
   topP: z.number().finite().min(0).max(1), minP: z.number().finite().min(0).max(1),
-  xtcThreshold: z.number().finite().min(0).max(1), typicalP: z.number().finite().min(0).max(1),
+  xtcThreshold: z.number().finite().min(0).max(1), xtcProbability: z.number().finite().min(0).max(1), typicalP: z.number().finite().min(0).max(1),
   penaltyRepeat: z.number().finite().min(0).max(2), penaltyLastN: z.number().int().min(0).max(4096),
   nPredict: z.number().int().min(1).max(32768), systemInstructions: z.string().max(64000),
 });
 export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 export const DEFAULT_MODEL_SETTINGS: ModelSettings = { temperature: 0.7, topK: 40, topP: 0.95,
-  minP: 0.05, xtcThreshold: 0.1, typicalP: 0.97, penaltyRepeat: 1, penaltyLastN: 64,
+  minP: 0.05, xtcThreshold: 0.1, xtcProbability: 0, typicalP: 0.97, penaltyRepeat: 1, penaltyLastN: 64,
   nPredict: 2048, systemInstructions: 'أنت مساعد ذكي مفيد وودود.' };
 const attachmentSchema = z.object({ id: id.optional(), type: z.enum(['camera', 'image', 'file', 'audio', 'video', 'link']),
   name: z.string().max(1024).optional(), data: z.object({ uri: z.string().max(8192).optional(),

@@ -43,6 +43,7 @@ describe('production per-model settings storage', () => {
     mocked.values.set('modelSettings', JSON.stringify({ temperature: 0.2 }));
     mocked.values.set('gassar_model_settings_m', JSON.stringify({ temperature: 0.3 }));
     expect((await store.getModelSettings('m')).temperature).toBe(0.3);
+    expect((await store.getModelSettings('m')).xtcProbability).toBe(0);
     expect((await store.getModelSettings('m', 'local:B')).temperature).toBe(0.7);
     await store.saveModelSettings('m', { ...DEFAULT_MODEL_SETTINGS, temperature: 0.4 }, 'local:A');
     expect((await store.getModelSettings('m', 'local:A')).temperature).toBe(0.4);

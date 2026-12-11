@@ -226,6 +226,12 @@ export class LocalModelServer {
     const lease = this.generationLease;
     if (lease?.socket === socket) this.releaseGeneration(lease.id);
   }
+  private cancelGeneration(id: number): void {
+    const lease = this.generationLease;
+    if (!lease || lease.id !== id) return;
+    lease.cancelled = true;
+    void localModelManager.stopGeneration().catch(() => undefined);
+  }
   async updateSettings(patch: Partial<LocalServerSettings>) {
     await this.ready;
     if (["running", "paused", "starting"].includes(this.state.status))
@@ -348,8 +354,7 @@ export class LocalModelServer {
     if (this.telemetryTimer) clearInterval(this.telemetryTimer);
     this.telemetryTimer = null;
     if (this.generationLease) {
-      this.generationLease.cancelled = true;
-      void localModelManager.stopGeneration().catch(() => undefined);
+      this.cancelGeneration(this.generationLease.id);
     }
     this.sockets.forEach((socket) => socket.destroy());
     this.sockets.clear();
@@ -384,8 +389,7 @@ export class LocalModelServer {
     if (this.state.status === "running") {
       this.update({ status: "paused" });
       if (this.generationLease) {
-        this.generationLease.cancelled = true;
-        void localModelManager.stopGeneration().catch(() => undefined);
+        this.cancelGeneration(this.generationLease.id);
       }
       void this.syncNativeService();
     }
@@ -867,14 +871,14 @@ export class LocalModelServer {
       );
     timeout = setTimeout(() => {
       finished = true;
-      void localModelManager.stopGeneration().catch(() => undefined);
+      this.cancelGeneration(generationId);
       if (stream) socket.end(encode({ error: "Inference timeout" }));
       else send(504, { error: { message: "Inference timeout" } });
     }, this.settings.requestTimeoutMs);
     socket.on("close", () => {
       if (!finished && epoch === this.epoch) {
         finished = true;
-        void localModelManager.stopGeneration().catch(() => undefined);
+        this.cancelGeneration(generationId);
       }
     });
     let tokens: number | undefined;
@@ -890,6 +894,7 @@ export class LocalModelServer {
         minP: body.min_p ?? body.options?.min_p,
         typicalP: body.typical_p ?? body.options?.typical_p,
         xtcThreshold: body.xtc_threshold ?? body.options?.xtc_threshold,
+        xtcProbability: body.xtc_probability ?? body.options?.xtc_probability,
         penaltyRepeat: body.repeat_penalty ?? body.options?.repeat_penalty,
         penaltyLastN: body.repeat_last_n ?? body.options?.repeat_last_n,
         tools: requestedTools,
@@ -919,7 +924,7 @@ export class LocalModelServer {
                 };
           if (socket.write(encode(value)) === false) {
             finished = true;
-            void localModelManager.stopGeneration().catch(() => undefined);
+            this.cancelGeneration(generationId);
             socket.end();
           }
         },

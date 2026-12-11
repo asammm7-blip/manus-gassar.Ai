@@ -61,6 +61,7 @@ export interface LocalGenerationOptions {
   minP?: number;
   typicalP?: number;
   xtcThreshold?: number;
+  xtcProbability?: number;
   penaltyRepeat?: number;
   penaltyLastN?: number;
   nPredict?: number;
@@ -84,6 +85,10 @@ const MODEL_ROOT = 'gassar-models/';
 const STOP_WORDS = ['</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>', '<|im_end|>', '<|eot|>'];
 const MIN_FREE_STORAGE_BUFFER = 512 * 1024 * 1024;
 const MIN_RUNTIME_MEMORY_BUFFER = 512 * 1024 * 1024;
+const clampFinite = (value: number | undefined, fallback: number, min: number, max: number): number => {
+  const candidate = Number(value);
+  return Number.isFinite(candidate) ? Math.max(min, Math.min(candidate, max)) : fallback;
+};
 export class LocalModelManager {
   readonly ready: Promise<void>;
   private models: Map<string, LocalModel> = new Map();
@@ -508,16 +513,16 @@ export class LocalModelManager {
     try {
       const result = await cached.context.completion({
         messages,
-        n_predict: Math.max(1, Math.min(options.nPredict ?? 1024, 4096)),
-        temperature: Math.max(0, Math.min(options.temperature ?? 0.7, 2)),
-        top_k: Math.max(1, options.topK ?? 40),
-        top_p: Math.max(0, Math.min(options.topP ?? 0.95, 1)),
-        min_p: Math.max(0, Math.min(options.minP ?? 0.05, 1)),
-        typical_p: Math.max(0, Math.min(options.typicalP ?? 0.97, 1)),
-        penalty_repeat: Math.max(0, Math.min(options.penaltyRepeat ?? 1, 2)),
-        penalty_last_n: Math.max(0, Math.min(Math.trunc(options.penaltyLastN ?? 64), 4096)),
-        xtc_threshold: Math.max(0, Math.min(options.xtcThreshold ?? 0.1, 1)),
-        xtc_probability: 0,
+        n_predict: Math.trunc(clampFinite(options.nPredict, 1024, 1, 4096)),
+        temperature: clampFinite(options.temperature, 0.7, 0, 2),
+        top_k: Math.trunc(clampFinite(options.topK, 40, 1, 1000)),
+        top_p: clampFinite(options.topP, 0.95, 0, 1),
+        min_p: clampFinite(options.minP, 0.05, 0, 1),
+        typical_p: clampFinite(options.typicalP, 0.97, 0, 1),
+        penalty_repeat: clampFinite(options.penaltyRepeat, 1, 0, 2),
+        penalty_last_n: Math.trunc(clampFinite(options.penaltyLastN, 64, 0, 4096)),
+        xtc_threshold: clampFinite(options.xtcThreshold, 0.1, 0, 1),
+        xtc_probability: clampFinite(options.xtcProbability, 0, 0, 1),
         // llama.rn may normalize or extend the array in-place for a chat
         // template. Never share the module-level defaults between requests.
         stop: [...STOP_WORDS],
@@ -532,7 +537,9 @@ export class LocalModelManager {
       const speed = Number(result.timings?.predicted_per_second);
       if (result.tool_calls?.length) options.onToolCalls?.(result.tool_calls);
       if (Number.isFinite(count) && count >= 0) options.onStats?.({ tokens: count, tokensPerSecond: Number.isFinite(speed) ? speed : 0 });
-      return { text: (result.content ?? result.text).trim(), reasoning: result.reasoning_content?.trim() || undefined };
+      const output = result.content ?? result.text;
+      if (typeof output !== 'string') throw new Error('أعاد llama.rn مخرجاً غير نصي من جلسة inference.');
+      return { text: output.trim(), reasoning: result.reasoning_content?.trim() || undefined };
     } catch (error) {
       throw new Error(`فشل توليد GGUF عبر llama.cpp: ${String(error)}`);
     } finally {

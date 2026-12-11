@@ -34,6 +34,7 @@ export default function ModelSettingsScreen() {
   const [topP, setTopP] = useState(DEFAULT_MODEL_SETTINGS.topP);
   const [minP, setMinP] = useState(DEFAULT_MODEL_SETTINGS.minP);
   const [xtcThreshold, setXtcThreshold] = useState(DEFAULT_MODEL_SETTINGS.xtcThreshold);
+  const [xtcProbability, setXtcProbability] = useState(DEFAULT_MODEL_SETTINGS.xtcProbability);
   const [typicalP, setTypicalP] = useState(DEFAULT_MODEL_SETTINGS.typicalP);
   const [penaltyRepeat, setPenaltyRepeat] = useState(DEFAULT_MODEL_SETTINGS.penaltyRepeat);
   const [penaltyLastN, setPenaltyLastN] = useState(DEFAULT_MODEL_SETTINGS.penaltyLastN);
@@ -50,6 +51,7 @@ export default function ModelSettingsScreen() {
         setTopP(settings.topP);
         setMinP(settings.minP);
         setXtcThreshold(settings.xtcThreshold);
+        setXtcProbability(settings.xtcProbability);
         setTypicalP(settings.typicalP);
         setPenaltyRepeat(settings.penaltyRepeat);
         setPenaltyLastN(settings.penaltyLastN);
@@ -70,6 +72,7 @@ export default function ModelSettingsScreen() {
       topP,
       minP,
       xtcThreshold,
+      xtcProbability,
       typicalP,
       penaltyRepeat,
       penaltyLastN,
@@ -82,7 +85,7 @@ export default function ModelSettingsScreen() {
     } catch {
       Alert.alert('خطأ', 'فشل في حفظ الإعدادات');
     }
-  }, [updateModelSettings, state.activeModel?.id, systemInstructions, temperature, topK, topP, minP, xtcThreshold, typicalP, penaltyRepeat, penaltyLastN, nPredict]);
+  }, [updateModelSettings, state.activeModel?.id, systemInstructions, temperature, topK, topP, minP, xtcThreshold, xtcProbability, typicalP, penaltyRepeat, penaltyLastN, nPredict]);
 
   const handleReset = useCallback(async () => {
     Alert.alert(
@@ -302,8 +305,8 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="MIN P"
-            disabled
-            description="غير موصول حالياً بالمحرك؛ محفوظ لاستعادة إعداد قديم فقط"
+            disabled={activeModel?.source === 'cloud'}
+            description="الحد الأدنى لاحتمال الرمز بالنسبة للأعلى"
             value={minP}
             onValueChange={setMinP}
             min={0}
@@ -317,11 +320,11 @@ export default function ModelSettingsScreen() {
           <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
             معاملات متقدمة
           </Text>
-          <Text style={{ color: colors.muted }}>المعاملات المتقدمة غير مفعلة في عقد المحرك الحالي؛ تتاح بعد تحقق دعم backend.</Text>
+          <Text style={{ color: colors.muted }}>تُطبق هذه المعاملات في llama.rn للنماذج المحلية؛ مزودات السحابة لا تستخدمها.</Text>
 
           <SliderInput
             label="TYPICAL P"
-            disabled
+            disabled={activeModel?.source === 'cloud'}
             description="التنوع النموذجي للإجابات"
             value={typicalP}
             onValueChange={setTypicalP}
@@ -332,7 +335,7 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="XTC THRESHOLD"
-            disabled
+            disabled={activeModel?.source === 'cloud'}
             description="حد التنويع المتقاطع"
             value={xtcThreshold}
             onValueChange={setXtcThreshold}
@@ -342,8 +345,19 @@ export default function ModelSettingsScreen() {
           />
 
           <SliderInput
+            label="XTC PROBABILITY"
+            disabled={activeModel?.source === 'cloud'}
+            description="احتمال تطبيق مرشح XTC؛ صفر يعطله"
+            value={xtcProbability}
+            onValueChange={setXtcProbability}
+            min={0}
+            max={1}
+            step={0.01}
+          />
+
+          <SliderInput
             label="PENALTY REPEAT"
-            disabled
+            disabled={activeModel?.source === 'cloud'}
             description="عقوبة تكرار الكلمات"
             value={penaltyRepeat}
             onValueChange={setPenaltyRepeat}
@@ -354,7 +368,7 @@ export default function ModelSettingsScreen() {
 
           <IntegerInput
             label="PENALTY LAST_N"
-            disabled
+            disabled={activeModel?.source === 'cloud'}
             description="عدد الرموز الأخيرة المراعاة للعقوبة"
             value={penaltyLastN}
             onValueChange={setPenaltyLastN}

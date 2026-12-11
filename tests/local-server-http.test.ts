@@ -96,6 +96,18 @@ describe('local server HTTP integration with mocked GGUF', () => {
     expect(response.status).toBe(200); expect((await response.json()).choices[0].message.content).toBe('مرحباً');
     expect(server.getState().metrics).toMatchObject({ activeSessions: 0, totalTokens: 7, tokensPerSecond: 14, totalRequests: 1 });
   });
+  it('forwards supported sampler settings, including XTC probability, to local generation', async () => {
+    const generateSpy = vi.spyOn(localModelManager, 'generateResponseWithModel').mockImplementation(async (_prompt, options: any) => {
+      expect(options).toMatchObject({ minP: 0.2, typicalP: 0.8, xtcThreshold: 0.25, xtcProbability: 0.4, penaltyRepeat: 1.1, penaltyLastN: 32 });
+      return 'ok';
+    });
+    const response = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({
+      min_p: 0.2, typical_p: 0.8, xtc_threshold: 0.25, xtc_probability: 0.4, repeat_penalty: 1.1, repeat_last_n: 32,
+      messages: [{ role: 'user', content: 'sampler' }],
+    }) });
+    expect(response.status).toBe(200);
+    expect(generateSpy).toHaveBeenCalledOnce();
+  });
   it('rejects a concurrent inference while the first request is being prepared', async () => {
     const url = `${server.getState().url}/v1/chat/completions`;
     const request = () => fetch(url, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });
