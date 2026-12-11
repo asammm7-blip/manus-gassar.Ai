@@ -73,3 +73,12 @@
 ## إجراء التسليم
 
 مرحلة الواجهة والبحث محفوظة ومزامنة في `86abf55`، ومرحلة نقل OAuth محفوظة ومزامنة في `46f0acd`، ثم وثّق checkpoint OAuth عند `c442dc6` ومرحلة الجلسات عند `8b49172`. المرحلة الحالية تحتاج migration على MySQL قبل اعتماد التشغيل المتكامل. حافظ على `origin` واستخدم remote المشروع `github`؛ لا تتجاوز فشل hook. يوثق `docs/DELIVERY_STATUS.md` حدود Android، ولا يحل نجاح `pnpm verify` محل بناء APK أو اختبار جهاز.
+
+
+## تحديث 11 ديسمبر 2026 — خط الأساس ودفعة حماية الخادم المحلي
+
+- بعد السحب fast-forward من `origin/main`، نجح خط الأساس الكامل: `pnpm check` و`pnpm test` (**256 اختباراً في 36 ملفاً**) و`pnpm test:sync` (**40 اختباراً**) و`pnpm lint` و`pnpm build:server` و`git diff --check`.
+- ثُبتت حماية الخادم المحلي في المصدر: حد افتراضي قدره 60 طلباً في الدقيقة مع تحقق بين 1 و600، وإيقاف التوليد وإغلاق socket عند إرجاع `socket.write` قيمة `false` بسبب backpressure.
+- أضيفت أدلة اختبار مباشرة: حد الطلبات يرد `429` بعد تجاوزه، وbackpressure يستدعي `stopGeneration` ويغلق التدفق، مع اختبار رفض حدود إعداد rate limiting. نجحت الفحوص المستهدفة: **51 اختباراً في ملفين** وTypeScript.
+- لم أكرر إصلاحات موجودة upstream: CORS الديناميكي المقيد بـlocalhost/127.0.0.1 وحجز خانة inference قبل انتظار تجهيز المرفقات موجودان في `lib/local-server-protocol.ts` و`lib/local-model-server.ts`، كما أن Responses يمرر صور مرفقات التاريخ في `lib/cloud-model-service.ts`.
+- بقي تحذير `MODULE_TYPELESS_PACKAGE_JSON` أثناء lint، ولم يُثبت بعد بناء APK/AAB أو اختبار Android فعلي. لا تزال اختبارات MySQL والمزود الخارجي OAuth خارج البيئة الحالية.

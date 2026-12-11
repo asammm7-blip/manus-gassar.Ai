@@ -59,7 +59,7 @@ export type LocalServerState = {
   metrics: LocalServerMetrics;
 };
 type Socket = {
-  write(data: string): void;
+  write(data: string): boolean | void;
   end(data?: string): void;
   destroy(): void;
   on(event: string, handler: (...args: any[]) => void): void;
@@ -170,6 +170,7 @@ export class LocalModelServer {
   private telemetryTimer: ReturnType<typeof setInterval> | null = null;
   private telemetryInFlight: Promise<void> | null = null;
   private starting: Promise<LocalServerState> | null = null;
+  private requestTimestamps: number[] = [];
   private nativeStopping: Promise<void> = Promise.resolve();
   private epoch = 0;
   private ownsGeneration = false;
@@ -634,6 +635,13 @@ export class LocalModelServer {
       send(200, { ok: true });
       return;
     }
+    const now = Date.now();
+    this.requestTimestamps = this.requestTimestamps.filter((timestamp) => now - timestamp < 60_000);
+    if (this.requestTimestamps.length >= this.settings.maxRequestsPerMinute) {
+      send(429, { error: { message: "Rate limit exceeded" } });
+      return;
+    }
+    this.requestTimestamps.push(now);
     if (request.method === "GET" && request.path === "/") {
       socket.end(httpResponse(200, dashboardHtml(), true, origin));
       return;
@@ -885,7 +893,11 @@ export class LocalModelServer {
                   message: { role: "assistant", content: tokenText },
                   done: false,
                 };
-          socket.write(encode(value));
+          if (socket.write(encode(value)) === false) {
+            finished = true;
+            void localModelManager.stopGeneration().catch(() => undefined);
+            socket.end();
+          }
         },
         onStats: (stats) => {
           tokens = stats.tokens;

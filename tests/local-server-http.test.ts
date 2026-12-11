@@ -109,6 +109,14 @@ describe('local server HTTP integration with mocked GGUF', () => {
     release();
     expect((await first).status).toBe(200);
   });
+  it('rejects requests above the configured per-minute limit', async () => {
+    (server as any).settings.maxRequestsPerMinute = 1;
+    const first = await fetch(`${server.getState().url}/v1/models`, { headers: auth() });
+    const second = await fetch(`${server.getState().url}/v1/models`, { headers: auth() });
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
+    expect(await second.json()).toMatchObject({ error: { message: 'Rate limit exceeded' } });
+  });
   it('deletes materialized media when request options fail validation', async () => {
     const deleteSpy = vi.spyOn(FileSystem, 'deleteAsync');
     const writeSpy = vi.spyOn(FileSystem, 'writeAsStringAsync');
@@ -247,6 +255,22 @@ describe('local server HTTP integration with mocked GGUF', () => {
     const response = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: 'hi' }] }) });
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     expect(await response.text()).toContain('data: [DONE]');
+  });
+  it('stops generation and closes the stream when socket backpressure rejects a token', async () => {
+    const stopSpy = vi.spyOn(localModelManager, 'stopGeneration');
+    const socket = {
+      write: vi.fn().mockReturnValueOnce(true).mockReturnValue(false),
+      end: vi.fn(),
+      on: vi.fn(),
+      destroy: vi.fn(),
+    };
+    await (server as any).route({
+      method: 'POST', path: '/v1/chat/completions',
+      headers: { authorization: `Bearer ${server.getState().token}` },
+      body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: 'backpressure' }] }),
+    }, socket, server.getState().token, false, (server as any).epoch);
+    expect(stopSpy).toHaveBeenCalled();
+    expect(socket.end).toHaveBeenCalled();
   });
   it('uses the requesting permitted origin for preflight and streaming responses', async () => {
     const origin = 'http://localhost:8097';
