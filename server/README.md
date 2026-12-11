@@ -572,6 +572,8 @@ Keep this channel for owner-facing alerts; end-user messaging should flow throug
 
 ## Environment Variables
 
+Use the repository-level `.env.example` as a names-only template. Copy it to a local ignored environment file or configure the values in the deployment secret store; never commit real credentials and never expose server-only secrets through an `EXPO_PUBLIC_` variable.
+
 Available environment variables:
 
 | Variable | Description |
@@ -585,6 +587,11 @@ Available environment variables:
 | `OWNER_NAME` | Owner's display name |
 | `BUILT_IN_FORGE_API_URL` | Manus API endpoint |
 | `BUILT_IN_FORGE_API_KEY` | Manus API key |
+| `PORT` | HTTP server port (defaults to the runtime configuration) |
+| `COOKIE_PARENT_DOMAIN` | Optional parent domain for the session cookie |
+| `CORS_ALLOWED_ORIGINS` | Optional comma-separated allowed web origins |
+| `EXPO_WEB_PREVIEW_URL` | Web OAuth callback redirect destination |
+| `EXPO_PACKAGER_PROXY_URL` | Optional preview proxy redirect destination |
 
 Expo runtime variables (prefixed with `EXPO_PUBLIC_`):
 
@@ -593,6 +600,10 @@ Expo runtime variables (prefixed with `EXPO_PUBLIC_`):
 | `EXPO_PUBLIC_APP_ID` | App ID for OAuth |
 | `EXPO_PUBLIC_API_BASE_URL` | API server URL |
 | `EXPO_PUBLIC_OAUTH_PORTAL_URL` | Login portal URL |
+| `EXPO_PUBLIC_OAUTH_SERVER_URL` | OAuth service URL used by the client configuration |
+| `EXPO_PUBLIC_OWNER_OPEN_ID` | Optional owner identifier for the client |
+| `EXPO_PUBLIC_OWNER_NAME` | Optional owner display name |
+| `EXPO_PUBLIC_PREVIEW_PARENT_ORIGIN` | Optional trusted preview parent origin |
 
 ---
 
