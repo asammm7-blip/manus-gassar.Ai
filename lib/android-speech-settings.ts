@@ -1,5 +1,6 @@
 import { Linking, Platform } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
+import { openAndroidSettingsWithFallback } from '@/src/audio/android-settings-navigation';
 
 /**
  * Opens the Android voice-input screen where users can enable the recognition
@@ -8,12 +9,12 @@ import * as IntentLauncher from 'expo-intent-launcher';
  */
 export async function openSpeechRecognitionSettings(): Promise<void> {
   if (Platform.OS === 'android') {
-    try {
-      await IntentLauncher.startActivityAsync('android.settings.SPEECH_RECOGNITION_SETTINGS');
-      return;
-    } catch {
-      // Some OEMs do not expose this activity; fall back to app settings.
-    }
+    await openAndroidSettingsWithFallback(
+      ['android.settings.VOICE_INPUT_SETTINGS', 'android.settings.INPUT_METHOD_SETTINGS'],
+      action => IntentLauncher.startActivityAsync(action),
+      () => Linking.openSettings(),
+    );
+    return;
   }
   await Linking.openSettings();
 }

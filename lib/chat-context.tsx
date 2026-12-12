@@ -14,6 +14,7 @@ import { exportBackup, exportEncryptedBackup, parseBackup, parseEncryptedBackup,
 import type { ConnectionMode } from '@/src/chat/connection-mode';
 import { formatWebContext, searchWeb } from './web-search-service';
 import { generateMockResponse } from './mock-model-service';
+import { cleanupOrphanedAttachmentFiles, persistAttachmentFiles } from './attachment-storage';
 export type { Message, Conversation, ModelSettings } from '@/src/chat/chat-data';
 export type { SendResult } from '@/src/chat/chat-controller';
 
@@ -23,6 +24,8 @@ function makeController() {
     activate: model => localModelManager.activateModel(model.id).then(() => undefined),
     deactivate: () => localModelManager.deactivateModel(),
     cancelLocal: () => localModelManager.stopGeneration(),
+    persistAttachments: (attachments, shouldCommit) => persistAttachmentFiles(attachments, { fileSystem: FileSystem, idFactory: Crypto.randomUUID, shouldCommit }),
+    cleanupAttachments: async currentData => { await cleanupOrphanedAttachmentFiles({ fileSystem: FileSystem, storage: AsyncStorage, currentData }); },
     readSettings: (id, namespace) => getModelSettings(id, namespace),
     saveSettings: (id, settings, namespace) => saveModelSettings(id, settings, namespace),
     generate: async (request, signal, onDelta) => {
@@ -126,6 +129,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = authService.subscribeIdentity(identity => { if (mounted) void applyIdentity(identity); });
     void (async () => {
       await authService.initialize(); if (!mounted) return;
+      await cleanupOrphanedAttachmentFiles({ fileSystem: FileSystem, storage: AsyncStorage }); if (!mounted) return;
       await applyIdentity(authService.getDataIdentity());
       const mode = await AsyncStorage.getItem('connectionMode');
       if (!mounted) return;

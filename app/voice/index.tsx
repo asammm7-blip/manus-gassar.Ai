@@ -25,6 +25,7 @@ import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
 import { checkLocalSpeechRecognition, getPreferredArabicRecognitionLocale } from '@/lib/speech-engine-service';
 import { normalizeArabicTranscript, selectBestTranscript } from '@/lib/voice/speech-result';
 import { LiveVoiceConversationEngine } from '@/lib/voice/live-voice-conversation-engine';
+import { AsyncSessionGuard, type IsCurrentSession } from '@/lib/async-session-guard';
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
 
@@ -41,6 +42,8 @@ export default function VoiceScreen() {
   const [isMuted, setIsMuted] = useState(false);
   const [handsFreeEnabled] = useState(true);
   const speechSessionRef = useRef(false);
+  const asyncSessionGuardRef = useRef(new AsyncSessionGuard());
+  const recognitionSessionGuardRef = useRef<IsCurrentSession | null>(null);
   const liveVoiceEngineRef = useRef(new LiveVoiceConversationEngine());
   const liveSessionIdRef = useRef<string | null>(null);
   const liveTurnIdRef = useRef(0);
@@ -57,8 +60,11 @@ export default function VoiceScreen() {
 
   const isDark = colors.background === '#0D0D1A';
 
-  useSpeechRecognitionEvent('start', () => setVoiceState('listening'));
+  useSpeechRecognitionEvent('start', () => {
+    if (recognitionSessionGuardRef.current?.()) setVoiceState('listening');
+  });
   useSpeechRecognitionEvent('result', (event) => {
+    if (!recognitionSessionGuardRef.current?.()) return;
     const result = normalizeArabicTranscript(selectBestTranscript(event));
     if (!result) return;
     if (event.isFinal) {
@@ -70,10 +76,14 @@ export default function VoiceScreen() {
     }
   });
   useSpeechRecognitionEvent('end', () => {
+    if (!recognitionSessionGuardRef.current?.()) return;
+    recognitionSessionGuardRef.current = null;
     speechSessionRef.current = false;
     setVoiceState('idle');
   });
   useSpeechRecognitionEvent('error', (event) => {
+    if (!recognitionSessionGuardRef.current?.()) return;
+    recognitionSessionGuardRef.current = null;
     speechSessionRef.current = false;
     setVoiceState('idle');
     setInterimTranscript('');
@@ -90,7 +100,10 @@ export default function VoiceScreen() {
   });
 
   useEffect(() => {
+    const asyncSessionGuard = asyncSessionGuardRef.current;
     return () => {
+      asyncSessionGuard.dispose();
+      recognitionSessionGuardRef.current = null;
       if (Platform.OS !== 'web' && speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
       if (Platform.OS !== 'web') void stopSpeaking();
     };
@@ -138,22 +151,28 @@ export default function VoiceScreen() {
       return;
     }
     if (voiceState === 'speaking') {
+      asyncSessionGuardRef.current.invalidate();
       if (Platform.OS !== 'web') void stopSpeaking();
       setVoiceState('idle');
       return;
     }
     if (voiceState === 'processing') return;
     if (voiceState === 'listening') {
+      asyncSessionGuardRef.current.invalidate();
+      recognitionSessionGuardRef.current = null;
       speechSessionRef.current = false;
       ExpoSpeechRecognitionModule.stop();
+      setVoiceState('idle');
       return;
     }
 
+    const isCurrent = asyncSessionGuardRef.current.begin();
     try {
       setTranscript('');
       setInterimTranscript('');
       setAiResponse('');
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!isCurrent()) return;
       if (!permission.granted) {
         Alert.alert('صلاحية الإدخال الصوتي', 'اسمح للتطبيق باستخدام الميكروفون والتعرف على الكلام من إعدادات Android.');
         return;
@@ -163,8 +182,12 @@ export default function VoiceScreen() {
         return;
       }
       const network = await Network.getNetworkStateAsync();
+      if (!isCurrent()) return;
       const allowFallback = (await AsyncStorage.getItem('gassar_stt_allow_fallback')) !== 'false';
+      if (!isCurrent()) return;
       const localCheck = Platform.OS === 'android' ? await checkLocalSpeechRecognition() : null;
+      if (!isCurrent()) return;
+      const androidService = localCheck?.defaultService;
       const localReady = Platform.OS !== 'android' || localCheck?.status === 'ready';
       const route = resolveSpeechRoute(state.connectionMode, { isOnline: Boolean(network.isConnected), localReady, allowFallback });
       if (!route.allowed || !route.source) {
@@ -174,18 +197,23 @@ export default function VoiceScreen() {
         ]);
         return;
       }
+      const recognitionLocale = Platform.OS === 'android'
+        ? await getPreferredArabicRecognitionLocale({ requireInstalled: route.source === 'local', androidRecognitionServicePackage: androidService })
+        : 'ar-SA';
+      if (!isCurrent()) return;
       const sessionId = liveSessionIdRef.current ?? `voice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       liveSessionIdRef.current = sessionId;
       liveVoiceEngineRef.current.start(sessionId);
+      recognitionSessionGuardRef.current = isCurrent;
       speechSessionRef.current = true;
       setVoiceState('listening');
-      const recognitionLocale = Platform.OS === 'android' ? await getPreferredArabicRecognitionLocale() : 'ar-SA';
       ExpoSpeechRecognitionModule.start({
         lang: recognitionLocale,
         interimResults: true,
         maxAlternatives: 1,
         continuous: false,
         ...(Platform.OS === 'android' ? {
+          ...(androidService ? { androidRecognitionServicePackage: androidService } : {}),
           requiresOnDeviceRecognition: route.source === 'local',
           androidIntentOptions: {
             EXTRA_PREFER_OFFLINE: route.source === 'local',
@@ -194,6 +222,8 @@ export default function VoiceScreen() {
         } : {}),
       });
     } catch (error) {
+      if (!isCurrent()) return;
+      recognitionSessionGuardRef.current = null;
       setVoiceState('idle');
       speechSessionRef.current = false;
       Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت محرك Google Speech وحزمة العربية المحلية.\n${String(error)}`);
@@ -222,6 +252,7 @@ export default function VoiceScreen() {
 
   const handleSendVoiceMessage = useCallback(async () => {
     if (transcript) {
+      const isCurrent = asyncSessionGuardRef.current.begin();
       let convId = conversationId;
       if (!convId) {
         convId = createNewConversation();
@@ -242,11 +273,13 @@ export default function VoiceScreen() {
       let startedSpeaking = false;
       try {
         const result = await sendMessage(transcript);
+        if (!isCurrent()) return;
         if (result.status === 'complete') {
           setTranscript('');
           setAiResponse(result.message.content);
           if (Platform.OS !== 'web' && !isMuted) {
             const ttsSettings = await getTtsSettings();
+            if (!isCurrent()) return;
             if (!shouldReadResponseAutomatically(ttsSettings)) {
               if (handsFreeEnabled && liveSessionIdRef.current) autoResumeRef.current = true;
               setVoiceState('idle');
@@ -258,6 +291,7 @@ export default function VoiceScreen() {
             }
             setVoiceState('speaking');
             await speakResponse(result.message.content, ttsSettings);
+            if (!isCurrent()) return;
             if (liveSessionIdRef.current) {
               try { liveVoiceEngineRef.current.finishSpeaking(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* cleanup remains best effort */ }
             }
@@ -267,10 +301,11 @@ export default function VoiceScreen() {
         }
         else Alert.alert('لم يكتمل الطلب', result.reason);
       } catch (error) {
+        if (!isCurrent()) return;
         const detail = error instanceof Error ? error.message : String(error);
         Alert.alert('تعذر تشغيل المحادثة الصوتية', detail || 'تعذر إرسال النص أو تشغيل محرك الكلام؛ أعد المحاولة.');
       }
-      finally { if (!startedSpeaking) setVoiceState('idle'); }
+      finally { if (isCurrent() && !startedSpeaking) setVoiceState('idle'); }
     } else {
       Alert.alert('تنبيه', 'يرجى التحدث أولاً');
     }
@@ -284,12 +319,18 @@ export default function VoiceScreen() {
 
   const toggleMute = useCallback(() => {
     if (isMuted) { setIsMuted(false); return; }
+    asyncSessionGuardRef.current.invalidate();
+    recognitionSessionGuardRef.current = null;
+    autoResumeRef.current = false;
     if (voiceState === 'listening') { speechSessionRef.current = false; ExpoSpeechRecognitionModule.stop(); }
+    if (Platform.OS !== 'web') void stopSpeaking();
     setIsMuted(true);
     setVoiceState('idle');
   }, [isMuted, voiceState]);
 
   const endSession = useCallback(() => {
+    asyncSessionGuardRef.current.invalidate();
+    recognitionSessionGuardRef.current = null;
     speechSessionRef.current = false;
     autoResumeRef.current = false;
     if (liveSessionIdRef.current) {
@@ -303,10 +344,13 @@ export default function VoiceScreen() {
 
   const replayResponse = useCallback(async () => {
     if (Platform.OS === 'web' || !aiResponse) return;
+    const isCurrent = asyncSessionGuardRef.current.begin();
     try {
       const settings = await getTtsSettings();
+      if (!isCurrent()) return;
       await speakResponse(aiResponse, settings);
     } catch (error) {
+      if (!isCurrent()) return;
       Alert.alert('تعذر تشغيل الرد الصوتي', error instanceof Error ? error.message : 'تحقق من إعدادات محرك تحويل النص إلى كلام.');
     }
   }, [aiResponse]);

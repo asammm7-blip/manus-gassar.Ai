@@ -46,6 +46,7 @@ import type { Message } from '@/src/chat/chat-data';
 import { MarkdownMessage } from '@/components/markdown-message';
 import { shareConversationFile, type ConversationExportFormat } from '@/lib/conversation-export-service';
 import { appendTranscript, normalizeArabicTranscript, selectBestTranscript } from '@/lib/voice/speech-result';
+import { AsyncSessionGuard } from '@/lib/async-session-guard';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -78,6 +79,7 @@ export default function ChatScreen() {
   const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
   const transitionMessageTranslateY = useRef(new Animated.Value(24)).current;
   const speechSessionRef = useRef(false);
+  const speechGuardRef = useRef(new AsyncSessionGuard());
   const speechBaseTextRef = useRef('');
   const speechDirectSentRef = useRef(false);
   const scrollViewRef = useRef<FlatList<Message>>(null);
@@ -166,10 +168,16 @@ export default function ChatScreen() {
   });
 
   useEffect(() => () => {
+    speechGuardRef.current.dispose();
     if (Platform.OS !== 'web' && speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
   }, []);
 
   useEffect(() => {
+    speechGuardRef.current.invalidate();
+    if (Platform.OS !== 'web' && speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
+    speechSessionRef.current = false;
+    setIsListening(false);
+    setSpeechInterimText('');
     loadedDraftRef.current = null; setInputText(''); setAttachments([]); setEditingMessageId(null);
   }, [conversationId, state.namespace]);
 
@@ -211,6 +219,9 @@ export default function ChatScreen() {
           removeChatDraft(params.draftId!);
           setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
         } else {
+          // Keep the transferred content available for a manual retry.
+          setInputText(draft.content);
+          setAttachments(draft.attachments);
           Alert.alert('لم يتم الإرسال', result.reason);
         }
       } catch (error) {
@@ -311,6 +322,10 @@ export default function ChatScreen() {
     router.replace('/(tabs)' as any);
   };
 
+  const missingConversation = Boolean(state.hydrated && conversationId
+    && !state.conversationsById?.[conversationId]
+    && state.currentConversation?.id !== conversationId);
+
   const handleRename = async () => {
     if (!conversationId || !renameText.trim()) return;
     const id = renameIdRef.current; if (!id) return;
@@ -353,12 +368,15 @@ export default function ChatScreen() {
 
   const handleVoiceInput = async () => {
     if (isListening) {
+      speechGuardRef.current.invalidate();
       speechSessionRef.current = false;
       ExpoSpeechRecognitionModule.stop();
       return;
     }
+    const isCurrent = speechGuardRef.current.begin();
     try {
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!isCurrent()) return;
       if (!permission.granted) {
         Alert.alert('صلاحية الإدخال الصوتي', 'اسمح للتطبيق باستخدام الميكروفون والتعرف على الكلام من إعدادات الجهاز.');
         return;
@@ -368,8 +386,12 @@ export default function ChatScreen() {
         return;
       }
       const network = await Network.getNetworkStateAsync();
+      if (!isCurrent()) return;
       const allowFallback = (await AsyncStorage.getItem('gassar_stt_allow_fallback')) !== 'false';
+      if (!isCurrent()) return;
       const localCheck = Platform.OS === 'android' ? await checkLocalSpeechRecognition() : null;
+      if (!isCurrent()) return;
+      const androidService = localCheck?.defaultService;
       const localReady = Platform.OS !== 'android' || localCheck?.status === 'ready';
       const route = resolveSpeechRoute(state.connectionMode, { isOnline: Boolean(network.isConnected), localReady, allowFallback });
       if (!route.allowed || !route.source) {
@@ -384,15 +406,11 @@ export default function ChatScreen() {
       speechDirectSentRef.current = false;
       setSpeechInterimText('');
       speechSessionRef.current = true;
-      let androidService: string | undefined;
-      if (Platform.OS === 'android') {
-        try {
-          androidService = ExpoSpeechRecognitionModule.getDefaultRecognitionService()?.packageName;
-        } catch {
-          androidService = undefined;
-        }
-      }
-      const recognitionLocale = Platform.OS === 'android' ? await getPreferredArabicRecognitionLocale() : 'ar-SA';
+      const recognitionLocale = Platform.OS === 'android'
+        ? await getPreferredArabicRecognitionLocale({ requireInstalled: route.source === 'local', androidRecognitionServicePackage: androidService })
+        : 'ar-SA';
+      if (!isCurrent()) return;
+      speechSessionRef.current = true;
       ExpoSpeechRecognitionModule.start({
         lang: recognitionLocale,
         interimResults: true,
@@ -409,6 +427,7 @@ export default function ChatScreen() {
         } : {}),
       });
     } catch (error) {
+      if (!isCurrent()) return;
       speechSessionRef.current = false;
       setIsListening(false);
       Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت/تفعيل محرك Google Speech في Android.\n${String(error)}`);
@@ -514,7 +533,7 @@ export default function ChatScreen() {
           </TouchableOpacity>
           <View style={styles.headerContent}>
             <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.title.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]} numberOfLines={1}>
-              {state.currentConversation?.title || 'محادثة جديدة'}
+              {missingConversation ? 'المحادثة غير موجودة' : state.currentConversation?.title || 'محادثة جديدة'}
             </Text>
             <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.subtitle.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]} numberOfLines={1}>
               {state.activeModel?.name || (state.connectionMode === 'offline' ? 'اختر نموذجاً محلياً' : 'Gassar.AI')}
@@ -523,7 +542,7 @@ export default function ChatScreen() {
           <TouchableOpacity style={styles.headerIconButton} onPress={handleNewConversation} accessibilityLabel="محادثة جديدة">
             <MaterialIcons name="add-comment" size={20} color="#4285F4" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.headerIconButton} onPress={() => setShowConversationMenu(true)} accessibilityLabel="خيارات المحادثة">
+          <TouchableOpacity style={styles.headerIconButton} onPress={() => setShowConversationMenu(true)} disabled={missingConversation} accessibilityLabel="خيارات المحادثة">
             <MaterialIcons name="more-vert" size={22} color={isDark ? '#E8EAED' : '#202124'} />
           </TouchableOpacity>
         </View>
@@ -531,7 +550,7 @@ export default function ChatScreen() {
         {/* Messages Area */}
           <FlatList
             ref={scrollViewRef}
-            data={state.currentConversation?.messages ?? []}
+            data={missingConversation ? [] : state.currentConversation?.messages ?? []}
             keyExtractor={(item) => item.id}
             renderItem={renderMessage}
             style={styles.messagesArea}
@@ -553,7 +572,15 @@ export default function ChatScreen() {
                 <Text style={[styles.autoSendStatusText, { color: isDark ? '#D7E5FF' : '#2457A6' }]}>{routeLoading ? 'جاري توليد الرد…' : 'جاري إرسال السؤال إلى النموذج…'}</Text>
               </View>
             ) : null}
-            ListEmptyComponent={(
+            ListEmptyComponent={missingConversation ? (
+              <View style={styles.emptyState}>
+                <MaterialIcons name="error-outline" size={48} color="#EA4335" />
+                <Text style={[styles.emptyText, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.emptyText.fontSize * fontScaleFactor }]}>هذه المحادثة غير موجودة</Text>
+                <Text style={[styles.emptySubtext, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.emptySubtext.fontSize * fontScaleFactor }]}>قد تكون حُذفت أو أن الرابط لم يعد صالحاً.</Text>
+                <TouchableOpacity onPress={handleNewConversation} style={styles.selectModelPrompt}><Text style={styles.selectModelText}>بدء محادثة جديدة</Text></TouchableOpacity>
+                <TouchableOpacity onPress={handleBackToHome} style={styles.selectModelPrompt}><Text style={styles.selectModelText}>العودة إلى الرئيسية</Text></TouchableOpacity>
+              </View>
+            ) : (
               <View style={styles.emptyState}>
                 <MaterialIcons name="chat-bubble-outline" size={48} color={isDark ? '#9AA0A6' : '#5F6368'} />
                 <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.emptyText.fontSize * fontScaleFactor }]}>لا توجد رسائل بعد</Text>
@@ -574,7 +601,7 @@ export default function ChatScreen() {
           )}
 
         {/* Input Area */}
-        <View
+        {!missingConversation && <View
           onLayout={(event) => {
             const height = Math.ceil(event.nativeEvent.layout.height);
             if (height > 0 && height !== inputAreaHeight) setInputAreaHeight(height);
@@ -735,7 +762,7 @@ export default function ChatScreen() {
               <Text style={styles.selectModelText}>اختر نموذجاً للبدء</Text>
             </TouchableOpacity>
           )}
-        </View>
+        </View>}
       </View>
 
       {/* القائمتان تستخدمان نفس مسار التفعيل والحفظ الموجود في الشاشة الرئيسية. */}

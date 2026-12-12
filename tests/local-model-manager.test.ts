@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildLocalRuntimeProfiles } from '../lib/local-runtime-config';
+import { LocalModelOperationGate } from '../lib/local-model-operation-gate';
 
 describe('adaptive GGUF runtime profiles', () => {
   it('uses bounded GPU layers and a CPU fallback on a capable device', () => {
@@ -31,7 +32,36 @@ describe('adaptive GGUF runtime profiles', () => {
     const profiles = buildLocalRuntimeProfiles({ modelBytes: 2 * 1024 * 1024 * 1024 });
 
     expect(profiles.at(-1)?.n_gpu_layers).toBe(0);
-    expect(profiles.every((profile) => profile.n_ctx <= 4096)).toBe(true);
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]).toMatchObject({ n_ctx: 1536, n_batch: 64, n_gpu_layers: 0 });
     expect(profiles.every((profile) => profile.n_batch >= profile.n_ubatch)).toBe(true);
+  });
+
+  it('falls back to a smaller CPU context for a large model when memory telemetry is unavailable', () => {
+    const profiles = buildLocalRuntimeProfiles({ modelBytes: 6 * 1024 * 1024 * 1024 });
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]).toMatchObject({ n_ctx: 1536, n_batch: 64, n_gpu_layers: 0 });
+  });
+
+  it('does not admit context release while generation owns the GGUF context', () => {
+    const gate = new LocalModelOperationGate();
+    const releaseGeneration = gate.tryBeginGeneration();
+    expect(releaseGeneration).toBeTypeOf('function');
+    expect(gate.tryBeginModelChange()).toBeNull();
+    expect(gate.activeKind).toBe('generation');
+    releaseGeneration?.();
+    expect(gate.activeKind).toBeNull();
+    expect(gate.tryBeginModelChange()).toBeTypeOf('function');
+  });
+
+  it('does not admit generation while a GGUF context is being activated or released', () => {
+    const gate = new LocalModelOperationGate();
+    const releaseModelChange = gate.tryBeginModelChange();
+    expect(gate.tryBeginGeneration()).toBeNull();
+    releaseModelChange?.();
+    const releaseGeneration = gate.tryBeginGeneration();
+    expect(gate.tryBeginGeneration()).toBeNull();
+    releaseGeneration?.();
+    expect(gate.tryBeginGeneration()).toBeTypeOf('function');
   });
 });

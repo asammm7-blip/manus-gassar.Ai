@@ -64,7 +64,8 @@ function render(component: () => any) { m.index = 0; return nodes(component()); 
 beforeEach(() => {
   m.slots = []; m.setters = []; m.index = 0; m.effects = []; m.alert.mockReset(); m.share.mockReset().mockResolvedValue({}); m.params = { id: 'B' };
   const assistant = { id: 'answer', role: 'assistant', content: 'answer', timestamp: 1, versions: ['old', 'answer'], activeVersion: 1, generationStatus: 'complete' as const };
-  m.context = { state: { hydrated: true, namespace: 'guest', currentConversation: { id: 'B', title: 'B', messages: [assistant] }, conversations: [], connectionMode: 'auto',
+  const conversation = { id: 'B', title: 'B', messages: [assistant] };
+  m.context = { state: { hydrated: true, namespace: 'guest', currentConversation: conversation, conversationsById: { B: conversation }, conversations: [], connectionMode: 'auto',
     activeModel: { id: 'm', name: 'local', source: 'local' }, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, pending: { conversationId: 'A', requestId: 'r' }, isLoading: true },
     selectConversation: vi.fn(), updateMessage: vi.fn(), regenerateResponse: vi.fn(), retryMessage: vi.fn(), editUserMessage: vi.fn(), sendMessage: vi.fn(),
     selectModel: vi.fn(), setConnectionMode: vi.fn().mockResolvedValue(undefined), cancelGeneration: vi.fn(), restoreBranch: vi.fn(), createNewConversation: vi.fn(), deleteConversation: vi.fn(), renameConversation: vi.fn(),
@@ -140,6 +141,30 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     m.context.sendMessage.mockResolvedValue({ status: 'refused', accepted: false, reason: 'busy' });
     const send = tree.find(n => n.type === ('TouchableOpacity' as any) && nodes(n).some(child => child.type === ('MaterialIcons' as any) && child.props.name === 'send'))!;
     await send.props.onPress(); expect(m.slots[0]).toBe('private-draft'); expect(m.slots[2]).toHaveLength(1); expect(m.alert).toHaveBeenLastCalledWith('لم يتم الإرسال', 'busy');
+  });
+
+  it('restores transferred draft text and attachments when automatic sending is refused', async () => {
+    const { getChatDraft, removeChatDraft } = await import('@/lib/chat-drafts');
+    const draft = { id: 'draft-1', content: 'احتفظ بهذا السؤال', attachments: [{ type: 'link' as const, data: { url: 'https://fixture.invalid/file' } }], createdAt: 1 };
+    vi.mocked(getChatDraft).mockReturnValue(draft);
+    m.params = { id: 'B', draftId: 'draft-1' };
+    m.context.sendMessage.mockResolvedValue({ status: 'refused', accepted: false, reason: 'busy' });
+    render(ChatScreen);
+    const autoSendEffect = m.effects.find(fn => fn.toString().includes('sendDraftAutomatically'))!;
+    autoSendEffect();
+    await vi.waitFor(() => expect(m.context.sendMessage).toHaveBeenCalledWith(draft.content, draft.attachments, expect.any(Function), expect.any(Object)));
+    await vi.waitFor(() => expect(m.setters[0]).toHaveBeenCalledWith(draft.content));
+    expect(m.setters.some(setter => setter.mock.calls.some((call: any[]) => call[0] === draft.attachments))).toBe(true);
+    expect(removeChatDraft).not.toHaveBeenCalled();
+    expect(m.alert).toHaveBeenLastCalledWith('لم يتم الإرسال', 'busy');
+  });
+
+  it('shows recovery actions for an unknown hydrated conversation id', () => {
+    m.params.id = 'deleted-id';
+    const tree = render(ChatScreen);
+    expect(tree.some(node => node.type === ('Text' as any) && text(node).includes('هذه المحادثة غير موجودة'))).toBe(true);
+    expect(tree.some(node => node.type === ('TextInput' as any) && node.props.placeholder === 'اكتب رسالتك هنا...')).toBe(false);
+    expect(tree.some(node => node.type === ('TouchableOpacity' as any) && text(node).includes('بدء محادثة جديدة'))).toBe(true);
   });
 
 });

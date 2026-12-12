@@ -121,7 +121,9 @@ export async function checkLocalSpeechRecognition(): Promise<LocalSpeechCheck> {
   let arabicLocale: string | undefined;
   let arabicLocaleAvailable = false;
   try {
-    const locales = await ExpoSpeechRecognitionModule.getSupportedLocales({});
+    const locales = await ExpoSpeechRecognitionModule.getSupportedLocales({
+      ...(defaultService ? { androidRecognitionServicePackage: defaultService } : {}),
+    });
     const installedArabicLocale = locales.installedLocales?.find((locale) => /^ar(?:-|$)/i.test(locale));
     const supportedArabicLocale = locales.locales?.find((locale) => /^ar(?:-|$)/i.test(locale));
     arabicLocale = installedArabicLocale ?? supportedArabicLocale;
@@ -169,13 +171,21 @@ export async function checkLocalSpeechRecognition(): Promise<LocalSpeechCheck> {
   };
 }
 
-export async function getPreferredArabicRecognitionLocale(): Promise<string> {
+export async function getPreferredArabicRecognitionLocale(options: {
+  requireInstalled?: boolean;
+  androidRecognitionServicePackage?: string;
+} = {}): Promise<string> {
   try {
-    const locales = await ExpoSpeechRecognitionModule.getSupportedLocales({});
-    return locales.installedLocales?.find((locale) => /^ar(?:-|$)/i.test(locale))
-      ?? locales.locales?.find((locale) => /^ar(?:-|$)/i.test(locale))
-      ?? 'ar-SA';
+    const locales = await ExpoSpeechRecognitionModule.getSupportedLocales({
+      ...(options.androidRecognitionServicePackage ? { androidRecognitionServicePackage: options.androidRecognitionServicePackage } : {}),
+    });
+    const preferred = locales.installedLocales?.find((locale) => /^ar(?:-|$)/i.test(locale))
+      ?? (options.requireInstalled ? undefined : locales.locales?.find((locale) => /^ar(?:-|$)/i.test(locale)));
+    if (preferred) return preferred;
+    if (options.requireInstalled) throw new Error('Arabic recognition pack is not installed.');
+    return 'ar-SA';
   } catch {
+    if (options.requireInstalled) throw new Error('Could not verify the installed Arabic recognition pack.');
     return 'ar-SA';
   }
 }

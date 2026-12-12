@@ -136,6 +136,28 @@ describe('production identity and owned deletion', () => {
     const disabled = repo.setSaveHistory(false); gate.resolve('true'); expect((await loading).saveHistory).toBe(false); await disabled;
     await repo.persist('guest', { ...emptyEnvelope(), conversations: [convo('private')] }); expect(mocked.values.has(dataKey('guest'))).toBe(false);
   });
+  it('allows explicit namespace recreation only after removal, without resurrecting old conversations', async () => {
+    const repo = new ChatRepository(mocked.storage);
+    mocked.values.set(dataKey('local:A'), JSON.stringify({ ...emptyEnvelope(), conversations: [convo('old-A')] }));
+    await repo.hydrate('local:A');
+    await repo.deleteNamespace('local:A');
+    await expect(repo.hydrate('local:A')).rejects.toThrow('النطاق محذوف');
+    await repo.allowNamespaceRecreation('local:A');
+    const hydrated = await repo.hydrate('local:A');
+    expect(hydrated.data.conversations).toEqual([]);
+    expect(mocked.values.has(dataKey('local:A'))).toBe(false);
+    await repo.persist('local:A', { ...emptyEnvelope(), conversations: [convo('new-A')] });
+    expect(JSON.parse(mocked.values.get(dataKey('local:A'))!).conversations.map((item: Conversation) => item.id)).toEqual(['new-A']);
+  });
+
+  it('keeps the namespace tombstoned when storage deletion fails', async () => {
+    const repo = new ChatRepository(mocked.storage);
+    await repo.hydrate('local:A');
+    mocked.storage.removeItem.mockRejectedValueOnce(new Error('disk'));
+    await expect(repo.deleteNamespace('local:A')).rejects.toThrow('disk');
+    await expect(repo.allowNamespaceRecreation('local:A')).rejects.toThrow('حذف بياناته');
+    await expect(repo.hydrate('local:A')).rejects.toThrow('النطاق محذوف');
+  });
 });
 describe('production controller additional async ownership edges', () => {
   it('cancellation marks the assistant incomplete immediately without waiting for a stuck generator', async () => {
@@ -153,6 +175,7 @@ describe('production controller additional async ownership edges', () => {
     await c.cancelGeneration();
     const assistant = c.getSnapshot().store.byId[conversationId].messages.find(message => message.role === 'assistant');
     expect(assistant?.generationStatus).toBe('cancelled');
+    expect(assistant?.content).toBe('جزء محفوظ');
     expect(c.getSnapshot().pending).toBeNull();
     gate.resolve('نتيجة متأخرة لا يجب حفظها');
     expect((await pending).status).toBe('cancelled');

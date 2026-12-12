@@ -14,10 +14,12 @@ export interface ControllerState { store: ChatStore; hydrated: boolean; namespac
   pending: { requestId: string; conversationId: string } | null; phase: ChatPhase; userMessages: string[]; warnings: string[]; }
 export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal, onDelta?: (delta: GenerationDelta) => void): Promise<string | { text: string; reasoning?: string }>;
   cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; deactivate?(): Promise<void>; reader?: AttachmentReader;
+  persistAttachments?(attachments: ChatAttachment[], shouldCommit?: () => boolean): Promise<ChatAttachment[]>;
+  cleanupAttachments?(currentData?: DataEnvelope): Promise<void>;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
 
-type GenerationOperation = { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud'; assistantId?: string };
+type GenerationOperation = { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud'; assistantId?: string; pacer?: StreamPacer };
 
 const THOUGHT_BLOCK = /<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi;
 const THOUGHT_OPEN = /<(?:think|thinking|reasoning)>\s*([\s\S]*)$/i;
@@ -112,7 +114,10 @@ export class ChatController {
     const epoch = ++this.epoch; this.operation?.abort.abort(); // do not release native operation until its completion settles
     this.set({ hydrated: false, namespace: namespaceFor(identity), store: EMPTY_STORE, pending: null, phase: 'idle', settingsByModel: {}, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, error: null });
     const namespace = namespaceFor(identity);
-    try { const result = await this.deps.repository.hydrate(namespace); if (epoch !== this.epoch) return;
+    try {
+      await this.deps.repository.allowNamespaceRecreation(namespace);
+      if (epoch !== this.epoch) return;
+      const result = await this.deps.repository.hydrate(namespace); if (epoch !== this.epoch) return;
       const settings = active ? result.data.modelSettings[active.id] ?? await this.deps.readSettings?.(active.id, namespace) ?? DEFAULT_MODEL_SETTINGS : DEFAULT_MODEL_SETTINGS;
       if (epoch !== this.epoch) return;
       const conversations = result.data.conversations.map(c => ({ ...c, retention: result.saveHistory ? c.retention : 'temporary' as const,
@@ -159,19 +164,22 @@ export class ChatController {
     if (epoch !== this.epoch || model.id !== this.state.activeModel?.id) return;
     this.set({ modelSettings: settings, settingsByModel: { ...this.state.settingsByModel, [model.id]: settings } }); await this.save();
   }
-  deleteIdentity(identity: DataIdentity): Promise<void> { return this.deps.repository.deleteNamespace(namespaceFor(identity)); }
+  async deleteIdentity(identity: DataIdentity): Promise<void> {
+    await this.deps.repository.deleteNamespace(namespaceFor(identity));
+    await this.deps.cleanupAttachments?.();
+  }
   showUserMessage(message: string) { this.set({ userMessages: [...this.state.userMessages, message] }); }
   async deleteConversation(id: string) {
     const namespace = this.state.namespace; const epoch = this.epoch;
     const original = this.state.store.byId[id];
     this.reduce({ type: 'delete', id }); // Tombstone before any await; late saves cannot capture this conversation.
     const cancellation = this.operation?.conversationId === id ? this.cancelGeneration() : Promise.resolve();
-    try { await this.deps.repository.deleteConversation(namespace, id); await cancellation; }
+    try { await this.deps.repository.deleteConversation(namespace, id); await cancellation; await this.deps.cleanupAttachments?.(this.data()); }
     catch { if (epoch === this.epoch && original) { this.reduce({ type: 'put', conversation: original }); this.set({ error: 'تعذر إكمال الحذف؛ أعد المحاولة.' }); } throw new Error('فشل الحذف'); }
   }
   async clearConversations() { const namespace = this.state.namespace; const epoch = this.epoch;
     const original = this.state.store; this.reduce({ type: 'clear' }); const cancellation = this.cancelGeneration();
-    try { await this.deps.repository.clear(namespace); await cancellation; }
+    try { await this.deps.repository.clear(namespace); await cancellation; await this.deps.cleanupAttachments?.(this.data()); }
     catch { if (epoch === this.epoch) this.set({ store: original, error: 'تعذر إكمال المسح؛ أعد المحاولة.' }); throw new Error('فشل المسح'); } }
   async updateConversation(id: string, patch: Partial<Conversation>) { this.reduce({ type: 'patchConversation', id, patch }); await this.save(); }
   async updateMessage(messageId: string, patch: Partial<Message>) {
@@ -203,6 +211,8 @@ export class ChatController {
   }
   async cancelGeneration() {
     const op = this.operation; if (!op) return;
+    // Flush the last coalesced tokens while the operation still owns its state.
+    op.pacer?.flush();
     op.abort.abort();
     // Do not make the UI wait for a native promise that may never settle. The
     // admission lock remains until run() finally executes, but the partial
@@ -236,11 +246,12 @@ export class ChatController {
       index = c.messages.slice(0, index).findLastIndex(m => m.role === 'user'); }
     const source = c.messages[index];
     if (input.kind !== 'send' && source?.role !== 'user') return { status: 'refused', accepted: false, reason: 'سؤال غير صالح' };
-    const text = input.content ?? source?.content ?? ''; if (!text.trim()) return { status: 'refused', accepted: false, reason: 'اكتب رسالة أولاً.' };
     const attachments = (input.attachments ?? source?.attachments)?.map(normalizeAttachment);
+    const text = input.content ?? source?.content ?? ''; if (!text.trim() && !attachments?.length) return { status: 'refused', accepted: false, reason: 'اكتب رسالة أو أرفق ملفاً أولاً.' };
+    const messageText = text.trim() ? text : 'حلّل المرفق وأخبرني بمحتواه.';
     const target: Message = input.kind === 'retry' || input.kind === 'regenerate'
       ? { ...source, attachments: source?.attachments?.map(normalizeAttachment) }
-      : { id: this.deps.uuid(), role: 'user', content: text, timestamp: Date.now(), ...(attachments ? { attachments } : {}) };
+      : { id: this.deps.uuid(), role: 'user', content: messageText, timestamp: Date.now(), ...(attachments ? { attachments } : {}) };
     if (input.kind === 'edit' && source?.attachmentSnapshot && JSON.stringify(target.attachments ?? []) === JSON.stringify(source.attachments ?? [])) target.attachmentSnapshot = source.attachmentSnapshot;
     const op: GenerationOperation = { requestId: this.deps.uuid(), conversationId: c.id, epoch: this.epoch, abort: new AbortController(), route: undefined };
     this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null }); // synchronous before FIRST await
@@ -250,6 +261,16 @@ export class ChatController {
       const request = await buildRequest({ mode: this.state.connectionMode, model: this.state.activeModel, settings: this.state.modelSettings, target,
         before: c.messages.slice(0, index), reader: this.deps.reader, progress: input.progress, features: input.features }); op.route = request.route;
       if (!owns()) return { status: 'cancelled', accepted: false, reason: 'ألغي الطلب قبل الإرسال.' };
+      const originalAttachments = target.attachments;
+      const shouldPersistAttachments = () => owns() && this.state.saveHistory && this.state.store.byId[c.id]?.retention !== 'temporary';
+      if (target.attachments?.length && this.deps.persistAttachments && shouldPersistAttachments()) {
+        target.attachments = await this.deps.persistAttachments(target.attachments, shouldPersistAttachments);
+        if (!owns()) return { status: 'cancelled', accepted: false, reason: 'ألغي الطلب قبل حفظ المرفقات.' };
+        if (!shouldPersistAttachments()) {
+          target.attachments = originalAttachments;
+          await this.deps.cleanupAttachments?.(this.data());
+        }
+      }
       const branch = this.state.store.byId[c.id];
       if ((branch.branches?.length ?? 0) >= 100 && input.kind !== 'send') throw new Error('branch-limit');
       if (originalAssistant && (originalAssistant.versions?.length ?? 1) >= 100) throw new Error('version-limit');
@@ -273,6 +294,7 @@ export class ChatController {
         } });
       };
       const pacer = new StreamPacer(applyDelta);
+      op.pacer = pacer;
       const onDelta = (delta: GenerationDelta) => pacer.push(delta);
       const pendingAssistant: Message = { id: assistantId, role: 'assistant', content: '', timestamp: Date.now(), modelName: request.model.name, generationStatus: 'pending', requestId: op.requestId };
       this.reduce({ type: 'append', id: c.id, message: pendingAssistant });
@@ -286,6 +308,7 @@ export class ChatController {
         generation,
         new Promise<never>((_, reject) => {
           timeout = setTimeout(() => {
+            op.pacer?.flush();
             op.abort.abort();
             if (op.route === 'local' && this.deps.cancelLocal) void this.deps.cancelLocal().catch(() => undefined);
             reject(new Error(hasImage
@@ -296,6 +319,7 @@ export class ChatController {
       ]).finally(() => { if (timeout) clearTimeout(timeout); });
       await pacer.drain();
       pacer.close();
+      op.pacer = undefined;
       const generatedText = typeof generated === 'string' ? generated : generated.text;
       const generatedReasoning = typeof generated === 'string' ? undefined : generated.reasoning;
       const separated = separateEmbeddedReasoning(generatedText, generatedReasoning);
@@ -311,6 +335,11 @@ export class ChatController {
       if (!owns()) return { status: 'cancelled', accepted: true, reason: 'انتهى ملك الطلب؛ لم تُعرض النتيجة في النطاق الجديد.', requestId: op.requestId, conversationId: c.id, userMessageId: target.id };
       return { status: 'complete', accepted: true, requestId: op.requestId, conversationId: c.id, userMessageId: target.id, message };
     } catch (error) {
+      if (op.pacer) {
+        if (!op.abort.signal.aborted) op.pacer.flush();
+        op.pacer.close();
+        op.pacer = undefined;
+      }
       const cancelled = op.abort.signal.aborted || op.epoch !== this.epoch;
       const detail = error instanceof Error ? error.message : String(error);
       if (op.epoch === this.epoch && this.state.store.byId[c.id]) {
@@ -325,6 +354,8 @@ export class ChatController {
       }
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };
     } finally {
+      op.pacer?.close();
+      op.pacer = undefined;
       if (this.operation === op) { this.operation = null;
         if (op.epoch === this.epoch) {
           if (accepted && op.abort.signal.aborted && this.state.store.byId[c.id]) {

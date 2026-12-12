@@ -5,6 +5,7 @@ const speechState = vi.hoisted(() => ({
   onDeviceAvailable: true,
   installedLocales: [] as string[],
   locales: ['ar-SA'] as string[],
+  supportedLocaleOptions: [] as Array<{ androidRecognitionServicePackage?: string }>,
 }));
 
 vi.mock('react-native', () => ({ Platform: { OS: 'android' }, Linking: { openSettings: vi.fn() } }));
@@ -14,7 +15,10 @@ vi.mock('expo-speech-recognition', () => ({
     isRecognitionAvailable: () => speechState.recognitionAvailable,
     supportsOnDeviceRecognition: () => speechState.onDeviceAvailable,
     getDefaultRecognitionService: () => ({ packageName: 'test.speech' }),
-    getSupportedLocales: async () => ({ installedLocales: speechState.installedLocales, locales: speechState.locales }),
+    getSupportedLocales: async (options: { androidRecognitionServicePackage?: string }) => {
+      speechState.supportedLocaleOptions.push(options);
+      return { installedLocales: speechState.installedLocales, locales: speechState.locales };
+    },
   },
 }));
 
@@ -25,6 +29,7 @@ afterEach(() => {
   speechState.onDeviceAvailable = true;
   speechState.installedLocales = [];
   speechState.locales = ['ar-SA'];
+  speechState.supportedLocaleOptions = [];
 });
 
 describe('Arabic offline speech readiness', () => {
@@ -39,5 +44,18 @@ describe('Arabic offline speech readiness', () => {
     const result = await checkLocalSpeechRecognition();
     expect(result).toMatchObject({ status: 'ready', arabicLocaleAvailable: true, arabicLocale: 'ar-EG', isOnlineRequired: false });
     await expect(getPreferredArabicRecognitionLocale()).resolves.toBe('ar-EG');
+  });
+
+  it('checks locales against the selected Android recognition service', async () => {
+    await checkLocalSpeechRecognition();
+    expect(speechState.supportedLocaleOptions[0]).toEqual({ androidRecognitionServicePackage: 'test.speech' });
+  });
+
+  it('refuses an uninstalled locale when offline recognition is required', async () => {
+    await expect(getPreferredArabicRecognitionLocale({
+      requireInstalled: true,
+      androidRecognitionServicePackage: 'test.speech',
+    })).rejects.toThrow('installed Arabic recognition pack');
+    expect(speechState.supportedLocaleOptions[0]).toEqual({ androidRecognitionServicePackage: 'test.speech' });
   });
 });

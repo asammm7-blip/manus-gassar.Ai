@@ -38,6 +38,7 @@ export class ChatRepository {
   private disabled = false;
   private hydrated = new Set<string>();
   private deleted = new Set<string>();
+  private deletionCompleted = new Set<string>();
   private policyEpoch = 0;
   private policyControlled = false;
   constructor(private storage: Storage) {}
@@ -120,7 +121,20 @@ export class ChatRepository {
   }); }
   deleteNamespace(namespace: string): Promise<void> {
     this.deleted.add(namespace); // synchronous tombstone; in-flight writes settle before removal
-    return this.serial(async () => { await this.storage.removeItem(dataKey(namespace)); this.hydrated.delete(namespace); });
+    this.deletionCompleted.delete(namespace);
+    return this.serial(async () => {
+      await this.storage.removeItem(dataKey(namespace));
+      this.hydrated.delete(namespace);
+      this.deletionCompleted.add(namespace);
+    });
+  }
+  allowNamespaceRecreation(namespace: string): Promise<void> {
+    return this.serial(async () => {
+      if (!this.deleted.has(namespace)) return;
+      if (!this.deletionCompleted.has(namespace)) throw new Error('تعذر إعادة إنشاء النطاق قبل اكتمال حذف بياناته.');
+      this.deleted.delete(namespace);
+      this.deletionCompleted.delete(namespace);
+    });
   }
   flush(): Promise<unknown> { return this.queue; }
 }

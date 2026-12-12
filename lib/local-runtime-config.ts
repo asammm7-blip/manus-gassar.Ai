@@ -22,13 +22,16 @@ export interface LocalRuntimeProfile {
 export function buildLocalRuntimeProfiles(resources: LocalRuntimeResources): LocalRuntimeProfile[] {
   const total = Number(resources.totalMemoryBytes);
   const used = Number(resources.usedMemoryBytes);
-  const available = Number.isFinite(total) && total > 0 && Number.isFinite(used) && used >= 0 && total > used
+  const hasTelemetry = Number.isFinite(total) && total > 0 && Number.isFinite(used) && used >= 0 && total > used;
+  // Without trustworthy device telemetry, assume a low-memory (<=8 GB) phone.
+  // Keep the fallback CPU-only and cap the estimated working budget.
+  const available = hasTelemetry
     ? total - used
-    : Math.max(resources.modelBytes * 1.25, 2 * GB);
+    : Math.min(3 * GB, Math.max(1.5 * GB, resources.modelBytes * 0.5));
   const modelBytes = Math.max(1, Number(resources.modelBytes) || 1);
   const ratio = available / modelBytes;
-  const context = available >= 8 * GB && ratio >= 1.5 ? 4096 : available >= 4 * GB && ratio >= 1.1 ? 3072 : 2048;
-  const gpuLayers = available >= 8 * GB && ratio >= 1.5 ? 48 : available >= 4 * GB && ratio >= 1.1 ? 24 : available >= 2 * GB && ratio >= 0.8 ? 12 : 0;
+  const context = hasTelemetry && available >= 8 * GB && ratio >= 1.5 ? 4096 : hasTelemetry && available >= 4 * GB && ratio >= 1.1 ? 3072 : 2048;
+  const gpuLayers = !hasTelemetry ? 0 : available >= 8 * GB && ratio >= 1.5 ? 48 : available >= 4 * GB && ratio >= 1.1 ? 24 : available >= 2 * GB && ratio >= 0.8 ? 12 : 0;
   const gpuBatch = context >= 4096 ? 384 : context >= 3072 ? 256 : 128;
   const cpuContext = Math.min(context, ratio < 1 ? 1536 : 2048);
   const cpuBatch = cpuContext >= 2048 ? 128 : 64;

@@ -80,7 +80,7 @@ export default function HomeScreen() {
   useEffect(() => localModelManager.subscribe(setModelLoadingState), []);
 
   const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
-    if (!text.trim() || navigationLock.current) return;
+    if ((!text.trim() && !selectedAttachments.length) || navigationLock.current) return;
     navigationLock.current = true;
     const convId = createNewConversation();
     if (!convId) { navigationLock.current = false; return; }
@@ -444,7 +444,7 @@ export default function HomeScreen() {
               accessibilityLabel="اكتب رسالتك إلى Gassar.AI"
             />
 
-            {inputText.trim() ? (
+            {inputText.trim() || attachments.length ? (
               <TouchableOpacity
                 style={[styles.sendButton, { backgroundColor: '#4285F4' }]}
                 onPress={() => handleSendMessage(inputText)}

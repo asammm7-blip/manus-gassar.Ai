@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import { Inflate } from 'pako';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -286,6 +285,7 @@ function extractPptx(base64: string): string {
 }
 
 async function extractSpreadsheet(base64: string): Promise<string> {
+  const XLSX = await import('xlsx');
   const workbook = XLSX.read(base64, { type: 'base64', cellDates: true, dense: true });
   const sections = workbook.SheetNames.map((sheetName) => {
     const sheet = workbook.Sheets[sheetName];

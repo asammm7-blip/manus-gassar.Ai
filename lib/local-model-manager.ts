@@ -17,6 +17,7 @@ import {
 import type { GgufContentPart } from '@/src/ml/gguf-runtime';
 import type { CloudProvider } from './cloud-model-service';
 import { buildLocalRuntimeProfiles, type LocalRuntimeProfile } from './local-runtime-config';
+import { LocalModelOperationGate } from './local-model-operation-gate';
 
 export interface LocalModel {
   id: string;
@@ -104,6 +105,7 @@ export class LocalModelManager {
   private generating = false;
   private generationId = 0;
   private generationOwner: number | null = null;
+  private readonly operationGate = new LocalModelOperationGate();
   private activationQueue: Promise<void> = Promise.resolve();
 
   constructor() {
@@ -280,8 +282,10 @@ export class LocalModelManager {
   }
 
   private async activateModelInternal(modelId: string): Promise<void> {
-    if (this.generating) throw new Error('النموذج مشغول بالتوليد؛ أوقف الطلب قبل تبديل النموذج.');
+    const releaseOperation = this.operationGate.tryBeginModelChange();
+    if (!releaseOperation) throw new Error('النموذج مشغول بالتوليد أو تهيئة سياق آخر؛ أعد المحاولة بعد انتهائه.');
     try {
+      if (this.generating) throw new Error('النموذج مشغول بالتوليد؛ أوقف الطلب قبل تبديل النموذج.');
       await this.ready;
       if (this.generating) throw new Error('بدأ توليد جديد أثناء انتظار تفعيل النموذج؛ أوقف الطلب قبل تبديل النموذج.');
       const model = this.models.get(modelId);
@@ -321,7 +325,7 @@ export class LocalModelManager {
       const message = String(error);
       this.updateState({ status: 'error', message: `خطأ في تفعيل نموذج GGUF: ${message}`, progress: 0, error: message });
       throw error;
-    }
+    } finally { releaseOperation(); }
   }
 
   private async initializeModel(model: LocalModel): Promise<void> {
@@ -496,21 +500,20 @@ export class LocalModelManager {
 
   async generateResponseWithModelDetailed(userMessage: string, options: LocalGenerationOptions = {}): Promise<LocalGenerationResult> {
     await this.ready;
-    if (this.generating) throw new Error('النموذج مشغول بطلب آخر. حاول بعد انتهاء التوليد.');
-    if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
-    const cached = this.modelCache.get(this.activeModel.id);
-    if (!cached) throw new Error('جلسة GGUF غير محمّلة في الذاكرة');
-
-    const messages = [
-      ...(options.systemInstructions ? [{ role: 'system' as const, content: options.systemInstructions }] : []),
-      ...(options.history ?? []),
-      { role: 'user' as const, content: options.userContent ?? userMessage },
-    ];
-    if (this.generating) throw new Error('النموذج مشغول بطلب آخر. حاول بعد انتهاء التوليد.');
+    const releaseOperation = this.operationGate.tryBeginGeneration();
+    if (!releaseOperation) throw new Error('يجري تفعيل النموذج أو توليد طلب آخر؛ أعد المحاولة بعد انتهائه.');
     this.generating = true;
     const owner = ++this.generationId;
     this.generationOwner = owner;
     try {
+      if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
+      const cached = this.modelCache.get(this.activeModel.id);
+      if (!cached) throw new Error('جلسة GGUF غير محمّلة في الذاكرة');
+      const messages = [
+        ...(options.systemInstructions ? [{ role: 'system' as const, content: options.systemInstructions }] : []),
+        ...(options.history ?? []),
+        { role: 'user' as const, content: options.userContent ?? userMessage },
+      ];
       const result = await cached.context.completion({
         messages,
         n_predict: Math.trunc(clampFinite(options.nPredict, 1024, 1, 4096)),
@@ -547,6 +550,7 @@ export class LocalModelManager {
         this.generationOwner = null;
         this.generating = false;
       }
+      releaseOperation();
     }
   }
 
@@ -602,18 +606,22 @@ export class LocalModelManager {
     return operation;
   }
 
-  private async deactivateModelInternal(): Promise<void> {
-    if (this.generating) throw new Error('أوقف التوليد الجاري قبل تفريغ النموذج من الذاكرة.');
-    if (!this.activeModel) return;
-    const modelId = this.activeModel.id;
-    const cached = this.modelCache.get(modelId);
-    if (cached) await this.releaseContext(cached.context);
-    this.modelCache.delete(modelId);
-    this.activeModel.isActive = false;
-    this.activeModel.isLoaded = false;
-    this.activeModel = null;
-    this.updateState({ status: 'idle', message: 'تم إيقاف نموذج GGUF', progress: 0, selectedModel: null });
-    await this.saveModelsToStorage();
+  private async deactivateModelInternal(lockAlreadyHeld = false): Promise<void> {
+    const releaseOperation = lockAlreadyHeld ? null : this.operationGate.tryBeginModelChange();
+    if (!lockAlreadyHeld && !releaseOperation) throw new Error('النموذج مشغول بالتوليد أو تهيئة سياق آخر؛ أعد المحاولة بعد انتهائه.');
+    try {
+      if (this.generating) throw new Error('أوقف التوليد الجاري قبل تفريغ النموذج من الذاكرة.');
+      if (!this.activeModel) return;
+      const modelId = this.activeModel.id;
+      const cached = this.modelCache.get(modelId);
+      if (cached) await this.releaseContext(cached.context);
+      this.modelCache.delete(modelId);
+      this.activeModel.isActive = false;
+      this.activeModel.isLoaded = false;
+      this.activeModel = null;
+      this.updateState({ status: 'idle', message: 'تم إيقاف نموذج GGUF', progress: 0, selectedModel: null });
+      await this.saveModelsToStorage();
+    } finally { releaseOperation?.(); }
   }
 
   async deleteModel(modelId: string): Promise<void> {
@@ -623,20 +631,24 @@ export class LocalModelManager {
   }
 
   private async deleteModelInternal(modelId: string): Promise<void> {
-    const model = this.models.get(modelId);
-    if (!model) return;
-    if (this.activeModel?.id === modelId) await this.deactivateModelInternal();
-    const cached = this.modelCache.get(modelId);
-    if (cached) await this.releaseContext(cached.context);
-    this.modelCache.delete(modelId);
-    if (this.isOwnedPersistentPath(model.multimodalProjector)) {
-      await FileSystem.deleteAsync(model.multimodalProjector, { idempotent: true });
-    }
-    if (this.isOwnedPersistentPath(model.path)) {
-      await FileSystem.deleteAsync(model.path, { idempotent: true });
-    }
-    this.models.delete(modelId);
-    await this.saveModelsToStorage();
+    const releaseOperation = this.operationGate.tryBeginModelChange();
+    if (!releaseOperation) throw new Error('أوقف التوليد الجاري قبل حذف نموذج GGUF.');
+    try {
+      const model = this.models.get(modelId);
+      if (!model) return;
+      if (this.activeModel?.id === modelId) await this.deactivateModelInternal(true);
+      const cached = this.modelCache.get(modelId);
+      if (cached) await this.releaseContext(cached.context);
+      this.modelCache.delete(modelId);
+      if (this.isOwnedPersistentPath(model.multimodalProjector)) {
+        await FileSystem.deleteAsync(model.multimodalProjector, { idempotent: true });
+      }
+      if (this.isOwnedPersistentPath(model.path)) {
+        await FileSystem.deleteAsync(model.path, { idempotent: true });
+      }
+      this.models.delete(modelId);
+      await this.saveModelsToStorage();
+    } finally { releaseOperation(); }
   }
 }
 
