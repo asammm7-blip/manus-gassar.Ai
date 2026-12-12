@@ -18,10 +18,13 @@ import { useChatContext } from '@/lib/chat-context';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { openSpeechRecognitionSettings } from '@/lib/android-speech-settings';
 import { createChatDraft, chatDraftRoute } from '@/lib/chat-drafts';
-import { getTtsSettings, speakResponse, stopSpeaking } from '@/lib/tts-service';
+import { getTtsSettings, shouldReadResponseAutomatically, speakResponse, stopSpeaking } from '@/lib/tts-service';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
+import { checkLocalSpeechRecognition, getPreferredArabicRecognitionLocale } from '@/lib/speech-engine-service';
+import { normalizeArabicTranscript, selectBestTranscript } from '@/lib/voice/speech-result';
+import { LiveVoiceConversationEngine } from '@/lib/voice/live-voice-conversation-engine';
 
 type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking';
 
@@ -32,10 +35,17 @@ export default function VoiceScreen() {
   const { state, createNewConversation, sendMessage, selectConversation } = useChatContext();
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
   const [transcript, setTranscript] = useState('');
+  const [interimTranscript, setInterimTranscript] = useState('');
   const [aiResponse, setAiResponse] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
+  const [handsFreeEnabled] = useState(true);
   const speechSessionRef = useRef(false);
+  const liveVoiceEngineRef = useRef(new LiveVoiceConversationEngine());
+  const liveSessionIdRef = useRef<string | null>(null);
+  const liveTurnIdRef = useRef(0);
+  const finalTranscriptPendingRef = useRef(false);
+  const autoResumeRef = useRef(false);
 
   // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -49,8 +59,15 @@ export default function VoiceScreen() {
 
   useSpeechRecognitionEvent('start', () => setVoiceState('listening'));
   useSpeechRecognitionEvent('result', (event) => {
-    const result = event.results[event.results.length - 1]?.transcript?.trim();
-    if (result) setTranscript(result);
+    const result = normalizeArabicTranscript(selectBestTranscript(event));
+    if (!result) return;
+    if (event.isFinal) {
+      setTranscript(result);
+      setInterimTranscript('');
+      finalTranscriptPendingRef.current = true;
+    } else {
+      setInterimTranscript(result);
+    }
   });
   useSpeechRecognitionEvent('end', () => {
     speechSessionRef.current = false;
@@ -59,6 +76,7 @@ export default function VoiceScreen() {
   useSpeechRecognitionEvent('error', (event) => {
     speechSessionRef.current = false;
     setVoiceState('idle');
+    setInterimTranscript('');
     if (event.error !== 'aborted' && event.error !== 'no-speech') {
       Alert.alert(
         'التعرف الصوتي المحلي غير جاهز',
@@ -133,6 +151,7 @@ export default function VoiceScreen() {
 
     try {
       setTranscript('');
+      setInterimTranscript('');
       setAiResponse('');
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!permission.granted) {
@@ -145,7 +164,8 @@ export default function VoiceScreen() {
       }
       const network = await Network.getNetworkStateAsync();
       const allowFallback = (await AsyncStorage.getItem('gassar_stt_allow_fallback')) !== 'false';
-      const localReady = Platform.OS !== 'android' || ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+      const localCheck = Platform.OS === 'android' ? await checkLocalSpeechRecognition() : null;
+      const localReady = Platform.OS !== 'android' || localCheck?.status === 'ready';
       const route = resolveSpeechRoute(state.connectionMode, { isOnline: Boolean(network.isConnected), localReady, allowFallback });
       if (!route.allowed || !route.source) {
         Alert.alert('تعذر تشغيل المحادثة الصوتية', route.userMessageAr || 'لا يوجد مسار صوتي جاهز.', [
@@ -154,11 +174,16 @@ export default function VoiceScreen() {
         ]);
         return;
       }
+      const sessionId = liveSessionIdRef.current ?? `voice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      liveSessionIdRef.current = sessionId;
+      liveVoiceEngineRef.current.start(sessionId);
       speechSessionRef.current = true;
       setVoiceState('listening');
+      const recognitionLocale = Platform.OS === 'android' ? await getPreferredArabicRecognitionLocale() : 'ar-SA';
       ExpoSpeechRecognitionModule.start({
-        lang: 'ar-SA',
+        lang: recognitionLocale,
         interimResults: true,
+        maxAlternatives: 1,
         continuous: false,
         ...(Platform.OS === 'android' ? {
           requiresOnDeviceRecognition: route.source === 'local',
@@ -174,6 +199,13 @@ export default function VoiceScreen() {
       Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت محرك Google Speech وحزمة العربية المحلية.\n${String(error)}`);
     }
   }, [isMuted, state.connectionMode, voiceState]);
+
+  useEffect(() => {
+    if (voiceState === 'idle' && autoResumeRef.current && handsFreeEnabled && !isMuted) {
+      autoResumeRef.current = false;
+      void toggleRecording();
+    }
+  }, [handsFreeEnabled, isMuted, toggleRecording, voiceState]);
 
   const handleSendToChat = useCallback(() => {
     if (transcript) {
@@ -197,6 +229,15 @@ export default function VoiceScreen() {
       }
       if (!convId) return;
       selectConversation(convId);
+      const sessionId = liveSessionIdRef.current;
+      if (sessionId && finalTranscriptPendingRef.current) {
+        try {
+          liveTurnIdRef.current = liveVoiceEngineRef.current.beginTurn(sessionId).turnId;
+        } catch {
+          finalTranscriptPendingRef.current = false;
+        }
+      }
+      finalTranscriptPendingRef.current = false;
       setVoiceState('processing');
       let startedSpeaking = false;
       try {
@@ -204,21 +245,42 @@ export default function VoiceScreen() {
         if (result.status === 'complete') {
           setTranscript('');
           setAiResponse(result.message.content);
-          if (Platform.OS !== 'web') {
+          if (Platform.OS !== 'web' && !isMuted) {
             const ttsSettings = await getTtsSettings();
+            if (!shouldReadResponseAutomatically(ttsSettings)) {
+              if (handsFreeEnabled && liveSessionIdRef.current) autoResumeRef.current = true;
+              setVoiceState('idle');
+              return;
+            }
             startedSpeaking = true;
+            if (liveSessionIdRef.current) {
+              try { liveVoiceEngineRef.current.beginSpeaking(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* stale session is handled by the UI state */ }
+            }
             setVoiceState('speaking');
             await speakResponse(result.message.content, ttsSettings);
+            if (liveSessionIdRef.current) {
+              try { liveVoiceEngineRef.current.finishSpeaking(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* cleanup remains best effort */ }
+            }
+            if (handsFreeEnabled) autoResumeRef.current = true;
             setVoiceState('idle');
           } else setVoiceState('idle');
         }
         else Alert.alert('لم يكتمل الطلب', result.reason);
-      } catch { Alert.alert('خطأ', 'تعذر إرسال النص؛ أعد المحاولة.'); }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        Alert.alert('تعذر تشغيل المحادثة الصوتية', detail || 'تعذر إرسال النص أو تشغيل محرك الكلام؛ أعد المحاولة.');
+      }
       finally { if (!startedSpeaking) setVoiceState('idle'); }
     } else {
       Alert.alert('تنبيه', 'يرجى التحدث أولاً');
     }
-  }, [conversationId, createNewConversation, selectConversation, sendMessage, transcript]);
+  }, [conversationId, createNewConversation, handsFreeEnabled, isMuted, selectConversation, sendMessage, transcript]);
+
+  useEffect(() => {
+    if (handsFreeEnabled && finalTranscriptPendingRef.current && transcript && (voiceState === 'listening' || voiceState === 'idle')) {
+      void handleSendVoiceMessage();
+    }
+  }, [handsFreeEnabled, handleSendVoiceMessage, transcript, voiceState]);
 
   const toggleMute = useCallback(() => {
     if (isMuted) { setIsMuted(false); return; }
@@ -229,10 +291,25 @@ export default function VoiceScreen() {
 
   const endSession = useCallback(() => {
     speechSessionRef.current = false;
+    autoResumeRef.current = false;
+    if (liveSessionIdRef.current) {
+      try { liveVoiceEngineRef.current.end(liveSessionIdRef.current); } catch { /* session cleanup is idempotent */ }
+    }
+    liveSessionIdRef.current = null;
     if (Platform.OS !== 'web') { ExpoSpeechRecognitionModule.abort(); void stopSpeaking(); }
     setVoiceState('idle');
     router.back();
   }, [router]);
+
+  const replayResponse = useCallback(async () => {
+    if (Platform.OS === 'web' || !aiResponse) return;
+    try {
+      const settings = await getTtsSettings();
+      await speakResponse(aiResponse, settings);
+    } catch (error) {
+      Alert.alert('تعذر تشغيل الرد الصوتي', error instanceof Error ? error.message : 'تحقق من إعدادات محرك تحويل النص إلى كلام.');
+    }
+  }, [aiResponse]);
 
   const getStateLabel = () => {
     switch (voiceState) {
@@ -332,14 +409,14 @@ export default function VoiceScreen() {
           <TouchableOpacity style={styles.endControl} onPress={endSession} accessibilityLabel="إنهاء المحادثة الصوتية">
             <MaterialIcons name="call-end" size={22} color="#FFFFFF" />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => { if (Platform.OS !== 'web' && aiResponse) void getTtsSettings().then((settings) => speakResponse(aiResponse, settings)); }} accessibilityLabel="إعادة تشغيل الرد الصوتي">
+          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => void replayResponse()} accessibilityLabel="إعادة تشغيل الرد الصوتي">
             <MaterialIcons name="volume-up" size={22} color="#7C4DFF" />
             <Text style={[styles.voiceControlText, { color: isDark ? '#E8EAED' : '#202124' }]}>إعادة الرد</Text>
           </TouchableOpacity>
         </View>
 
         {/* Transcript */}
-        {transcript ? (
+        {transcript || interimTranscript ? (
           <View style={[styles.transcriptCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
             <View style={styles.transcriptHeader}>
               <MaterialIcons name="person" size={18} color="#4285F4" />
@@ -348,7 +425,11 @@ export default function VoiceScreen() {
             <Text style={[styles.transcriptText, { color: isDark ? '#E8EAED' : '#202124' }]}>
               {transcript}
             </Text>
-            <TouchableOpacity disabled={state.isLoading} onPress={() => void handleSendVoiceMessage()} style={{ padding: 12 }} accessibilityLabel="إرسال النص المراجع"><Text style={{ color: '#4285F4' }}>إرسال السؤال المراجع</Text></TouchableOpacity>
+            {interimTranscript ? (
+              <Text style={[styles.transcriptInterim, { color: isDark ? '#A7B0C0' : '#687076' }]}>جاري التعرف: {interimTranscript}</Text>
+            ) : (
+              <TouchableOpacity disabled={state.isLoading} onPress={() => void handleSendVoiceMessage()} style={{ padding: 12 }} accessibilityLabel="إرسال النص المراجع"><Text style={{ color: '#4285F4' }}>إرسال السؤال المراجع</Text></TouchableOpacity>
+            )}
           </View>
         ) : null}
 
@@ -371,9 +452,7 @@ export default function VoiceScreen() {
               {aiResponse}
             </Text>
             <View style={styles.responseActions}>
-              <TouchableOpacity style={styles.responseAction} onPress={() => {
-                if (Platform.OS !== 'web') void getTtsSettings().then((settings) => speakResponse(aiResponse, settings));
-              }}>
+              <TouchableOpacity style={styles.responseAction} onPress={() => void replayResponse()}>
                 <MaterialIcons name="volume-up" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
               </TouchableOpacity>
               <TouchableOpacity style={styles.responseAction} onPress={handleSendToChat}>
@@ -551,6 +630,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     textAlign: 'right',
+  },
+  transcriptInterim: {
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'right',
+    fontStyle: 'italic',
   },
   responseCard: {
     width: '100%',

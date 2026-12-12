@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { strToU8, zipSync } from 'fflate';
-import { extractDocumentText, isDocumentExtractableMime } from '../lib/document-extractor';
+import { extractDocumentText, isDocumentExtractableMime, MAX_DOCUMENT_INPUT_BYTES, MAX_DOCUMENT_EXPANDED_BYTES } from '../lib/document-extractor';
 
 describe('document-extractor', () => {
   it('extracts UTF-8 text while removing a BOM', async () => {
@@ -101,5 +101,25 @@ endobj
     expect(isDocumentExtractableMime('application/vnd.openxmlformats-officedocument.presentationml.presentation', 'deck.pptx')).toBe(true);
     expect(isDocumentExtractableMime('application/octet-stream', 'table.xlsx')).toBe(true);
     expect(isDocumentExtractableMime('application/octet-stream', 'unknown.bin')).toBe(false);
+  });
+
+  it('rejects oversized encoded input before decoding it', async () => {
+    const encodedLength = Math.ceil(MAX_DOCUMENT_INPUT_BYTES * 4 / 3) + 1025;
+    await expect(extractDocumentText({ name: 'large.txt', mimeType: 'text/plain', base64: 'A'.repeat(encodedLength) }))
+      .rejects.toThrow('20 MB');
+  });
+
+  it('rejects an Office ZIP whose central directory advertises unsafe expansion', async () => {
+    const archive = zipSync({ 'word/document.xml': strToU8('<w:document/>') });
+    const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+    let centralDirectory = -1;
+    for (let offset = 0; offset <= archive.length - 4; offset += 1) {
+      if (view.getUint32(offset, true) === 0x02014b50) { centralDirectory = offset; break; }
+    }
+    expect(centralDirectory).toBeGreaterThanOrEqual(0);
+    view.setUint32(centralDirectory + 24, MAX_DOCUMENT_EXPANDED_BYTES + 1, true);
+    const base64 = Buffer.from(archive).toString('base64');
+    await expect(extractDocumentText({ name: 'bomb.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', base64 }))
+      .rejects.toThrow('64 MB');
   });
 });

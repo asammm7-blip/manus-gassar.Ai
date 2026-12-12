@@ -12,6 +12,7 @@ import {
   isMultimodalProjectorFile,
   sanitizeModelFileName,
   validateModelMetadata,
+  validateGgufRuntimeInfo,
 } from '@/src/ml/model-safety';
 import type { GgufContentPart } from '@/src/ml/gguf-runtime';
 import type { CloudProvider } from './cloud-model-service';
@@ -57,6 +58,12 @@ export interface LocalGenerationOptions {
   temperature?: number;
   topK?: number;
   topP?: number;
+  minP?: number;
+  typicalP?: number;
+  xtcThreshold?: number;
+  xtcProbability?: number;
+  penaltyRepeat?: number;
+  penaltyLastN?: number;
   nPredict?: number;
   history?: { role: 'user' | 'assistant'; content: string | GgufContentPart[] }[];
   userContent?: string | GgufContentPart[];
@@ -78,6 +85,10 @@ const MODEL_ROOT = 'gassar-models/';
 const STOP_WORDS = ['</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>', '<|im_end|>', '<|eot|>'];
 const MIN_FREE_STORAGE_BUFFER = 512 * 1024 * 1024;
 const MIN_RUNTIME_MEMORY_BUFFER = 512 * 1024 * 1024;
+const clampFinite = (value: number | undefined, fallback: number, min: number, max: number): number => {
+  const candidate = Number(value);
+  return Number.isFinite(candidate) ? Math.max(min, Math.min(candidate, max)) : fallback;
+};
 export class LocalModelManager {
   readonly ready: Promise<void>;
   private models: Map<string, LocalModel> = new Map();
@@ -91,6 +102,8 @@ export class LocalModelManager {
   private activeModel: LocalModel | null = null;
   private modelCache: Map<string, CachedModel> = new Map();
   private generating = false;
+  private generationId = 0;
+  private generationOwner: number | null = null;
   private activationQueue: Promise<void> = Promise.resolve();
 
   constructor() {
@@ -140,6 +153,12 @@ export class LocalModelManager {
   }
 
   async selectModel(modelPath: string, originalName?: string): Promise<void> {
+    const operation = this.activationQueue.then(() => this.selectModelInternal(modelPath, originalName));
+    this.activationQueue = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private async selectModelInternal(modelPath: string, originalName?: string): Promise<void> {
     try {
       await this.ready;
       this.updateState({
@@ -206,6 +225,12 @@ export class LocalModelManager {
   }
 
   async selectProjector(modelId: string, projectorPath: string, originalName?: string): Promise<void> {
+    const operation = this.activationQueue.then(() => this.selectProjectorInternal(modelId, projectorPath, originalName));
+    this.activationQueue = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private async selectProjectorInternal(modelId: string, projectorPath: string, originalName?: string): Promise<void> {
     await this.ready;
     const model = this.models.get(modelId);
     if (!model) throw new Error('نموذج GGUF غير موجود');
@@ -213,10 +238,20 @@ export class LocalModelManager {
     if (!info.exists || info.isDirectory) throw new Error('ملف mmproj غير موجود أو المسار مجلد');
     const sourceName = originalName || projectorPath.split(/[?#]/, 1)[0]?.split('/').pop() || 'mmproj.gguf';
     if (getModelExtension(sourceName) !== 'gguf') throw new Error('يجب اختيار ملف Projector بصيغة GGUF');
+    const validationError = validateModelMetadata(sourceName, info.size);
+    if (validationError) throw new Error(validationError);
+    await this.assertResourceBudget(model.size + info.size, !this.isOwnedPersistentPath(projectorPath));
     const stablePath = await this.copyToPersistentStorage(
       projectorPath,
       `mmproj-${model.id}-${sanitizeModelFileName(sourceName)}`,
     );
+    const stableInfo = await FileSystem.getInfoAsync(stablePath);
+    const stableValidationError = validateModelMetadata(sourceName, 'size' in stableInfo ? stableInfo.size : undefined);
+    if (!stableInfo.exists || stableInfo.isDirectory || stableValidationError) {
+      await FileSystem.deleteAsync(stablePath, { idempotent: true }).catch(() => undefined);
+      throw new Error(stableValidationError || 'تعذر التحقق من نسخة Projector المنسوخة.');
+    }
+    const previousProjector = model.multimodalProjector;
     model.multimodalProjector = stablePath;
     model.capabilities = {
       vision: true,
@@ -226,7 +261,16 @@ export class LocalModelManager {
       audioInput: model.capabilities?.audioInput ?? false,
       multimodalProjector: stablePath,
     };
-    await this.saveModelsToStorage();
+    try {
+      await this.saveModelsToStorage();
+    } catch (error) {
+      model.multimodalProjector = previousProjector;
+      await FileSystem.deleteAsync(stablePath, { idempotent: true }).catch(() => undefined);
+      throw error;
+    }
+    if (previousProjector && previousProjector !== stablePath && this.isOwnedPersistentPath(previousProjector)) {
+      await FileSystem.deleteAsync(previousProjector, { idempotent: true });
+    }
   }
 
   async activateModel(modelId: string): Promise<void> {
@@ -243,7 +287,11 @@ export class LocalModelManager {
       const model = this.models.get(modelId);
       if (!model) throw new Error('نموذج GGUF غير موجود');
       await this.ensureStableModelPath(model);
-      await this.assertResourceBudget(model.size, false);
+      const projectorInfo = model.multimodalProjector
+        ? await FileSystem.getInfoAsync(model.multimodalProjector)
+        : null;
+      const projectorBytes = projectorInfo?.exists && !projectorInfo.isDirectory ? Number(projectorInfo.size) || 0 : 0;
+      await this.assertResourceBudget(model.size + projectorBytes, false);
 
       this.updateState({ status: 'initializing', message: 'جاري تفعيل النموذج المحدد…', progress: 0, selectedModel: model, error: undefined });
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -255,7 +303,7 @@ export class LocalModelManager {
       // model switch or generation request.
       if (this.activeModel && this.activeModel.id !== model.id) {
         const previous = this.modelCache.get(this.activeModel.id);
-        if (previous) await previous.context.release();
+        if (previous) await this.releaseContext(previous.context);
         this.modelCache.delete(this.activeModel.id);
         this.activeModel.isActive = false;
         this.activeModel.isLoaded = false;
@@ -279,6 +327,8 @@ export class LocalModelManager {
   private async initializeModel(model: LocalModel): Promise<void> {
       this.updateState({ status: 'initializing', message: 'جاري قراءة metadata وقدرات نموذج GGUF', progress: 5 });
       const info = await loadGgufModelInfo(model.path);
+      const runtimeValidationError = validateGgufRuntimeInfo(info, model.type !== 'embedding');
+      if (runtimeValidationError) throw new Error(runtimeValidationError);
       model.capabilities = this.capabilitiesFromInfo(model, info);
       this.updateState({ status: 'initializing', message: 'جاري فتح النموذج باستخدام mmap دون تحميل الملف كاملاً إلى الذاكرة', progress: 10 });
 
@@ -323,7 +373,8 @@ export class LocalModelManager {
     }
     if (!context || !selectedProfile) throw new Error(`تعذر تهيئة نموذج GGUF بكل خطط الذاكرة المتاحة: ${String(lastError)}`);
 
-    if (model.multimodalProjector) {
+    try {
+      if (model.multimodalProjector) {
       const projectorInfo = await FileSystem.getInfoAsync(model.multimodalProjector);
       if (!projectorInfo.exists || projectorInfo.isDirectory) {
         throw new Error('ملف mmproj المرتبط غير موجود؛ أعد ربط Projector بالنموذج.');
@@ -348,14 +399,19 @@ export class LocalModelManager {
         vision: Boolean(support?.vision ?? true),
         multimodalProjector: model.multimodalProjector,
       };
-    }
+      }
 
-    this.modelCache.set(model.id, {
-      context,
-      info,
-      loadedAt: Date.now(),
-    });
-    this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 100 });
+      this.modelCache.set(model.id, {
+        context,
+        info,
+        loadedAt: Date.now(),
+      });
+      this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 100 });
+    } catch (error) {
+      this.modelCache.delete(model.id);
+      await this.releaseContext(context);
+      throw error;
+    }
   }
 
   private async ensureStableModelPath(model: LocalModel): Promise<void> {
@@ -366,7 +422,8 @@ export class LocalModelManager {
     const documentDirectory = FileSystem.documentDirectory;
     if (!documentDirectory) throw new Error('تعذر الوصول إلى تخزين التطبيق الدائم');
     if (model.path.startsWith(documentDirectory)) return;
-    model.path = await this.copyToPersistentStorage(model.path, model.name);
+    const sourceName = model.path.split(/[?#]/, 1)[0]?.split('/').pop() || `${sanitizeModelFileName(model.name)}.gguf`;
+    model.path = await this.copyToPersistentStorage(model.path, sourceName);
     const copiedInfo = await FileSystem.getInfoAsync(model.path);
     if (!copiedInfo.exists || copiedInfo.isDirectory) throw new Error('تعذر تثبيت ملف GGUF في التخزين الدائم');
     model.size = copiedInfo.size;
@@ -449,15 +506,23 @@ export class LocalModelManager {
       ...(options.history ?? []),
       { role: 'user' as const, content: options.userContent ?? userMessage },
     ];
-    if (this.generating) throw new Error('النموذج مشغول بطلب آخر.');
+    if (this.generating) throw new Error('النموذج مشغول بطلب آخر. حاول بعد انتهاء التوليد.');
     this.generating = true;
+    const owner = ++this.generationId;
+    this.generationOwner = owner;
     try {
       const result = await cached.context.completion({
         messages,
-        n_predict: Math.max(1, Math.min(options.nPredict ?? 1024, 4096)),
-        temperature: Math.max(0, Math.min(options.temperature ?? 0.7, 2)),
-        top_k: Math.max(1, options.topK ?? 40),
-        top_p: Math.max(0, Math.min(options.topP ?? 0.95, 1)),
+        n_predict: Math.trunc(clampFinite(options.nPredict, 1024, 1, 4096)),
+        temperature: clampFinite(options.temperature, 0.7, 0, 2),
+        top_k: Math.trunc(clampFinite(options.topK, 40, 1, 1000)),
+        top_p: clampFinite(options.topP, 0.95, 0, 1),
+        min_p: clampFinite(options.minP, 0.05, 0, 1),
+        typical_p: clampFinite(options.typicalP, 0.97, 0, 1),
+        penalty_repeat: clampFinite(options.penaltyRepeat, 1, 0, 2),
+        penalty_last_n: Math.trunc(clampFinite(options.penaltyLastN, 64, 0, 4096)),
+        xtc_threshold: clampFinite(options.xtcThreshold, 0.1, 0, 1),
+        xtc_probability: clampFinite(options.xtcProbability, 0, 0, 1),
         // llama.rn may normalize or extend the array in-place for a chat
         // template. Never share the module-level defaults between requests.
         stop: [...STOP_WORDS],
@@ -472,11 +537,16 @@ export class LocalModelManager {
       const speed = Number(result.timings?.predicted_per_second);
       if (result.tool_calls?.length) options.onToolCalls?.(result.tool_calls);
       if (Number.isFinite(count) && count >= 0) options.onStats?.({ tokens: count, tokensPerSecond: Number.isFinite(speed) ? speed : 0 });
-      return { text: (result.content ?? result.text).trim(), reasoning: result.reasoning_content?.trim() || undefined };
+      const output = result.content ?? result.text;
+      if (typeof output !== 'string') throw new Error('أعاد llama.rn مخرجاً غير نصي من جلسة inference.');
+      return { text: output.trim(), reasoning: result.reasoning_content?.trim() || undefined };
     } catch (error) {
       throw new Error(`فشل توليد GGUF عبر llama.cpp: ${String(error)}`);
     } finally {
-      this.generating = false;
+      if (this.generationOwner === owner) {
+        this.generationOwner = null;
+        this.generating = false;
+      }
     }
   }
 
@@ -488,6 +558,11 @@ export class LocalModelManager {
   async stopGeneration(): Promise<void> {
     if (!this.activeModel || !this.generating) return;
     await this.modelCache.get(this.activeModel.id)?.context.stopCompletion?.();
+  }
+
+  private async releaseContext(context: GgufContext): Promise<void> {
+    await context.releaseMultimodal?.().catch(() => undefined);
+    await context.release().catch(() => undefined);
   }
 
   private detectModelType(modelName: string): LocalModel['type'] {
@@ -522,11 +597,17 @@ export class LocalModelManager {
   getActiveSessionInfo(): GgufModelInfo | null { return this.activeModel ? this.modelCache.get(this.activeModel.id)?.info ?? null : null; }
 
   async deactivateModel(): Promise<void> {
+    const operation = this.activationQueue.then(() => this.deactivateModelInternal());
+    this.activationQueue = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private async deactivateModelInternal(): Promise<void> {
     if (this.generating) throw new Error('أوقف التوليد الجاري قبل تفريغ النموذج من الذاكرة.');
     if (!this.activeModel) return;
     const modelId = this.activeModel.id;
     const cached = this.modelCache.get(modelId);
-    if (cached) await cached.context.release();
+    if (cached) await this.releaseContext(cached.context);
     this.modelCache.delete(modelId);
     this.activeModel.isActive = false;
     this.activeModel.isLoaded = false;
@@ -536,11 +617,17 @@ export class LocalModelManager {
   }
 
   async deleteModel(modelId: string): Promise<void> {
+    const operation = this.activationQueue.then(() => this.deleteModelInternal(modelId));
+    this.activationQueue = operation.catch(() => undefined);
+    return operation;
+  }
+
+  private async deleteModelInternal(modelId: string): Promise<void> {
     const model = this.models.get(modelId);
     if (!model) return;
-    if (this.activeModel?.id === modelId) await this.deactivateModel();
+    if (this.activeModel?.id === modelId) await this.deactivateModelInternal();
     const cached = this.modelCache.get(modelId);
-    if (cached) await cached.context.release();
+    if (cached) await this.releaseContext(cached.context);
     this.modelCache.delete(modelId);
     if (this.isOwnedPersistentPath(model.multimodalProjector)) {
       await FileSystem.deleteAsync(model.multimodalProjector, { idempotent: true });

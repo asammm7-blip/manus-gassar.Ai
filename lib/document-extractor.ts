@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { inflate } from 'pako';
+import { Inflate } from 'pako';
 import { strFromU8, unzipSync } from 'fflate';
 
 export type SupportedDocumentMime =
@@ -15,6 +15,35 @@ export type SupportedDocumentMime =
   | 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 const MAX_EXTRACTED_CHARS = 240_000;
+export const MAX_DOCUMENT_INPUT_BYTES = 20 * 1024 * 1024;
+export const MAX_DOCUMENT_EXPANDED_BYTES = 64 * 1024 * 1024;
+
+function inflateBounded(bytes: Uint8Array): Uint8Array {
+  const inflater = new Inflate({ chunkSize: 64 * 1024 });
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let exceeded = false;
+  inflater.onData = (chunk) => {
+    total += chunk.byteLength;
+    if (total > MAX_DOCUMENT_EXPANDED_BYTES) {
+      exceeded = true;
+      throw new Error('المحتوى بعد فك الضغط يتجاوز الحد الآمن 64 MB.');
+    }
+    chunks.push(chunk);
+  };
+  try {
+    inflater.push(bytes, true);
+  } catch (error) {
+    if (exceeded) throw new Error('المحتوى بعد فك الضغط يتجاوز الحد الآمن 64 MB.');
+    throw error;
+  }
+  if (exceeded) throw new Error('المحتوى بعد فك الضغط يتجاوز الحد الآمن 64 MB.');
+  if (inflater.err) throw new Error(inflater.msg || 'تعذر فك ضغط المستند.');
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
+  return output;
+}
 
 function base64ToBytes(base64: string): Uint8Array {
   const normalized = base64.replace(/^data:[^,]+,/, '').replace(/\s/g, '');
@@ -197,9 +226,34 @@ function xmlText(xml: string, textTag: 'w:t' | 'a:t'): string {
 
 function unzipOfficeDocument(base64: string): Record<string, Uint8Array> {
   try {
-    return unzipSync(base64ToBytes(base64));
+    const bytes = base64ToBytes(base64);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let endOffset = -1;
+    for (let offset = bytes.length - 22; offset >= Math.max(0, bytes.length - 65_557); offset -= 1) {
+      if (view.getUint32(offset, true) === 0x06054b50) { endOffset = offset; break; }
+    }
+    if (endOffset < 0) throw new Error('ZIP directory is missing');
+    const entryCount = view.getUint16(endOffset + 10, true);
+    const directorySize = view.getUint32(endOffset + 12, true);
+    let cursor = view.getUint32(endOffset + 16, true);
+    const directoryEnd = cursor + directorySize;
+    if (entryCount > 1000 || directoryEnd > endOffset || directoryEnd > bytes.length) throw new Error('Invalid ZIP directory');
+    let expandedBytes = 0;
+    for (let index = 0; index < entryCount; index += 1) {
+      if (cursor + 46 > directoryEnd || view.getUint32(cursor, true) !== 0x02014b50) throw new Error('Invalid ZIP entry');
+      const uncompressed = view.getUint32(cursor + 24, true);
+      const nameLength = view.getUint16(cursor + 28, true);
+      const extraLength = view.getUint16(cursor + 30, true);
+      const commentLength = view.getUint16(cursor + 32, true);
+      if (uncompressed === 0xffffffff) throw new Error('ZIP64 is outside the local document limits');
+      expandedBytes += uncompressed;
+      if (expandedBytes > MAX_DOCUMENT_EXPANDED_BYTES) throw new Error('Office archive expands beyond the safe limit');
+      cursor += 46 + nameLength + extraLength + commentLength;
+    }
+    if (cursor > directoryEnd) throw new Error('Invalid ZIP entry lengths');
+    return unzipSync(bytes);
   } catch {
-    throw new Error('تعذر فك ضغط ملف Office؛ قد يكون الملف تالفاً أو محمياً بكلمة مرور.');
+    throw new Error('تعذر فك ضغط ملف Office؛ قد يكون تالفاً أو محمياً، أو يتجاوز حد التوسّع الآمن 64 MB.');
   }
 }
 
@@ -296,7 +350,7 @@ function ascii85Decode(value: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBuff
 
 function extractPdfStreamText(stream: Uint8Array<ArrayBufferLike>, compressed: boolean, unicodeMap: PdfUnicodeMap = emptyPdfUnicodeMap()): string {
   try {
-      const bytes = compressed ? inflate(stream) : stream;
+      const bytes = compressed ? inflateBounded(stream) : stream;
     const source = decodeLatin1(bytes);
     return [...readPdfLiteralStrings(source), ...readPdfHexStrings(source, unicodeMap)].join(' ');
   } catch {
@@ -322,7 +376,7 @@ function extractPdf(base64: string): string {
   for (const stream of streams) {
     let decoded = stream.bytes;
     try {
-      if (stream.compressed) decoded = inflate(stream.bytes);
+      if (stream.compressed) decoded = inflateBounded(stream.bytes);
       const cmap = parsePdfToUnicodeMap(decodeLatin1(decoded));
       for (const [code, value] of cmap.values) unicodeMap.values.set(code, value);
       for (const width of cmap.widths) unicodeMap.widths.add(width);
@@ -338,6 +392,9 @@ function extractPdf(base64: string): string {
 }
 
 export async function extractDocumentText(input: { name: string; mimeType: string; base64: string }): Promise<string> {
+  if (input.base64.length > Math.ceil(MAX_DOCUMENT_INPUT_BYTES * 4 / 3) + 1024) {
+    throw new Error('حجم المستند يتجاوز الحد المحلي 20 MB.');
+  }
   const mime = input.mimeType.toLowerCase();
   if (mime === 'application/pdf' || /\.pdf$/i.test(input.name)) return extractPdf(input.base64);
   if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || /\.docx$/i.test(input.name)) return extractDocx(input.base64);

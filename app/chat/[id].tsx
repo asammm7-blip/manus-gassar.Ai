@@ -41,9 +41,11 @@ import { stopSpeaking } from '@/lib/tts-service';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { resolveSpeechRoute } from '@/src/audio/mode-capability-resolver';
+import { checkLocalSpeechRecognition, getPreferredArabicRecognitionLocale } from '@/lib/speech-engine-service';
 import type { Message } from '@/src/chat/chat-data';
 import { MarkdownMessage } from '@/components/markdown-message';
 import { shareConversationFile, type ConversationExportFormat } from '@/lib/conversation-export-service';
+import { appendTranscript, normalizeArabicTranscript, selectBestTranscript } from '@/lib/voice/speech-result';
 
 export default function ChatScreen() {
   const colors = useColors();
@@ -58,6 +60,7 @@ export default function ChatScreen() {
   const [attachments, setAttachments] = useState<{ type: ChatAttachmentType; data: any; name?: string }[]>([]);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [speechInterimText, setSpeechInterimText] = useState('');
   const [showConversationMenu, setShowConversationMenu] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
@@ -75,6 +78,8 @@ export default function ChatScreen() {
   const transitionMessageOpacity = useRef(new Animated.Value(0)).current;
   const transitionMessageTranslateY = useRef(new Animated.Value(24)).current;
   const speechSessionRef = useRef(false);
+  const speechBaseTextRef = useRef('');
+  const speechDirectSentRef = useRef(false);
   const scrollViewRef = useRef<FlatList<Message>>(null);
   const shouldStickToBottomRef = useRef(true);
   const inputRef = useRef<TextInput>(null);
@@ -122,17 +127,32 @@ export default function ChatScreen() {
   const renameIdRef = useRef<string | null>(null);
 
   useSpeechRecognitionEvent('start', () => setIsListening(true));
-  useSpeechRecognitionEvent('end', () => setIsListening(false));
+  useSpeechRecognitionEvent('end', () => {
+    setIsListening(false);
+    setSpeechInterimText('');
+    speechSessionRef.current = false;
+  });
   useSpeechRecognitionEvent('result', (event) => {
-    const transcript = event.results[event.results.length - 1]?.transcript?.trim();
-    if (transcript) {
-      setInputText(transcript);
-      if (sttDirectSend) void sendRecognizedText(transcript);
+    const transcript = normalizeArabicTranscript(selectBestTranscript(event));
+    if (!transcript) return;
+    const combined = appendTranscript(speechBaseTextRef.current, transcript);
+    if (event.isFinal) {
+      setInputText(combined);
+      setSpeechInterimText('');
+      if (sttDirectSend && !speechDirectSentRef.current) {
+        speechDirectSentRef.current = true;
+        void sendRecognizedText(combined);
+      }
+    } else {
+      setSpeechInterimText(transcript);
     }
   });
   useSpeechRecognitionEvent('error', (event) => {
     speechSessionRef.current = false;
     setIsListening(false);
+    setSpeechInterimText('');
+    speechDirectSentRef.current = false;
+    setInputText(speechBaseTextRef.current);
     if (event.error !== 'no-speech' && event.error !== 'aborted' && event.error !== 'speech-timeout') {
       Alert.alert(
         'التعرف الصوتي المحلي غير جاهز',
@@ -349,7 +369,8 @@ export default function ChatScreen() {
       }
       const network = await Network.getNetworkStateAsync();
       const allowFallback = (await AsyncStorage.getItem('gassar_stt_allow_fallback')) !== 'false';
-      const localReady = Platform.OS !== 'android' || ExpoSpeechRecognitionModule.supportsOnDeviceRecognition();
+      const localCheck = Platform.OS === 'android' ? await checkLocalSpeechRecognition() : null;
+      const localReady = Platform.OS !== 'android' || localCheck?.status === 'ready';
       const route = resolveSpeechRoute(state.connectionMode, { isOnline: Boolean(network.isConnected), localReady, allowFallback });
       if (!route.allowed || !route.source) {
         Alert.alert('تعذر تشغيل الإدخال الصوتي', route.userMessageAr || 'لا يوجد مسار صوتي جاهز.', [
@@ -359,6 +380,9 @@ export default function ChatScreen() {
         return;
       }
       Keyboard.dismiss();
+      speechBaseTextRef.current = inputText;
+      speechDirectSentRef.current = false;
+      setSpeechInterimText('');
       speechSessionRef.current = true;
       let androidService: string | undefined;
       if (Platform.OS === 'android') {
@@ -368,9 +392,11 @@ export default function ChatScreen() {
           androidService = undefined;
         }
       }
+      const recognitionLocale = Platform.OS === 'android' ? await getPreferredArabicRecognitionLocale() : 'ar-SA';
       ExpoSpeechRecognitionModule.start({
-        lang: 'ar-SA',
+        lang: recognitionLocale,
         interimResults: true,
+        maxAlternatives: 1,
         continuous: false,
         addsPunctuation: false,
         ...(Platform.OS === 'android' ? { requiresOnDeviceRecognition: route.source === 'local' } : {}),
@@ -447,7 +473,7 @@ export default function ChatScreen() {
           <UserMessageActions messageId={message.id} content={message.content} isDark={isDark} onEdit={() => handleEditUserMessage(message)} />
           {(message.generationStatus === 'failed' || message.generationStatus === 'cancelled') && <TouchableOpacity disabled={state.isLoading} onPress={() => void runGenerationAction(() => retryMessage(message.id))} accessibilityLabel="إعادة محاولة السؤال دون تكراره"><Text style={{ color: '#4285F4', padding: 12 }}>إعادة المحاولة</Text></TouchableOpacity>}
         </View>
-      ) : message.generationStatus === 'complete' ? (
+      ) : message.generationStatus === 'complete' || message.generationStatus === 'cancelled' || message.generationStatus === 'failed' ? (
         <AssistantMessageActions
           messageId={message.id}
           content={message.versions?.[message.activeVersion ?? message.versions.length - 1] ?? message.content}
@@ -635,6 +661,14 @@ export default function ChatScreen() {
             </TouchableOpacity>
           </View>
 
+          {Boolean(speechInterimText) && (
+            <View style={[styles.speechInterimPreview, { backgroundColor: isDark ? '#17172A' : '#EEF3FF' }]}>
+              <MaterialIcons name="graphic-eq" size={15} color="#4285F4" />
+              <Text numberOfLines={2} style={[styles.speechInterimText, { color: isDark ? '#B9C7E8' : '#52627A' }]}>
+                {speechInterimText}
+              </Text>
+            </View>
+          )}
           <View style={styles.inputContainer}>
             <TouchableOpacity
               style={styles.mediaButton}
@@ -669,7 +703,7 @@ export default function ChatScreen() {
               value={inputText}
               onChangeText={setInputText}
               multiline
-              editable={!state.isLoading && canSendMessage(state.connectionMode, !!state.activeModel)}
+              editable={canSendMessage(state.connectionMode, !!state.activeModel)}
             />
 
             <TouchableOpacity
@@ -1064,6 +1098,16 @@ const styles = StyleSheet.create({
   attachmentProgressText: { fontSize: 12, fontWeight: '600' },
   progressTrack: { height: 4, borderRadius: 2, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 2, backgroundColor: '#4285F4' },
+  speechInterimPreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 12,
+  },
+  speechInterimText: { flex: 1, fontSize: 12, fontWeight: '600', textAlign: 'right', writingDirection: 'rtl' },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'flex-end',

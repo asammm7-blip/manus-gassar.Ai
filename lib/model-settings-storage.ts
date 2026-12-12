@@ -18,7 +18,7 @@ export function getModelSettings(modelId: string, namespace = 'guest'): Promise<
   return serial(namespace, async () => {
     if (deleted.has(namespace)) throw new Error('نطاق الإعدادات محذوف');
     const current = await AsyncStorage.getItem(keyFor(modelId, namespace));
-    if (current) return modelSettingsSchema.parse(JSON.parse(current));
+    if (current) return modelSettingsSchema.parse({ ...DEFAULT_MODEL_SETTINGS, ...JSON.parse(current) });
     // Legacy unowned settings are available to guest only; retain the originals for rollback.
     if (namespace === 'guest') {
       const legacy = await AsyncStorage.getItem(`gassar_model_settings_${modelId}`) ?? await AsyncStorage.getItem('modelSettings');

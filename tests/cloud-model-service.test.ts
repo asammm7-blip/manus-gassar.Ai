@@ -58,6 +58,17 @@ describe('CloudModelService', () => {
     if (!result.ok) expect(result.message).toContain('Billing');
   });
 
+  it('sends Gemini keys only as headers, never in URL or request body', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-secret');
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'hello' });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).not.toContain('gemini-secret');
+    expect(init.headers).toMatchObject({ 'x-goog-api-key': 'gemini-secret' });
+    expect(init.body as string).not.toContain('gemini-secret');
+  });
+
   it('reports a missing key without making a network request', async () => {
     const service = new CloudModelService();
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
@@ -116,6 +127,41 @@ describe('CloudModelService', () => {
     expect(forbiddenFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('includes historical user images in OpenAI Responses input', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('openai-key');
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) => ({ ok: true, json: async () => ({ output_text: 'reply' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await new CloudModelService().generateResponse({
+      provider: 'openai', model: 'gpt-6.2-astra', userMessage: 'current',
+      history: [{ role: 'user', content: 'old question', attachments: [{ type: 'image', name: 'old.png', mimeType: 'image/png', base64: 'historic-image-data' }] }],
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
+    expect(body.input[0]).toMatchObject({ role: 'user', content: [
+      { type: 'input_text', text: 'old question' },
+      { type: 'input_image', image_url: 'data:image/png;base64,historic-image-data' },
+    ] });
+  });
+
+  it('does not retry a transient stream failure after exposing a delta', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"candidates":[{"content":{"parts":[{"text":"partial"}]}}]}\n'));
+        setTimeout(() => controller.error(new TypeError('network connection lost')), 0);
+      },
+    });
+    const fetchMock = vi.fn(async () => ({ ok: true, body: stream }));
+    vi.stubGlobal('fetch', fetchMock);
+    const onDelta = vi.fn();
+
+    await expect(new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'stream', onDelta }))
+      .rejects.toThrow('network connection lost');
+    expect(onDelta).toHaveBeenCalledWith({ text: 'partial' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('stops waiting for a retry when the request is aborted', async () => {
     vi.useFakeTimers();
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
@@ -141,7 +187,7 @@ describe('stage02 historic attachment payload integration', () => {
       history: [{ role: 'user', content: 'historic-source', attachments: [{ type: 'image', name: 'original', mimeType: 'image/png', base64: 'snapshot-sentinel' }] }] });
     expect(result).toBe('reply'); expect(fetchMock).toHaveBeenCalledTimes(1);
     const options = fetchMock.mock.calls[0][1] as RequestInit;
-    expect(options.signal).toBe(signal); const body = JSON.parse(options.body as string); const text = options.body as string;
+    expect(options.signal).toBeInstanceOf(AbortSignal); expect(options.signal).not.toBe(signal); const body = JSON.parse(options.body as string); const text = options.body as string;
     expect(text).toContain('snapshot-sentinel'); expect(text).toContain('historic-source'); expect(text.split('target-once')).toHaveLength(2); expect(text).toContain('updated-system');
     if (provider === 'gemini') expect(body.generationConfig).toMatchObject({ temperature: 0.12, topP: 0.4, maxOutputTokens: 33 });
     else expect(body).toMatchObject({ temperature: 0.12, top_p: 0.4, max_tokens: 33 });

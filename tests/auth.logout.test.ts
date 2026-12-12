@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const dependencies = vi.hoisted(() => ({
+  revokeRequestSession: vi.fn(),
+}));
+
+vi.mock("../server/_core/sdk", () => ({ sdk: dependencies }));
+
 import { appRouter } from "../server/routers";
 import { COOKIE_NAME } from "../shared/const";
 import { getSessionCookieOptions } from "../server/_core/cookies";
@@ -43,6 +50,10 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
 }
 
 describe("auth.logout", () => {
+  beforeEach(() => {
+    dependencies.revokeRequestSession.mockReset().mockResolvedValue(undefined);
+  });
+
   it("clears the session cookie and reports success", async () => {
     const { ctx, clearedCookies } = createAuthContext();
     const caller = appRouter.createCaller(ctx);
@@ -50,15 +61,26 @@ describe("auth.logout", () => {
     const result = await caller.auth.logout();
 
     expect(result).toEqual({ success: true });
+    expect(dependencies.revokeRequestSession).toHaveBeenCalledWith(ctx.req);
     expect(clearedCookies).toHaveLength(1);
     expect(clearedCookies[0]?.name).toBe(COOKIE_NAME);
     expect(clearedCookies[0]?.options).toMatchObject({
-      maxAge: -1,
       secure: true,
       sameSite: "none",
       httpOnly: true,
       path: "/",
     });
+    expect(clearedCookies[0]?.options).not.toHaveProperty("maxAge");
+  });
+
+  it("clears the cookie even when durable revocation fails", async () => {
+    dependencies.revokeRequestSession.mockRejectedValue(new Error("database unavailable"));
+    const { ctx, clearedCookies } = createAuthContext();
+    const caller = appRouter.createCaller(ctx);
+
+    await expect(caller.auth.logout()).rejects.toThrow("database unavailable");
+    expect(clearedCookies).toHaveLength(1);
+    expect(clearedCookies[0]?.name).toBe(COOKIE_NAME);
   });
 
   it("shares cookies only with an approved Manus parent domain", () => {

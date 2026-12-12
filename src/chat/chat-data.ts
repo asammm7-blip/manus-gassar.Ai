@@ -8,13 +8,13 @@ const optionalTime = z.preprocess((value) => value == null ? undefined : value, 
 export const modelSettingsSchema = z.object({
   temperature: z.number().finite().min(0).max(2), topK: z.number().int().min(1).max(1000),
   topP: z.number().finite().min(0).max(1), minP: z.number().finite().min(0).max(1),
-  xtcThreshold: z.number().finite().min(0).max(1), typicalP: z.number().finite().min(0).max(1),
+  xtcThreshold: z.number().finite().min(0).max(1), xtcProbability: z.number().finite().min(0).max(1), typicalP: z.number().finite().min(0).max(1),
   penaltyRepeat: z.number().finite().min(0).max(2), penaltyLastN: z.number().int().min(0).max(4096),
   nPredict: z.number().int().min(1).max(32768), systemInstructions: z.string().max(64000),
 });
 export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 export const DEFAULT_MODEL_SETTINGS: ModelSettings = { temperature: 0.7, topK: 40, topP: 0.95,
-  minP: 0.05, xtcThreshold: 0.1, typicalP: 0.97, penaltyRepeat: 1, penaltyLastN: 64,
+  minP: 0.05, xtcThreshold: 0.1, xtcProbability: 0, typicalP: 0.97, penaltyRepeat: 1, penaltyLastN: 64,
   nPredict: 2048, systemInstructions: 'أنت مساعد ذكي مفيد وودود.' };
 const attachmentSchema = z.object({ id: id.optional(), type: z.enum(['camera', 'image', 'file', 'audio', 'video', 'link']),
   name: z.string().max(1024).optional(), data: z.object({ uri: z.string().max(8192).optional(),
@@ -69,10 +69,12 @@ export function chatReducer(state: ChatStore, action: ChatAction): ChatStore {
   else next = { ...old, ...action.patch, id: old.id, updatedAt: Date.now() };
   return { ...state, byId: { ...state.byId, [old.id]: next } };
 }
-export function selectConversations(store: ChatStore, options: { query?: string; favorite?: boolean; archived?: boolean; limit?: number } = {}): Conversation[] {
+export function selectConversations(store: ChatStore, options: { query?: string; queryScope?: 'all' | 'title'; favorite?: boolean; archived?: boolean; limit?: number } = {}): Conversation[] {
   const query = options.query?.trim().toLocaleLowerCase();
   return Object.values(store.byId).filter(c => Boolean(c.archived) === Boolean(options.archived) && (!options.favorite || c.favorite)
-    && (!query || [c.title, ...c.messages.map(m => m.content)].some(text => text.toLocaleLowerCase().includes(query))))
+    && (!query || (options.queryScope === 'title'
+      ? c.title.toLocaleLowerCase().includes(query)
+      : [c.title, ...c.messages.map(m => m.content)].some(text => text.toLocaleLowerCase().includes(query)))))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
     .slice(0, options.limit ?? Infinity);
 }

@@ -20,6 +20,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useChatContext, type Conversation } from '@/lib/chat-context';
 import { SidebarDrawer } from '@/components/sidebar-drawer';
 import { MediaMenu } from '@/components/media-menu';
@@ -46,6 +47,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
+  const colorScheme = useColorScheme();
   const {
     state,
     createNewConversation,
@@ -194,34 +196,38 @@ export default function HomeScreen() {
     }
   }, [selectModel]);
 
-  const isDark = colors.background === '#0D0D1A';
+  const isDark = colorScheme === 'dark';
   const isOffline = state.connectionMode === 'offline';
 
   const renderSuggestion = ({ item }: { item: typeof SUGGESTIONS[0] }) => (
     <TouchableOpacity
-      style={[styles.suggestionCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}
+      style={[styles.suggestionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
       onPress={() => handleSuggestionPress(item.text)}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={item.text}
     >
       <View style={[styles.suggestionIcon, { backgroundColor: item.color + '20' }]}>
         <MaterialIcons name={item.icon as any} size={20} color={item.color} />
       </View>
-      <Text style={[styles.suggestionText, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={2}>
+      <Text style={[styles.suggestionText, { color: colors.foreground }]} numberOfLines={2}>
         {item.text}
       </Text>
     </TouchableOpacity>
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: colors.background }]}>
         <TouchableOpacity
           style={styles.menuButton}
           onPress={() => setIsSidebarOpen(true)}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="فتح القائمة الجانبية"
         >
-          <MaterialIcons name="menu" size={24} color={isDark ? '#E8EAED' : '#202124'} />
+          <MaterialIcons name="menu" size={24} color={colors.foreground} />
         </TouchableOpacity>
 
         <View style={styles.headerCenter}>
@@ -233,13 +239,15 @@ export default function HomeScreen() {
           >
             <Text style={styles.logoText}>G</Text>
           </LinearGradient>
-          <Text style={[styles.headerTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>Gassar.AI</Text>
+          <Text style={[styles.headerTitle, { color: colors.foreground }]}>Gassar.AI</Text>
         </View>
 
         <TouchableOpacity
           style={[styles.newChatButton, { backgroundColor: isDark ? '#1C355B' : '#EEF4FF' }]}
           onPress={handleNewChat}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="بدء محادثة جديدة"
         >
           <MaterialIcons name="add-comment" size={22} color="#4285F4" />
         </TouchableOpacity>
@@ -271,9 +279,19 @@ export default function HomeScreen() {
                     مرحباً، {"المستخدم"}
                   </Text>
                 </LinearGradient>
-                <Text style={[styles.welcomeSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+                <Text style={[styles.welcomeSubtitle, { color: colors.muted }]}>
                   كيف يمكنني مساعدتك اليوم؟
                 </Text>
+                <TouchableOpacity
+                  style={[styles.addModelButton, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}
+                  onPress={() => router.push('/models' as any)}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="فتح النماذج لإضافة نموذج أو تنزيله"
+                >
+                  <MaterialIcons name="add-circle-outline" size={20} color={colors.tint} />
+                  <Text style={[styles.addModelButtonText, { color: colors.tint }]}>إضافة نموذج</Text>
+                </TouchableOpacity>
               </View>
 
               {/* Suggestions Grid */}
@@ -292,27 +310,29 @@ export default function HomeScreen() {
               {/* Recent Conversations */}
               {state.conversations.length > 0 && (
                 <View style={styles.recentSection}>
-                  <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+                  <Text style={[styles.sectionTitle, { color: colors.muted }]}>
                     المحادثات الأخيرة
                   </Text>
-                  <View style={[styles.convList, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
+                  <View style={[styles.convList, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                     {listConversations({ limit: 5 }).map((conv) => (
                       <TouchableOpacity
                         key={conv.id}
-                        style={[styles.convItem, { borderBottomColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
+                        style={[styles.convItem, { borderBottomColor: colors.border }]}
                         onPress={() => router.push(`/chat/${conv.id}`)}
                         onLongPress={() => openConversationMenu(conv.id)}
                         delayLongPress={420}
                         activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel={`فتح المحادثة ${conv.title || 'محادثة جديدة'}`}
                       >
-                        <View style={[styles.convIcon, { backgroundColor: isDark ? '#16213E' : '#EEF2FF' }]}>
+                        <View style={[styles.convIcon, { backgroundColor: colors.surfaceVariant }]}>
                           <MaterialIcons name="chat-bubble-outline" size={18} color="#4285F4" />
                         </View>
                         <View style={styles.convContent}>
-                          <Text style={[styles.convTitle, { color: isDark ? '#E8EAED' : '#202124' }]} numberOfLines={1}>
+                          <Text style={[styles.convTitle, { color: colors.foreground }]} numberOfLines={1}>
                             {conv.title || 'محادثة جديدة'}
                           </Text>
-                          <Text style={[styles.convTime, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+                          <Text style={[styles.convTime, { color: colors.muted }]}>
                             {new Date(conv.updatedAt).toLocaleDateString('ar-SA')}
                           </Text>
                         </View>
@@ -322,9 +342,10 @@ export default function HomeScreen() {
                             style={styles.convMenuButton}
                             onPress={() => openConversationMenu(conv.id)}
                             accessibilityLabel={`خيارات المحادثة ${conv.title || 'محادثة جديدة'}`}
-                            hitSlop={8}
+                            accessibilityRole="button"
+                            hitSlop={6}
                           >
-                            <MaterialIcons name="more-vert" size={20} color={isDark ? '#9AA0A6' : '#5F6368'} />
+                            <MaterialIcons name="more-vert" size={20} color={colors.muted} />
                           </TouchableOpacity>
                         </View>
                       </TouchableOpacity>
@@ -342,7 +363,7 @@ export default function HomeScreen() {
 
         {/* Input Bar - Bottom */}
         <Animated.View style={[styles.inputContainer, {
-          backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA',
+          backgroundColor: colors.background,
           paddingBottom: insets.bottom + 8,
         }, { opacity: transitionOpacity, transform: [{ translateY: transitionTranslateY }] }]}>
           {/* Connection Mode Indicator */}
@@ -353,6 +374,8 @@ export default function HomeScreen() {
                 borderColor: state.connectionMode === 'auto' ? '#7C4DFF' : isOffline ? '#FF9800' : '#4285F4',
               }]}
               onPress={() => setIsConnectionDropdownOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`وضع الاتصال: ${state.connectionMode === 'auto' ? 'تلقائي' : isOffline ? 'أوفلاين' : 'أونلاين'}`}
             >
               <MaterialIcons
                 name={state.connectionMode === 'auto' ? 'auto-awesome' : isOffline ? 'cloud-off' : 'wifi'}
@@ -367,14 +390,16 @@ export default function HomeScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.modelChip, { backgroundColor: isDark ? '#1A1A2E' : '#EEF2FF', borderColor: isDark ? '#2D2D44' : '#C5CAE9' }]}
+              style={[styles.modelChip, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}
               onPress={() => setIsModelDropdownOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`اختيار النموذج. الحالي: ${state.activeModel?.name || 'لا يوجد نموذج محدد'}`}
             >
-              <MaterialIcons name="memory" size={14} color="#7C4DFF" />
-              <Text style={[styles.modelText, { color: '#7C4DFF' }]} numberOfLines={1} ellipsizeMode="middle">
+              <MaterialIcons name="memory" size={14} color={colors.secondary} />
+              <Text style={[styles.modelText, { color: colors.secondary }]} numberOfLines={1} ellipsizeMode="middle">
                 {state.activeModel?.name || 'اختر نموذج'}
               </Text>
-              <MaterialIcons name="keyboard-arrow-down" size={14} color="#7C4DFF" />
+              <MaterialIcons name="keyboard-arrow-down" size={14} color={colors.secondary} />
             </TouchableOpacity>
           </View>
 
@@ -397,18 +422,18 @@ export default function HomeScreen() {
 
           {/* Input Row */}
           <View style={[styles.inputRow, {
-            backgroundColor: isDark ? '#1E1E30' : '#FFFFFF',
-            borderColor: isDark ? '#2D2D44' : '#DADCE0',
-          }]}>
-            <TouchableOpacity style={styles.inputAction} onPress={() => setIsMediaMenuOpen(true)}>
-              <MaterialIcons name="add" size={24} color={isDark ? '#9AA0A6' : '#5F6368'} />
+            backgroundColor: colors.inputBg,
+            borderColor: colors.border,
+              }]}>
+            <TouchableOpacity style={styles.inputAction} onPress={() => setIsMediaMenuOpen(true)} accessibilityRole="button" accessibilityLabel="إرفاق صورة أو ملف أو وسائط">
+              <MaterialIcons name="add" size={24} color={colors.muted} />
             </TouchableOpacity>
 
             <TextInput
               ref={inputRef}
-              style={[styles.textInput, { color: isDark ? '#E8EAED' : '#202124' }]}
+              style={[styles.textInput, { color: colors.foreground }]}
               placeholder="اسأل Gassar.AI..."
-              placeholderTextColor={isDark ? '#9AA0A6' : '#5F6368'}
+              placeholderTextColor={colors.muted}
               value={inputText}
               onChangeText={setInputText}
               multiline
@@ -416,6 +441,7 @@ export default function HomeScreen() {
               textAlign="right"
               returnKeyType="send"
               onSubmitEditing={() => handleSendMessage(inputText)}
+              accessibilityLabel="اكتب رسالتك إلى Gassar.AI"
             />
 
             {inputText.trim() ? (
@@ -423,14 +449,18 @@ export default function HomeScreen() {
                 style={[styles.sendButton, { backgroundColor: '#4285F4' }]}
                 onPress={() => handleSendMessage(inputText)}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="إرسال الرسالة"
               >
                 <MaterialIcons name="send" size={20} color="#FFFFFF" />
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                style={[styles.voiceButton, { backgroundColor: isDark ? '#2D2D44' : '#F1F3F4' }]}
+                style={[styles.voiceButton, { backgroundColor: colors.surfaceVariant }]}
                 onPress={() => router.push('/voice' as any)}
                 activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="فتح الإملاء الصوتي"
               >
                 <LinearGradient
                   colors={['#4285F4', '#7C4DFF']}
@@ -438,7 +468,7 @@ export default function HomeScreen() {
                   end={{ x: 1, y: 1 }}
                   style={styles.voiceGradient}
                 >
-                  <Text style={styles.voiceIcon}>✨</Text>
+                  <MaterialIcons name="keyboard-voice" size={22} color="#FFFFFF" />
                 </LinearGradient>
               </TouchableOpacity>
             )}
@@ -484,8 +514,8 @@ export default function HomeScreen() {
       <Modal visible={showConversationMenu} transparent animationType="fade" onRequestClose={closeConversationMenu}>
         <View style={styles.menuBackdrop}>
           <TouchableOpacity style={StyleSheet.absoluteFill} onPress={closeConversationMenu} />
-          <View style={[styles.historyMenu, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
-            <Text style={[styles.historyMenuTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]} numberOfLines={1}>
+          <View style={[styles.historyMenu, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.historyMenuTitle, { color: colors.foreground }]} numberOfLines={1}>
               {selectedConversation?.title || 'خيارات المحادثة'}
             </Text>
             <TouchableOpacity style={styles.historyMenuItem} onPress={() => {
@@ -495,19 +525,19 @@ export default function HomeScreen() {
               setShowRenameDialog(true);
             }}>
               <MaterialIcons name="edit" size={20} color="#00ACC1" />
-              <Text style={[styles.historyMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>إعادة تسمية</Text>
+              <Text style={[styles.historyMenuText, { color: colors.foreground }]}>إعادة تسمية</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.historyMenuItem} onPress={handlePinConversation}>
               <MaterialIcons name="push-pin" size={20} color="#7C4DFF" />
-              <Text style={[styles.historyMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{selectedConversation?.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</Text>
+              <Text style={[styles.historyMenuText, { color: colors.foreground }]}>{selectedConversation?.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.historyMenuItem} onPress={() => void handleCopyConversation()}>
               <MaterialIcons name="content-copy" size={20} color="#4285F4" />
-              <Text style={[styles.historyMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>نسخ</Text>
+              <Text style={[styles.historyMenuText, { color: colors.foreground }]}>نسخ</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.historyMenuItem} onPress={() => void handleShareConversation()}>
               <MaterialIcons name="share" size={20} color="#34A853" />
-              <Text style={[styles.historyMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>مشاركة</Text>
+              <Text style={[styles.historyMenuText, { color: colors.foreground }]}>مشاركة</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.historyMenuItem} onPress={handleDeleteConversation}>
               <MaterialIcons name="delete-outline" size={20} color="#EA4335" />
@@ -518,10 +548,10 @@ export default function HomeScreen() {
       </Modal>
       <Modal visible={showRenameDialog} transparent animationType="fade" onRequestClose={() => setShowRenameDialog(false)}>
         <View style={styles.menuBackdrop}>
-          <View style={[styles.renameCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
-            <Text style={[styles.historyMenuTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]}>إعادة تسمية المحادثة</Text>
+          <View style={[styles.renameCard, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.historyMenuTitle, { color: colors.foreground }]}>إعادة تسمية المحادثة</Text>
             <TextInput
-              style={[styles.renameInput, { color: isDark ? '#F1F5FF' : '#17233B', borderColor: isDark ? '#334155' : '#DADCE0' }]}
+              style={[styles.renameInput, { color: colors.foreground, borderColor: colors.border }]}
               value={renameText}
               onChangeText={setRenameText}
               autoFocus
@@ -529,11 +559,11 @@ export default function HomeScreen() {
               maxLength={80}
               textAlign="right"
               placeholder="اسم المحادثة"
-              placeholderTextColor={isDark ? '#9AA0A6' : '#687076'}
+              placeholderTextColor={colors.muted}
             />
             <View style={styles.renameActions}>
               <TouchableOpacity onPress={() => setShowRenameDialog(false)} style={styles.renameButton}>
-                <Text style={[styles.renameButtonText, { color: isDark ? '#B9C7E8' : '#5F6368' }]}>إلغاء</Text>
+                <Text style={[styles.renameButtonText, { color: colors.muted }]}>إلغاء</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => void handleRenameConversation()} style={[styles.renameButton, styles.renameConfirmButton]}>
                 <Text style={styles.renameConfirmText}>حفظ</Text>
@@ -562,8 +592,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   menuButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
@@ -590,8 +620,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   newChatButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
@@ -619,6 +649,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginTop: 8,
     textAlign: 'center',
+  },
+  addModelButton: {
+    minHeight: 44,
+    marginTop: 16,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  addModelButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
   },
   suggestionsSection: {
     marginBottom: 24,
@@ -702,8 +747,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   convMenuButton: {
-    width: 28,
-    height: 32,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -838,8 +883,8 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   inputAction: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 20,
@@ -854,15 +899,15 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
   },
   sendButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
   voiceButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
@@ -873,8 +918,5 @@ const styles = StyleSheet.create({
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  voiceIcon: {
-    fontSize: 20,
   },
 });

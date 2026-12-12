@@ -34,7 +34,7 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'recent' | 'favorite' | 'archived'>('recent');
   const [isMounted, setIsMounted] = useState(isOpen);
-  const conversations = listConversations({ query, favorite: filter === 'favorite', archived: filter === 'archived' });
+  const conversations = listConversations({ query, queryScope: 'title', favorite: filter === 'favorite', archived: filter === 'archived' });
   const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const latestOpenRef = useRef(isOpen);
@@ -146,7 +146,7 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
         {/* Conversations */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>المحادثات الأخيرة</Text>
-          <TextInput value={query} onChangeText={setQuery} placeholder="بحث محلي في العناوين والرسائل" placeholderTextColor={colors.muted} accessibilityLabel="بحث في المحادثات" style={{ color: colors.foreground, padding: 12 }} />
+          <TextInput value={query} onChangeText={setQuery} placeholder="بحث باسم المحادثة" placeholderTextColor={colors.muted} accessibilityLabel="بحث باسم المحادثة" style={{ color: colors.foreground, padding: 12 }} />
           <View style={{ flexDirection: 'row' }}>{(['recent', 'favorite', 'archived'] as const).map(f => <TouchableOpacity key={f} onPress={() => setFilter(f)} accessibilityState={{ selected: filter === f }} style={{ padding: 10 }}><Text style={{ color: filter === f ? '#4285F4' : colors.muted }}>{f === 'recent' ? 'الأخيرة' : f === 'favorite' ? 'المفضلة' : 'الأرشيف'}</Text></TouchableOpacity>)}</View>
           {conversations.length > 0 ? (
             <FlatList

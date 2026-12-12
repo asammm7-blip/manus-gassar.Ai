@@ -10,13 +10,14 @@
 
 import { Platform } from "react-native";
 import type { Metrics } from "react-native-safe-area-context";
+import { logger } from "./logger";
 
 // Debug logging with timestamps
-const DEBUG = true;
+const DEBUG = process.env.NODE_ENV !== "production";
 const log = (msg: string) => {
   if (!DEBUG) return;
   const ts = new Date().toISOString();
-  console.log(`[ManusRuntime ${ts}] ${msg}`);
+  logger.debug(`[ManusRuntime ${ts}] ${msg}`);
 };
 
 type MessageType = "appDevServerReady";
@@ -54,7 +55,8 @@ function sendToParent(type: MessageType, payload: Record<string, unknown> = {}):
     type: "SpacePreviewerChannel",
     payload: { type, from: "content", to: "container", payload },
   };
-  window.parent.postMessage(message, "*");
+  const parentOrigin = process.env.EXPO_PUBLIC_PREVIEW_PARENT_ORIGIN || window.location.origin;
+  window.parent.postMessage(message, parentOrigin);
   log(`Sent to parent: ${type}`);
 }
 

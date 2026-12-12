@@ -252,34 +252,55 @@ async function parseError(response: Response, provider: CloudProvider): Promise<
 async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<Response> {
   const boundedTimeout = Math.max(1_000, Math.min(timeoutMs, 120_000));
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
+  const sourceSignal = init.signal;
+  const abortFromSource = () => controller.abort();
+  if (sourceSignal?.aborted) controller.abort();
+  else sourceSignal?.addEventListener('abort', abortFromSource, { once: true });
   try {
     return await Promise.race([
-      fetch(input, init),
+      fetch(input, { ...init, signal: controller.signal }),
       new Promise<Response>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي.')), boundedTimeout);
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي.'));
+        }, boundedTimeout);
       }),
     ]);
   } finally {
     if (timer) clearTimeout(timer);
+    sourceSignal?.removeEventListener('abort', abortFromSource);
   }
 }
 
-async function readSse(response: Response, onEvent: (data: any) => void): Promise<void> {
+async function readSse(response: Response, onEvent: (data: any) => void, signal?: AbortSignal, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<void> {
   if (!response.body) return;
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  while (true) {
-    const chunk = await reader.read();
-    if (chunk.done) break;
-    buffer += decoder.decode(chunk.value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() || '';
-    for (const line of lines) {
-      const value = line.replace(/^data:\s?/, '').trim();
-      if (!value || value === '[DONE]') continue;
-      try { onEvent(JSON.parse(value)); } catch { /* Ignore keep-alives and split JSON. */ }
+  const deadline = Date.now() + Math.max(1_000, Math.min(timeoutMs, 180_000));
+  try {
+    while (true) {
+      if (signal?.aborted) throw new Error('تم إلغاء بث الرد.');
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('انتهت مهلة بث الرد من مزود الذكاء الاصطناعي.');
+      let readTimer: ReturnType<typeof setTimeout> | undefined;
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => { readTimer = setTimeout(() => reject(new Error('انتهت مهلة بث الرد من مزود الذكاء الاصطناعي.')), remaining); }),
+      ]).finally(() => { if (readTimer) clearTimeout(readTimer); });
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        const value = line.replace(/^data:\s?/, '').trim();
+        if (!value || value === '[DONE]') continue;
+        try { onEvent(JSON.parse(value)); } catch { /* Ignore keep-alives and split JSON. */ }
+      }
     }
+  } finally {
+    await reader.cancel().catch(() => undefined);
   }
 }
 
@@ -322,8 +343,8 @@ export class CloudModelService {
     let url: string;
     let headers: Record<string, string>;
     if (provider === 'gemini') {
-      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}?key=${encodeURIComponent(apiKey)}`;
-      headers = {};
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}`;
+      headers = { 'x-goog-api-key': apiKey };
     } else if (provider === 'openai') {
       url = `https://api.openai.com/v1/models/${encodeURIComponent(selectedModel)}`;
       headers = { Authorization: `Bearer ${apiKey}` };
@@ -350,11 +371,17 @@ export class CloudModelService {
     const apiKey = await getStoredApiKey(keyName(options.provider));
     if (!apiKey) throw new Error(`لم يتم حفظ مفتاح ${providerLabels[options.provider]}`);
 
+    let emittedDelta = false;
+    const attemptOptions: CloudGenerationOptions = options.onDelta
+      ? { ...options, onDelta: (delta) => { emittedDelta = true; options.onDelta?.(delta); } }
+      : options;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.generateOnce(apiKey, options);
+        return await this.generateOnce(apiKey, attemptOptions);
       } catch (error) {
         if (options.signal?.aborted) throw new Error('تم إلغاء طلب النموذج السحابي.');
+        // Retrying after visible output would append a duplicate second attempt.
+        if (emittedDelta) throw error;
         if (attempt >= MAX_GENERATION_RETRIES || !isTransientGenerationError(error)) throw error;
         await waitBeforeRetry(attempt, options.signal);
       }
@@ -376,10 +403,10 @@ export class CloudModelService {
       parts: [{ text: message.content }, ...(message.attachments || []).map(a => ({ inlineData: { mimeType: a.mimeType, data: a.base64 } }))],
     }));
     const operation = options.onDelta ? 'streamGenerateContent?alt=sse' : 'generateContent?';
-    const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:${operation}key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:${operation}`, {
       method: 'POST',
       signal: options.signal,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: options.systemPrompt ? { parts: [{ text: options.systemPrompt }] } : undefined,
         contents: [...history, {
@@ -409,7 +436,7 @@ export class CloudModelService {
           if (part.thought) { reasoning += value; options.onDelta?.({ reasoning: value }); }
           else { text += value; options.onDelta?.({ text: value }); }
         }
-      });
+      }, options.signal, options.timeoutMs);
       if (!text.trim()) throw new Error('لم يرجع Gemini نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
     }
@@ -425,7 +452,15 @@ export class CloudModelService {
   private async generateOpenAIResponses(apiKey: string, options: CloudGenerationOptions): Promise<string | CloudGenerationResult> {
     const input = [
       ...(options.systemPrompt ? [{ role: 'system', content: [{ type: 'input_text', text: options.systemPrompt }] }] : []),
-      ...(options.history || []).map((message) => ({ role: message.role, content: [{ type: message.role === 'user' ? 'input_text' : 'output_text', text: message.content }] })),
+      ...(options.history || []).map((message) => ({
+        role: message.role,
+        content: [
+          { type: message.role === 'user' ? 'input_text' : 'output_text', text: message.content },
+          ...(message.role === 'user' ? (message.attachments || []).filter((attachment) => attachment.type === 'image').map((attachment) => ({
+            type: 'input_image', image_url: `data:${attachment.mimeType};base64,${attachment.base64}`,
+          })) : []),
+        ],
+      })),
       { role: 'user', content: [{ type: 'input_text', text: options.userMessage }, ...(options.attachments || []).filter((a) => a.type === 'image').map((a) => ({ type: 'input_image', image_url: `data:${a.mimeType};base64,${a.base64}` }))] },
     ];
     const response = await fetchWithTimeout('https://api.openai.com/v1/responses', {
@@ -440,7 +475,7 @@ export class CloudModelService {
         const value = event.delta || event.output_text?.delta || event.text || '';
         if (event.type?.includes('reasoning')) { reasoning += value; options.onDelta?.({ reasoning: value }); }
         else if (value) { text += value; options.onDelta?.({ text: value }); }
-      });
+      }, options.signal, options.timeoutMs);
       if (!text.trim()) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
     }
@@ -493,7 +528,7 @@ export class CloudModelService {
         const thought = delta.reasoning_content || delta.reasoning || '';
         if (value) { text += value; options.onDelta?.({ text: value }); }
         if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
-      });
+      }, options.signal, options.timeoutMs);
       if (!text.trim()) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
       return makeGenerationResult(text, reasoning);
     }
@@ -544,7 +579,7 @@ export class CloudModelService {
         const thought = event.delta?.thinking || event.content_block?.thinking || '';
         if (value) { text += value; options.onDelta?.({ text: value }); }
         if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
-      });
+      }, options.signal, options.timeoutMs);
       if (!text.trim()) throw new Error('لم يرجع Claude نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
     }

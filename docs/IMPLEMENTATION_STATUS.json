@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "baselineCommit": "c21b19d39881395209af12ef526a825cf4ef800c",
+  "baselineCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-11-07T03:47:26.953110+00:00",
-  "currentStage": "02-chat-data",
+  "updatedAt": "2026-12-10T23:45:49Z",
+  "currentStage": "05-persistent-auth-sessions",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -31,9 +31,85 @@
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
-    "sourceCheckpoint": "stage02-ready-uncommitted-parent-will-save-and-sync",
-    "lastProvenSourceCommit": "f800747990d0263be55a484177a93d391ad03ff1",
-    "stage02ImplementationCommit": "containing-commit"
+    "sourceCheckpoint": "05-persistent-auth-sessions-source-tested",
+    "lastProvenSourceCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+    "stage02ImplementationCommit": "containing-commit",
+    "verifyCommand": "pnpm verify",
+    "verifyResult": {
+      "status": "passed",
+      "verifiedCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "typescript": "passed",
+      "tests": "253 passed in 36 files",
+      "syncTests": "40 passed",
+      "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
+      "serverBuild": "passed",
+      "diffCheck": "passed"
+    },
+    "githubMainSha": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+    "workingTreeVerification": {
+      "fullVerifyBaseCommit": "c442dc68592652c496c41c0fca2c132f7bf1dc30",
+      "verifiedAt": "2026-12-10T23:43:43Z",
+      "status": "persistent-auth-sessions-source-tested-committed-and-synced",
+      "sourceCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "tests": "253 passed in 36 files",
+      "syncTests": "40 passed",
+      "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
+      "serverBuild": "passed",
+      "diffCheck": "passed",
+      "nativeBuild": "not-run-android-sdk-unavailable",
+      "nativeDevice": "not-tested"
+    },
+    "oauthTransportEvidence": {
+      "status": "committed-source-tested-synced",
+      "client": "lib/_core/api.ts sends code/state in POST JSON body",
+      "server": "server/_core/oauth.ts accepts POST only at /api/oauth/mobile",
+      "responseHeaders": [
+        "Cache-Control: no-store",
+        "Pragma: no-cache",
+        "Referrer-Policy: no-referrer"
+      ],
+      "tests": [
+        "tests/oauth-api.test.ts",
+        "tests/oauth-routes.test.ts"
+      ],
+      "remaining": [
+        "OAuth state is deterministic base64 of redirect URI without a nonce; provider state contract remains pending",
+        "JWT expiry is one year",
+        "local AsyncStorage accounts remain separate"
+      ],
+      "checkpoint": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe"
+    },
+    "sourceCommitValidation": {
+      "commit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "checks": [
+        "check",
+        "test",
+        "test:sync",
+        "lint"
+      ],
+      "remoteSha": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "syncStatus": "success"
+    },
+    "persistentSessionEvidence": {
+      "status": "source-tested-migration-generated-not-applied",
+      "schema": "drizzle/schema.ts: auth_sessions stores jti, openId, expiresAt, revokedAt, createdAt; JWT text is not stored",
+      "migration": "drizzle/0001_auth_sessions.sql generated with Drizzle; DATABASE_URL absent and migration not applied",
+      "databaseOperations": "server/db.ts creates sessions, checks active/unexpired/unrevoked rows, and revokes by jti and openId",
+      "sessionBehavior": "server/_core/sdk.ts fails closed on missing session storage, missing numeric exp, wrong appId, missing record, expiry, or revocation; empty name is accepted",
+      "logout": "REST and tRPC revoke the durable session; both clear the cookie even when storage fails",
+      "tests": [
+        "tests/auth.sessions.test.ts",
+        "tests/auth.logout.test.ts",
+        "tests/oauth-routes.test.ts"
+      ],
+      "targetedTests": "13 passed in 3 files",
+      "remaining": [
+        "Apply migration and run MySQL integration tests with an explicitly configured DATABASE_URL",
+        "Existing JWTs lack auth_sessions rows and will require users to sign in again",
+        "JWT expiry remains one year; OAuth state nonce/provider contract and expired-session cleanup remain open"
+      ],
+      "checkpoint": "8b491726e9d2b79b15130f161f0fa0828d36573e"
+    }
   },
   "auditIds": {
     "BLD-001": {
@@ -248,13 +324,21 @@
     "CLD-02": {
       "title": "السر يدخل عنوان Gemini ورسائل الخطأ لا تنقح",
       "audit": "docs/audits/2026-11-07/03-cloud.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "05-cloud",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "passed Gemini header regression; error paths remain provider-specific"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "CLD-03": {
       "title": "الطلب السحابي بلا مهلة تطبيقية أو إلغاء أو سياسة تعافٍ",
@@ -314,23 +398,26 @@
     "CLD-07": {
       "title": "بناء سجل الطلب يكرر سؤال إعادة التوليد ولا يضبط السياق بالتوكنات",
       "audit": "docs/audits/2026-11-07/03-cloud.md",
-      "status": "partially-implemented-source-tested",
-      "sourceValidation": "passed-production-import-regressions",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "native-ui-and-device-unverified",
       "ownerStage": "05-cloud",
       "evidence": [
-        "src/chat/request-builder.ts",
-        "tests/cloud-model-service.test.ts",
         "docs/implementation/02-chat-data.md",
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "src/chat/request-builder.ts",
         "tests/chat-data.test.ts",
         "tests/chat-stage02-contracts.test.ts",
-        "tests/chat-stage02-ui.test.ts"
+        "tests/chat-stage02-ui.test.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
       ],
       "remaining": [
-        "تكرار السؤال وإعادة المصدر أصلحا؛ history آخر12 رسالة وليس token budget؛ usage/tokenize/input+output reserve/trimming للمراحل03/04/05."
+        "Context Budget distributes system/history/attachments/output; tokenization remains model-provider dependent"
       ],
       "implementationCommit": "containing-commit",
-      "implementedInStage": "02-chat-data"
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "CLD-08": {
       "title": "الرد المختصر يخفي الانقطاع والحجب والاستهلاك",
@@ -446,13 +533,21 @@
     "ATT-07": {
       "title": "حفظ URI مؤقت لا يضمن بقاء المرفق مع المحادثة",
       "audit": "docs/audits/2026-11-07/04-attachments.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "04-documents-rag",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "stable attachment identity added; app-owned byte persistence and cleanup remain pending"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "ATT-08": {
       "title": "مسار قراءة المرفقات يستخدم API غير متاح على الويب",
@@ -843,13 +938,21 @@
     "SRV-03": {
       "title": "الحدود المضبوطة للحجم والرموز ليست سقوفاً فعلية",
       "audit": "docs/audits/2026-11-07/07-server.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "07-local-server",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "parser uses validated LocalServerSettings.maxBodyBytes; stream token cap remains separately tracked"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "SRV-04": {
       "title": "اتصالات غير مصادقة تستطيع احتكار فتحتي API والمتابعة",
@@ -977,46 +1080,83 @@
     "BE-04": {
       "title": "OAuth لا يربط state بعملية دخول، وcallback يقبل الهوية من الرابط",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "redirect callback rejects token/user URL values; provider state binding remains pending"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "BE-05": {
       "title": "عقد JWT يقبل تطبيقاً مختلفاً وغياب الانتهاء، ويرفض جلسة يصدرها بنفسه",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests-and-pnpm-verify",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "server/_core/sdk.ts",
+        "tests/auth.sessions.test.ts"
+      ],
+      "remaining": [
+        "JWT claims and issuer-created sessions are covered with a mocked session store; MySQL integration remains untested"
+      ],
+      "implementationCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "implementedInStage": "05-persistent-auth-sessions"
     },
     "BE-06": {
       "title": "الخروج يمسح كوكي العميل ولا يبطل JWT ذي العمر الطويل",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests-and-pnpm-verify",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "drizzle/schema.ts",
+        "drizzle/0001_auth_sessions.sql",
+        "server/db.ts",
+        "server/_core/sdk.ts",
+        "server/_core/oauth.ts",
+        "server/routers.ts",
+        "tests/auth.sessions.test.ts",
+        "tests/auth.logout.test.ts",
+        "tests/oauth-routes.test.ts"
+      ],
+      "remaining": [
+        "Migration generated but not applied; DATABASE_URL is absent and MySQL integration is untested",
+        "Existing JWTs without auth_sessions records will be rejected after deployment; plan user reauthentication",
+        "One-year JWT expiry and expired-session cleanup policy remain open"
+      ],
+      "implementationCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "implementedInStage": "05-persistent-auth-sessions"
     },
     "BE-07": {
       "title": "سجلات التشخيص في مسار OAuth قد تسجل بيانات اعتماد وهوية",
       "audit": "docs/audits/2026-11-07/08-backend.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
       "nativeValidation": "not-assessed",
       "ownerStage": "08-backend-identity",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/_core/logger.ts",
+        "src/chat/context-budget.ts",
+        "tests/cloud-model-service.test.ts",
+        "tests/local-server-safety.test.ts"
+      ],
+      "remaining": [
+        "OAuth/API/auth paths no longer log credentials; shared redacting logger added"
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-security-and-context-foundation"
     },
     "BE-08": {
       "title": "الخدمة تعلن الصحة ونجاح الدخول رغم غياب اعتماد لازم لاستمرار الجلسة",
@@ -1246,5 +1386,6 @@
       "04 chunk provenance/aggregate memory/disk limits"
     ],
     "advancedSamplers": "disabled-until-stage03-supported-backend-mapping"
-  }
+  },
+  "countsAsOfCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6"
 }

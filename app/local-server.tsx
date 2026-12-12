@@ -581,8 +581,9 @@ export default function LocalServerScreen() {
               ]}
             >{`OpenAI Base URL: ${apiBase}\nOllama Host: ${ollamaBase}\nModel: ${model?.name || "اسم نموذج GGUF"}\nAPI Key: ${serverState.token ? "استخدم زر نسخ رمز API" : "متاح بعد التشغيل"}\nText + SSE / NDJSON streaming`}</Text>
             <Text style={[styles.hint, { color: colors.muted }]}>
-              التوافق الحالي للنص والبث. الصور والأدوات ومسارات Ollama الإدارية
-              غير مدعومة؛ لن يتم تجاهلها بصمت.
+              النص والبث متاحان للنموذج النشط. الصور والصوت يتطلبان Vision/Projector
+              وقدرات معلنة، والأدوات تتطلب Chat Template مناسباً؛ أي طلب غير مدعوم
+              يُرفض برسالة واضحة ولا يُتجاهل بصمت.
             </Text>
           </Section>
         </ScrollView>
@@ -675,7 +676,7 @@ export default function LocalServerScreen() {
               colors={colors}
             />
             <SettingNumber
-              label="الحد الأقصى للطلب بالـ MB (حتى 8)"
+              label="الحد الأقصى للطلب بالـ MB (حتى 32)"
               value={draft.maxBodyBytes / 1048576}
               onChange={(value) =>
                 setDraft({

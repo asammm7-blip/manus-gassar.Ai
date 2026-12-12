@@ -3,10 +3,17 @@ import type { Express, Request, Response } from "express";
 import { getUserByOpenId, upsertUser } from "../db";
 import { getSessionCookieOptions } from "./cookies";
 import { sdk } from "./sdk";
+import { logger } from "../../lib/_core/logger";
 
 function getQueryParam(req: Request, key: string): string | undefined {
   const value = req.query[key];
   return typeof value === "string" ? value : undefined;
+}
+
+function setOAuthResponseHeaders(res: Response): void {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Referrer-Policy", "no-referrer");
 }
 
 async function syncUser(userInfo: {
@@ -63,6 +70,7 @@ function buildUserResponse(
 
 export function registerOAuthRoutes(app: Express) {
   app.get("/api/oauth/callback", async (req: Request, res: Response) => {
+    setOAuthResponseHeaders(res);
     const code = getQueryParam(req, "code");
     const state = getQueryParam(req, "state");
 
@@ -91,14 +99,15 @@ export function registerOAuthRoutes(app: Express) {
         "http://localhost:8081";
       res.redirect(302, frontendUrl);
     } catch (error) {
-      console.error("[OAuth] Callback failed", error);
+      logger.error("OAuth callback failed", error);
       res.status(500).json({ error: "OAuth callback failed" });
     }
   });
 
-  app.get("/api/oauth/mobile", async (req: Request, res: Response) => {
-    const code = getQueryParam(req, "code");
-    const state = getQueryParam(req, "state");
+  app.post("/api/oauth/mobile", async (req: Request, res: Response) => {
+    setOAuthResponseHeaders(res);
+    const code = typeof req.body?.code === "string" ? req.body.code : undefined;
+    const state = typeof req.body?.state === "string" ? req.body.state : undefined;
 
     if (!code || !state) {
       res.status(400).json({ error: "code and state are required" });
@@ -123,15 +132,22 @@ export function registerOAuthRoutes(app: Express) {
         user: buildUserResponse(user),
       });
     } catch (error) {
-      console.error("[OAuth] Mobile exchange failed", error);
+      logger.error("OAuth mobile exchange failed", error);
       res.status(500).json({ error: "OAuth mobile exchange failed" });
     }
   });
 
-  app.post("/api/auth/logout", (req: Request, res: Response) => {
+  app.post("/api/auth/logout", async (req: Request, res: Response) => {
     const cookieOptions = getSessionCookieOptions(req);
-    res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-    res.json({ success: true });
+    try {
+      await sdk.revokeRequestSession(req);
+      res.clearCookie(COOKIE_NAME, cookieOptions);
+      res.json({ success: true });
+    } catch (error) {
+      logger.error("Session revocation failed", error);
+      res.clearCookie(COOKIE_NAME, cookieOptions);
+      res.status(503).json({ error: "Session revocation unavailable" });
+    }
   });
 
   // Get current authenticated user - works with both cookie (web) and Bearer token (mobile)
@@ -140,7 +156,7 @@ export function registerOAuthRoutes(app: Express) {
       const user = await sdk.authenticateRequest(req);
       res.json({ user: buildUserResponse(user) });
     } catch (error) {
-      console.error("[Auth] /api/auth/me failed:", error);
+      logger.warn("Authenticated user lookup failed", { error: error instanceof Error ? error.message : "unknown" });
       res.status(401).json({ error: "Not authenticated", user: null });
     }
   });
@@ -167,7 +183,7 @@ export function registerOAuthRoutes(app: Express) {
 
       res.json({ success: true, user: buildUserResponse(user) });
     } catch (error) {
-      console.error("[Auth] /api/auth/session failed:", error);
+      logger.warn("Session establishment failed", { error: error instanceof Error ? error.message : "unknown" });
       res.status(401).json({ error: "Invalid token" });
     }
   });

@@ -7,7 +7,7 @@ import { localModelManager } from "@/lib/local-model-manager";
 import {
   parseHttpRequest,
   httpResponse,
-  corsHeaders,
+  getCorsHeaders,
   type HttpRequest,
 } from "@/lib/local-server-protocol";
 import {
@@ -59,7 +59,7 @@ export type LocalServerState = {
   metrics: LocalServerMetrics;
 };
 type Socket = {
-  write(data: string): void;
+  write(data: string): boolean | void;
   end(data?: string): void;
   destroy(): void;
   on(event: string, handler: (...args: any[]) => void): void;
@@ -120,6 +120,38 @@ function dataUrlParts(url: string): { mimeType: string; base64: string } | null 
   return match ? { mimeType: match[1].toLowerCase(), base64: match[2].replace(/\s/g, "") } : null;
 }
 
+function normalizeFileUri(uri: string): string | null {
+  try {
+    const decoded = decodeURIComponent(uri);
+    if (!/^file:\/\/\//i.test(decoded) || decoded.includes("\\") || decoded.includes("\0")) return null;
+    const path = decoded.slice("file://".length);
+    if (!path.startsWith("/")) return null;
+    const segments: string[] = [];
+    for (const segment of path.split("/")) {
+      if (!segment || segment === ".") continue;
+      if (segment === "..") {
+        if (!segments.length) return null;
+        segments.pop();
+      } else {
+        segments.push(segment);
+      }
+    }
+    return `file:///${segments.join("/")}`;
+  } catch {
+    return null;
+  }
+}
+
+function isWithinAppStorage(uri: string, roots: Array<string | null>): boolean {
+  const target = normalizeFileUri(uri);
+  if (!target) return false;
+  return roots.some((root) => {
+    if (!root) return false;
+    const normalizedRoot = normalizeFileUri(root);
+    return Boolean(normalizedRoot && target.startsWith(`${normalizedRoot.replace(/\/$/, "")}/`));
+  });
+}
+
 export class LocalModelServer {
   readonly ready: Promise<void>;
   private settings = { ...DEFAULT_SERVER_SETTINGS };
@@ -138,9 +170,12 @@ export class LocalModelServer {
   private telemetryTimer: ReturnType<typeof setInterval> | null = null;
   private telemetryInFlight: Promise<void> | null = null;
   private starting: Promise<LocalServerState> | null = null;
+  private requestTimestamps: number[] = [];
   private nativeStopping: Promise<void> = Promise.resolve();
   private epoch = 0;
-  private ownsGeneration = false;
+  private generationSequence = 0;
+  private generationLease: { id: number; socket: Socket; cancelled: boolean } | null = null;
+  private inferenceSocket: Socket | null = null;
   constructor() {
     this.ready = this.loadSettings();
   }
@@ -173,6 +208,29 @@ export class LocalModelServer {
   }
   private updateMetrics(patch: Partial<LocalServerMetrics>) {
     this.update({ metrics: { ...this.state.metrics, ...patch } });
+  }
+  private reserveGeneration(socket: Socket): number | null {
+    if (this.generationLease || this.state.metrics.activeSessions > 0 || localModelManager.isGenerating()) return null;
+    const id = ++this.generationSequence;
+    this.generationLease = { id, socket, cancelled: false };
+    this.inferenceSocket = socket;
+    return id;
+  }
+  private releaseGeneration(id: number): void {
+    if (this.generationLease?.id !== id) return;
+    this.generationLease = null;
+    this.inferenceSocket = null;
+    this.updateMetrics({ activeSessions: 0 });
+  }
+  private releaseGenerationForSocket(socket: Socket): void {
+    const lease = this.generationLease;
+    if (lease?.socket === socket) this.releaseGeneration(lease.id);
+  }
+  private cancelGeneration(id: number): void {
+    const lease = this.generationLease;
+    if (!lease || lease.id !== id) return;
+    lease.cancelled = true;
+    void localModelManager.stopGeneration().catch(() => undefined);
   }
   async updateSettings(patch: Partial<LocalServerSettings>) {
     await this.ready;
@@ -265,6 +323,7 @@ export class LocalModelServer {
       if (Platform.OS === "android") {
         const native = await import("gassar-device-telemetry");
         await native.updateServerService(url, false, settings.overlayEnabled);
+        if (epoch !== this.epoch) throw new Error("تم إلغاء تشغيل الخادم.");
       }
       this.update({
         status: "running",
@@ -294,9 +353,9 @@ export class LocalModelServer {
     ++this.epoch;
     if (this.telemetryTimer) clearInterval(this.telemetryTimer);
     this.telemetryTimer = null;
-    if (this.ownsGeneration)
-      void localModelManager.stopGeneration().catch(() => undefined);
-    this.ownsGeneration = false;
+    if (this.generationLease) {
+      this.cancelGeneration(this.generationLease.id);
+    }
     this.sockets.forEach((socket) => socket.destroy());
     this.sockets.clear();
     this.servers.forEach((server) => {
@@ -307,10 +366,16 @@ export class LocalModelServer {
       }
     });
     this.servers = [];
-    if (Platform.OS === "android")
-      this.nativeStopping = import("gassar-device-telemetry")
-        .then((native) => native.stopServerService())
+    if (Platform.OS === "android") {
+      const pendingStart = this.starting;
+      this.nativeStopping = this.nativeStopping
+        .then(async () => {
+          await pendingStart?.then(() => undefined, () => undefined);
+          const native = await import("gassar-device-telemetry");
+          await native.stopServerService();
+        })
         .catch(() => undefined);
+    }
     this.update({
       status: "stopped",
       port: this.settings.port,
@@ -323,8 +388,8 @@ export class LocalModelServer {
   pause() {
     if (this.state.status === "running") {
       this.update({ status: "paused" });
-      if (this.ownsGeneration) {
-        void localModelManager.stopGeneration().catch(() => undefined);
+      if (this.generationLease) {
+        this.cancelGeneration(this.generationLease.id);
       }
       void this.syncNativeService();
     }
@@ -402,6 +467,12 @@ export class LocalModelServer {
         if (typeof source !== "string") throw new Error("يجب إرسال الملف كـ Data URL أو مسار file:// محلي.");
         let encoded = dataUrlParts(source);
         if (!encoded && /^file:\/\//i.test(source)) {
+          if (!isWithinAppStorage(source, [FileSystem.cacheDirectory, FileSystem.documentDirectory]))
+            throw new Error("يُسمح بالوصول فقط إلى الملفات داخل مساحة تخزين التطبيق.");
+          const info = await FileSystem.getInfoAsync(source);
+          if (!info.exists || info.isDirectory || !Number.isFinite(info.size))
+            throw new Error("تعذر التحقق من الملف المحلي.");
+          if (info.size > 20 * 1024 * 1024) throw new Error("المستند أكبر من الحد المحلي 20 MB.");
           const base64 = await FileSystem.readAsStringAsync(source, { encoding: FileSystem.EncodingType.Base64 });
           encoded = { mimeType, base64 };
         }
@@ -423,15 +494,21 @@ export class LocalModelServer {
         await FileSystem.makeDirectoryAsync(mediaRoot, { intermediates: true });
         const extension = encoded.mimeType.split("/")[1].replace(/[^a-z0-9]/gi, "") || "bin";
         const path = `${mediaRoot}${Crypto.randomUUID()}.${extension}`;
+        createdPaths.push(path);
         await FileSystem.writeAsStringAsync(path, encoded.base64, {
           encoding: FileSystem.EncodingType.Base64,
         });
-        createdPaths.push(path);
         if (isAudio) result.push({ type: "input_audio", input_audio: { format: part.input_audio.format, url: `file://${path}` } });
         else result.push({ type: "image_url", image_url: { url: `file://${path}` } });
         continue;
       }
       if (/^file:\/\//i.test(source)) {
+        if (!isWithinAppStorage(source, [FileSystem.cacheDirectory, FileSystem.documentDirectory]))
+          throw new Error("يُسمح بالوصول فقط إلى الملفات داخل مساحة تخزين التطبيق.");
+        const info = await FileSystem.getInfoAsync(source);
+        if (!info.exists || info.isDirectory || !Number.isFinite(info.size))
+          throw new Error("تعذر التحقق من الوسيط المحلي.");
+        if (info.size > 12 * 1024 * 1024) throw new Error("الوسيط أكبر من الحد المحلي 12 MB.");
         if (isAudio) result.push({ type: "input_audio", input_audio: { format: part.input_audio.format, url: source } });
         else result.push({ type: "image_url", image_url: { url: source } });
         continue;
@@ -454,7 +531,12 @@ export class LocalModelServer {
       return;
     }
     this.sockets.add(socket);
-    let bytes = new Uint8Array(0);
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    let scannedHeaderBytes = 0;
+    let separatorMatch = 0;
+    let headerByteLength: number | null = null;
+    let expectedRequestBytes: number | null = null;
     let handled = false;
     let closed = false;
     const timer = setTimeout(() => {
@@ -479,19 +561,66 @@ export class LocalModelServer {
       try {
         const next =
           typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
-        if (bytes.length + next.length > this.settings.maxBodyBytes + 16384)
+        if (totalBytes + next.length > this.settings.maxBodyBytes + 16388)
           throw new Error("Request body too large");
-        const joined = new Uint8Array(bytes.length + next.length);
-        joined.set(bytes);
-        joined.set(next, bytes.length);
-        bytes = joined;
-        const request = parseHttpRequest(new TextDecoder().decode(bytes));
-        if (!request) return;
+        const previousTotal = totalBytes;
+        totalBytes += next.length;
+        chunks.push(next);
+        const combine = (length: number) => {
+          const result = new Uint8Array(length);
+          let offset = 0;
+          for (const part of chunks) {
+            if (offset >= length) break;
+            const count = Math.min(part.length, length - offset);
+            result.set(part.subarray(0, count), offset);
+            offset += count;
+          }
+          return result;
+        };
+        if (headerByteLength === null) {
+          const delimiter = [13, 10, 13, 10];
+          for (let index = 0; index < next.length; index++) {
+            const value = next[index];
+            scannedHeaderBytes++;
+            if (value === delimiter[separatorMatch]) separatorMatch++;
+            else separatorMatch = value === delimiter[0] ? 1 : 0;
+            if (separatorMatch === delimiter.length) {
+              headerByteLength = previousTotal + index + 1;
+              break;
+            }
+            if (scannedHeaderBytes > 16388) throw new Error("Request headers too large");
+          }
+        }
+        if (headerByteLength === null) return;
+        if (expectedRequestBytes === null) {
+          const header = new TextDecoder().decode(combine(headerByteLength));
+          const partial = parseHttpRequest(header, this.settings.maxBodyBytes);
+          if (partial) expectedRequestBytes = headerByteLength;
+          else {
+            const separator = header.indexOf("\r\n\r\n");
+            const contentLengthLine = header
+              .slice(0, separator)
+              .split("\r\n")
+              .slice(1)
+              .find((line) => line.slice(0, line.indexOf(":")).trim().toLowerCase() === "content-length");
+            const bodyLength = contentLengthLine
+              ? Number(contentLengthLine.slice(contentLengthLine.indexOf(":") + 1).trim())
+              : 0;
+            expectedRequestBytes = headerByteLength + bodyLength;
+          }
+        }
+        if (totalBytes < expectedRequestBytes) return;
+        const request = parseHttpRequest(
+          new TextDecoder().decode(combine(expectedRequestBytes)),
+          this.settings.maxBodyBytes,
+        );
+        if (!request) throw new Error("Incomplete HTTP request body");
         handled = true;
         clearTimeout(timer);
-        bytes = new Uint8Array(0);
+        chunks.length = 0;
         void this.route(request, socket, token, dashboard, epoch).catch(
           (error) => {
+            this.releaseGenerationForSocket(socket);
             if (!closed)
               socket.end(
                 httpResponse(400, {
@@ -506,6 +635,7 @@ export class LocalModelServer {
       } catch (error) {
         handled = true;
         clearTimeout(timer);
+        chunks.length = 0;
         socket.end(httpResponse(400, { error: { message: String(error) } }));
       }
     });
@@ -517,14 +647,26 @@ export class LocalModelServer {
     dashboard: boolean,
     epoch: number,
   ) {
+    let clientDisconnected = false;
+    socket.on("close", () => {
+      clientDisconnected = true;
+    });
+    const origin = request.headers.origin;
     const send = (status: number, body: unknown) =>
-      socket.end(httpResponse(status, body));
+      socket.end(httpResponse(status, body, false, origin));
     if (request.method === "OPTIONS") {
       send(200, { ok: true });
       return;
     }
+    const now = Date.now();
+    this.requestTimestamps = this.requestTimestamps.filter((timestamp) => now - timestamp < 60_000);
+    if (this.requestTimestamps.length >= this.settings.maxRequestsPerMinute) {
+      send(429, { error: { message: "Rate limit exceeded" } });
+      return;
+    }
+    this.requestTimestamps.push(now);
     if (request.method === "GET" && request.path === "/") {
-      socket.end(httpResponse(200, dashboardHtml(), true));
+      socket.end(httpResponse(200, dashboardHtml(), true, origin));
       return;
     }
     if (
@@ -596,7 +738,8 @@ export class LocalModelServer {
       send(404, { error: { message: "Endpoint not found" } });
       return;
     }
-    if (this.state.metrics.activeSessions || localModelManager.isGenerating()) {
+    const generationId = this.reserveGeneration(socket);
+    if (generationId === null) {
       send(429, {
         error: { message: "Model busy; retry after current generation" },
       });
@@ -660,21 +803,6 @@ export class LocalModelServer {
     }
     const prompt = textContent(latestContent);
     const createdMediaPaths: string[] = [];
-    let history: { role: "user" | "assistant"; content: string | GgufContentPart[] }[];
-    let userContent: string | GgufContentPart[];
-    try {
-      history = await Promise.all(messages
-        .slice(0, -1)
-        .filter((message) => message.role !== "system")
-        .map(async (message) => ({
-          role: message.role as "user" | "assistant",
-          content: await this.materializeContent(message.content, createdMediaPaths),
-        })));
-      userContent = await this.materializeContent(latestContent, createdMediaPaths);
-    } catch (error) {
-      await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
-      throw error;
-    }
     const system =
       body.system ||
       messages
@@ -689,18 +817,40 @@ export class LocalModelServer {
       body.temperature ??
       body.options?.temperature ??
       this.settings.temperature;
-    if (
-      !Number.isInteger(maxTokens) ||
-      maxTokens < 1 ||
-      maxTokens > 4096 ||
-      !Number.isFinite(temperature) ||
-      temperature < 0 ||
-      temperature > 2
-    )
-      throw new Error("Invalid generation parameters");
     const openai = request.path.startsWith("/v1");
     const stream = body.stream ?? !openai;
-    if (typeof stream !== "boolean") throw new Error("stream must be boolean");
+    let history: { role: "user" | "assistant"; content: string | GgufContentPart[] }[];
+    let userContent: string | GgufContentPart[];
+    try {
+      history = [];
+      for (const message of messages.slice(0, -1)) {
+        if (message.role === "system") continue;
+        history.push({
+          role: message.role,
+          content: await this.materializeContent(message.content, createdMediaPaths),
+        });
+      }
+      userContent = await this.materializeContent(latestContent, createdMediaPaths);
+      if (clientDisconnected || epoch !== this.epoch || this.state.status !== "running") {
+        await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+        this.releaseGeneration(generationId);
+        return;
+      }
+      if (
+        !Number.isInteger(maxTokens) ||
+        maxTokens < 1 ||
+        maxTokens > 4096 ||
+        !Number.isFinite(temperature) ||
+        temperature < 0 ||
+        temperature > 2
+      )
+        throw new Error("Invalid generation parameters");
+      if (typeof stream !== "boolean") throw new Error("stream must be boolean");
+    } catch (error) {
+      await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+      this.releaseGeneration(generationId);
+      throw error;
+    }
     const modelName = activeModel?.name || "gassar-local";
     const id = `chatcmpl-${Crypto.randomUUID()}`;
     const started = Date.now();
@@ -709,36 +859,44 @@ export class LocalModelServer {
       openai
         ? `data: ${JSON.stringify(value)}\n\n`
         : `${JSON.stringify(value)}\n`;
-    this.ownsGeneration = true;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
     this.updateMetrics({
       activeSessions: 1,
       totalRequests: this.state.metrics.totalRequests + 1,
     });
     if (stream)
       socket.write(
-        `HTTP/1.1 200 OK\r\nContent-Type: ${openai ? "text/event-stream" : "application/x-ndjson"}; charset=utf-8\r\n${corsHeaders}Cache-Control: no-cache\r\nConnection: close\r\n\r\n`,
+        `HTTP/1.1 200 OK\r\nContent-Type: ${openai ? "text/event-stream" : "application/x-ndjson"}; charset=utf-8\r\n${getCorsHeaders(origin)}Cache-Control: no-cache\r\nConnection: close\r\n\r\n`,
       );
-    const timeout = setTimeout(() => {
+    timeout = setTimeout(() => {
       finished = true;
-      void localModelManager.stopGeneration().catch(() => undefined);
+      this.cancelGeneration(generationId);
       if (stream) socket.end(encode({ error: "Inference timeout" }));
       else send(504, { error: { message: "Inference timeout" } });
     }, this.settings.requestTimeoutMs);
     socket.on("close", () => {
       if (!finished && epoch === this.epoch) {
         finished = true;
-        void localModelManager.stopGeneration().catch(() => undefined);
+        this.cancelGeneration(generationId);
       }
     });
     let tokens: number | undefined;
     let toolCalls: Array<{ type: "function"; function: { name: string; arguments: string }; id?: string }> = [];
-    try {
       const text = await localModelManager.generateResponseWithModel(prompt, {
         history,
         userContent,
         systemInstructions: system,
         nPredict: maxTokens,
         temperature,
+        topK: body.top_k ?? body.options?.top_k,
+        topP: body.top_p ?? body.options?.top_p,
+        minP: body.min_p ?? body.options?.min_p,
+        typicalP: body.typical_p ?? body.options?.typical_p,
+        xtcThreshold: body.xtc_threshold ?? body.options?.xtc_threshold,
+        xtcProbability: body.xtc_probability ?? body.options?.xtc_probability,
+        penaltyRepeat: body.repeat_penalty ?? body.options?.repeat_penalty,
+        penaltyLastN: body.repeat_last_n ?? body.options?.repeat_last_n,
         tools: requestedTools,
         onToolCalls: (calls) => { toolCalls = calls; },
         onToken: (tokenText) => {
@@ -764,7 +922,11 @@ export class LocalModelServer {
                   message: { role: "assistant", content: tokenText },
                   done: false,
                 };
-          socket.write(encode(value));
+          if (socket.write(encode(value)) === false) {
+            finished = true;
+            this.cancelGeneration(generationId);
+            socket.end();
+          }
         },
         onStats: (stats) => {
           tokens = stats.tokens;
@@ -829,12 +991,9 @@ export class LocalModelServer {
         else send(500, { error: { message: String(error) } });
       }
     } finally {
-      clearTimeout(timeout);
+      if (timeout) clearTimeout(timeout);
       await Promise.all(createdMediaPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
-      if (epoch === this.epoch) {
-        this.ownsGeneration = false;
-        this.updateMetrics({ activeSessions: 0 });
-      }
+      this.releaseGeneration(generationId);
     }
   }
 }

@@ -1,5 +1,5 @@
 /** @type {const} */
-const themeColors = {
+export const themeColors = {
   primary: { light: '#4285F4', dark: '#8AB4F8' },
   secondary: { light: '#7C4DFF', dark: '#BB86FC' },
   accent: { light: '#5C6BC0', dark: '#9FA8DA' },
@@ -22,4 +22,4 @@ const themeColors = {
   cardBg: { light: '#FFFFFF', dark: '#1A1A2E' },
 };
 
-module.exports = { themeColors };
+export default { themeColors };

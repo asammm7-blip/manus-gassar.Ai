@@ -9,6 +9,7 @@ export type LocalServerSettings = {
   maxBodyBytes: number;
   requestTimeoutMs: number;
   maxOutputTokens: number;
+  maxRequestsPerMinute: number;
   temperature: number;
 };
 export const DEFAULT_SERVER_SETTINGS: LocalServerSettings = {
@@ -20,6 +21,7 @@ export const DEFAULT_SERVER_SETTINGS: LocalServerSettings = {
   maxBodyBytes: 16 * 1024 * 1024,
   requestTimeoutMs: 180000,
   maxOutputTokens: 1024,
+  maxRequestsPerMinute: 60,
   temperature: 0.7,
 };
 export function validateServerSettings(
@@ -59,6 +61,12 @@ export function validateServerSettings(
     value.maxOutputTokens > 4096
   )
     throw new Error("الحد الأقصى للرموز بين 1 و4096.");
+  if (
+    !Number.isInteger(value.maxRequestsPerMinute) ||
+    value.maxRequestsPerMinute < 1 ||
+    value.maxRequestsPerMinute > 600
+  )
+    throw new Error("حد الطلبات بين 1 و600 طلب في الدقيقة.");
   if (
     !Number.isFinite(value.temperature) ||
     value.temperature < 0 ||

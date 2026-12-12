@@ -9,7 +9,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 export async function openSpeechRecognitionSettings(): Promise<void> {
   if (Platform.OS === 'android') {
     try {
-      await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.VOICE_INPUT_SETTINGS);
+      await IntentLauncher.startActivityAsync('android.settings.SPEECH_RECOGNITION_SETTINGS');
       return;
     } catch {
       // Some OEMs do not expose this activity; fall back to app settings.
