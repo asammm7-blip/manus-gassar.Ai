@@ -129,6 +129,13 @@ describe('local server HTTP integration with mocked GGUF', () => {
     expect(second.status).toBe(429);
     expect(await second.json()).toMatchObject({ error: { message: 'Rate limit exceeded' } });
   });
+  it('does not let an unauthenticated request exhaust the authorized request quota', async () => {
+    (server as any).settings.maxRequestsPerMinute = 1;
+    const unauthorized = await fetch(`${server.getState().url}/v1/models`);
+    const authorized = await fetch(`${server.getState().url}/v1/models`, { headers: auth() });
+    expect(unauthorized.status).toBe(401);
+    expect(authorized.status).toBe(200);
+  });
   it('deletes materialized media when request options fail validation', async () => {
     const deleteSpy = vi.spyOn(FileSystem, 'deleteAsync');
     const writeSpy = vi.spyOn(FileSystem, 'writeAsStringAsync');
@@ -319,6 +326,16 @@ describe('local server HTTP integration with mocked GGUF', () => {
   it('rejects an empty prompt instead of forwarding undefined content to GGUF', async () => {
     const result = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({}) });
     expect(result.status).toBe(400);
+  });
+  it('releases the generation lease after rejecting an invalid request', async () => {
+    const invalid = await fetch(`${server.getState().url}/v1/chat/completions`, {
+      method: 'POST', headers: auth(), body: JSON.stringify({}),
+    });
+    expect(invalid.status).toBe(400);
+    const valid = await fetch(`${server.getState().url}/v1/chat/completions`, {
+      method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: 'recover' }] }),
+    });
+    expect(valid.status).toBe(200);
   });
   it('rejects unsupported message parts before materializing attachments', async () => {
     const result = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: [{ type: 'video_url', video_url: { url: 'file:///tmp/video.mp4' } }] }] }) });

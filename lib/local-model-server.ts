@@ -658,13 +658,6 @@ export class LocalModelServer {
       send(200, { ok: true });
       return;
     }
-    const now = Date.now();
-    this.requestTimestamps = this.requestTimestamps.filter((timestamp) => now - timestamp < 60_000);
-    if (this.requestTimestamps.length >= this.settings.maxRequestsPerMinute) {
-      send(429, { error: { message: "Rate limit exceeded" } });
-      return;
-    }
-    this.requestTimestamps.push(now);
     if (request.method === "GET" && request.path === "/") {
       socket.end(httpResponse(200, dashboardHtml(), true, origin));
       return;
@@ -676,6 +669,13 @@ export class LocalModelServer {
       send(401, { error: { message: "Invalid API token" } });
       return;
     }
+    const now = Date.now();
+    this.requestTimestamps = this.requestTimestamps.filter((timestamp) => now - timestamp < 60_000);
+    if (this.requestTimestamps.length >= this.settings.maxRequestsPerMinute) {
+      send(429, { error: { message: "Rate limit exceeded" } });
+      return;
+    }
+    this.requestTimestamps.push(now);
     if (request.method === "GET" && request.path === "/server/status") {
       send(200, {
         ...this.state,

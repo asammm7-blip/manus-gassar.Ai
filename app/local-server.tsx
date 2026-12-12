@@ -676,6 +676,14 @@ export default function LocalServerScreen() {
               colors={colors}
             />
             <SettingNumber
+              label="حد الطلبات في الدقيقة (1–600)"
+              value={draft.maxRequestsPerMinute}
+              onChange={(value) =>
+                setDraft({ ...draft, maxRequestsPerMinute: value })
+              }
+              colors={colors}
+            />
+            <SettingNumber
               label="الحد الأقصى للطلب بالـ MB (حتى 32)"
               value={draft.maxBodyBytes / 1048576}
               onChange={(value) =>
