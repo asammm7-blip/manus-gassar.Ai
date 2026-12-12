@@ -1,6 +1,18 @@
-# حالة تسليم Gassar.AI — 16 نوفمبر 2026
+# حالة تسليم Gassar.AI — 12 ديسمبر 2026
 
-## الحالة الحالية
+## تحديث التحقق — 12 ديسمبر 2026
+
+المصدر الحالي مبني على تحديث GitHub عند `74e88ab75905b84519976bdaebab50a06a50301d`، مع دمج الإصلاحات المحلية بعد حل تعارضين يدوياً. يستخدم التطبيق Expo SDK 57 وReact Native وTypeScript و`llama.rn`.
+
+اجتاز `pnpm verify`: TypeScript، و289 اختبار Vitest في 41 ملفاً، و40 اختبار مزامنة، وlint، وبناء الخادم (`dist/index.js` نحو 29.3 KB)، وفحص `git diff --check`. نجح أيضاً تصدير Hermes JavaScript لأندرويد بحجم 7,920,453 بايت وبصمة SHA-256 `0e378bec1676ebfd3b57500dd0a233ffc40ccb2e8a2e35ef35188a20dfd1ab81`.
+
+التصدير أعلاه **ليس APK أو AAB**. لا يتوفر Android SDK أو `adb` في بيئة الفحص، لذلك لم يحدث بناء أصلي أو اختبار جهاز. لم تُضف هذه الدفعة اعتماداً جديداً أو تغييراً لصلاحيات Android؛ ولم يُجر فحص `pnpm audit`.
+
+تقرير تفاصيل الدمج والحالات والأدلة والمخاطر والخطوات التالية: [`Gassar_AI_Navigation_State_Performance_AR.md`](audits/2026-12-12/Gassar_AI_Navigation_State_Performance_AR.md). تتحقق بوابة GitHub من تطابق SHA البعيد للفرع `main` مع الالتزام المحلي قبل اعتماد المزامنة.
+
+## سجل تسليم سابق — 16 نوفمبر 2026
+
+### الحالة وقت اللقطة السابقة
 
 المشروع على الفرع `main` ومتزامن مع مستودع GitHub المعتمد. النسخة الحالية تستخدم Expo SDK 57 وDevelopment Build و`llama.rn` لنماذج GGUF المحلية، مع خادم TCP محلي وواجهة HTTP متوافقة جزئياً مع OpenAI/Ollama.
 

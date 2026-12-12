@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "baselineCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6",
+  "baselineCommit": "74e88ab75905b84519976bdaebab50a06a50301d",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-10T23:45:49Z",
-  "currentStage": "05-persistent-auth-sessions",
+  "updatedAt": "2026-12-12T02:28:16Z",
+  "currentStage": "06-navigation-state-resource-lifecycle",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -14,10 +14,10 @@
   "commitConvention": "containing-commit يعني الالتزام الذي يحمل هذا السجل؛ بعد مرحلة لاحقة استبدله بـSHA المثبت السابق للبند الذي تغير فقط. لا يوجد commit ذاتي داخل نفسه.",
   "counts": {
     "auditIds": 79,
-    "implementedSourceTested": 2,
-    "implementedSourceTestedNativeValidationPending": 8,
-    "partial": 7,
-    "pending": 62,
+    "implementedSourceTested": 7,
+    "implementedSourceTestedNativeValidationPending": 15,
+    "partial": 10,
+    "pending": 47,
     "blocked": 0,
     "additions": 10,
     "additionsPending": 8,
@@ -27,37 +27,44 @@
   },
   "releaseEvidence": {
     "nativeApk": "not-produced-or-proven",
-    "nativeDevice": "unverified",
+    "nativeDevice": "not-tested",
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
-    "sourceCheckpoint": "05-persistent-auth-sessions-source-tested",
-    "lastProvenSourceCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+    "sourceCheckpoint": "navigation-state-resource-lifecycle-source-tested",
+    "lastProvenSourceCommit": "containing-commit",
     "stage02ImplementationCommit": "containing-commit",
     "verifyCommand": "pnpm verify",
     "verifyResult": {
       "status": "passed",
-      "verifiedCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "verifiedCommit": "containing-commit",
       "typescript": "passed",
-      "tests": "253 passed in 36 files",
+      "tests": "289 passed in 41 files",
       "syncTests": "40 passed",
-      "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
-      "serverBuild": "passed",
+      "lint": "passed",
+      "serverBuild": "passed; dist/index.js approximately 29.3 KB",
       "diffCheck": "passed"
     },
-    "githubMainSha": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+    "githubMainSha": "74e88ab75905b84519976bdaebab50a06a50301d",
     "workingTreeVerification": {
-      "fullVerifyBaseCommit": "c442dc68592652c496c41c0fca2c132f7bf1dc30",
-      "verifiedAt": "2026-12-10T23:43:43Z",
-      "status": "persistent-auth-sessions-source-tested-committed-and-synced",
-      "sourceCommit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
-      "tests": "253 passed in 36 files",
+      "fullVerifyBaseCommit": "containing-commit",
+      "verifiedAt": "2026-12-12T02:28:07Z",
+      "status": "navigation-state-resource-lifecycle-source-tested",
+      "sourceCommit": "containing-commit",
+      "tests": "289 passed in 41 files",
       "syncTests": "40 passed",
-      "lint": "passed with MODULE_TYPELESS_PACKAGE_JSON warning",
-      "serverBuild": "passed",
+      "lint": "passed",
+      "serverBuild": "passed; dist/index.js approximately 29.3 KB",
       "diffCheck": "passed",
+      "androidJsExport": {
+        "status": "passed",
+        "artifact": "Hermes JavaScript bundle only; not APK/AAB",
+        "bytes": 7920453,
+        "sha256": "0e378bec1676ebfd3b57500dd0a233ffc40ccb2e8a2e35ef35188a20dfd1ab81"
+      },
       "nativeBuild": "not-run-android-sdk-unavailable",
-      "nativeDevice": "not-tested"
+      "nativeDevice": "not-tested",
+      "androidSdk": "ANDROID_HOME and ANDROID_SDK_ROOT unset; adb unavailable"
     },
     "oauthTransportEvidence": {
       "status": "committed-source-tested-synced",
@@ -80,15 +87,17 @@
       "checkpoint": "46f0acd4f1d0cf31acd1bbb15d2babadbbf849fe"
     },
     "sourceCommitValidation": {
-      "commit": "8b491726e9d2b79b15130f161f0fa0828d36573e",
+      "commit": "containing-commit",
       "checks": [
         "check",
         "test",
         "test:sync",
-        "lint"
+        "lint",
+        "build:server",
+        "git diff --check"
       ],
-      "remoteSha": "8b491726e9d2b79b15130f161f0fa0828d36573e",
-      "syncStatus": "success"
+      "remoteSha": "verified by the GitHub sync gate; exact value is available in .git/gassar-sync-status.json after synchronization",
+      "syncStatus": "post-commit-github-sync-verifies-final-main-SHA"
     },
     "persistentSessionEvidence": {
       "status": "source-tested-migration-generated-not-applied",
@@ -109,7 +118,45 @@
         "JWT expiry remains one year; OAuth state nonce/provider contract and expired-session cleanup remain open"
       ],
       "checkpoint": "8b491726e9d2b79b15130f161f0fa0828d36573e"
-    }
+    },
+    "upstreamBaseSha": "74e88ab75905b84519976bdaebab50a06a50301d",
+    "githubMainShaNote": "upstream main at merge time; final main SHA is verified by the GitHub sync gate and stored in .git/gassar-sync-status.json",
+    "androidJsExport": {
+      "status": "passed",
+      "platform": "android",
+      "artifact": "Hermes JavaScript bundle only; not APK or AAB",
+      "path": "/tmp/gassar-ai-android-js-export-postmerge/_expo/static/js/android/entry-a2ba12a3fddce4af36b62fba79a30f95.hbc",
+      "bytes": 7920453,
+      "sha256": "0e378bec1676ebfd3b57500dd0a233ffc40ccb2e8a2e35ef35188a20dfd1ab81"
+    },
+    "nativeBuild": "not-run-android-sdk-unavailable",
+    "mergeEvidence": {
+      "sourceBranch": "fix/navigation-performance-state",
+      "sourceCommitBeforeDocumentation": "a6311afcf725b5ce75e8eb0f55551700828a0c3b",
+      "upstreamBaseSha": "74e88ab75905b84519976bdaebab50a06a50301d",
+      "conflictsResolvedManually": [
+        "app/voice/index.tsx",
+        "lib/local-model-manager.ts"
+      ],
+      "preservedUpstreamChanges": [
+        "GGUF sampler/runtime validation",
+        "TTS auto-read settings"
+      ],
+      "stash": "stash@{0} preserved and not applied"
+    },
+    "resourceAndBundleEvidence": {
+      "runtimePolicy": "when native memory telemetry is unavailable, use a bounded CPU profile with n_ctx=1536, n_batch=64 and n_gpu_layers=0",
+      "runtimeTests": "tests/local-model-manager.test.ts covers constrained/capable/no-telemetry profiles and mutual exclusion of generation/model changes",
+      "bundleComparison": "pre-merge Hermes JS 7,915,514 bytes; post-merge 7,920,453 bytes (+4,939 bytes, approximately +0.0624%). The baselines include different source revisions; this is not an isolated optimization benchmark.",
+      "androidSdk": "ANDROID_HOME/ANDROID_SDK_ROOT unset; adb unavailable"
+    },
+    "dependencyAndPermissionReview": {
+      "packageJsonAndLockfileDiffAgainstUpstream": "none in local source patch",
+      "AndroidManifestAndGradlePermissionDiffAgainstUpstream": "none in local source patch",
+      "newDependencies": "none",
+      "pnpmAudit": "not-run"
+    },
+    "verifiedAt": "2026-12-12T02:28:07Z"
   },
   "auditIds": {
     "BLD-001": {
@@ -126,24 +173,38 @@
     "BLD-002": {
       "title": "سقف 16GiB ليس فحص ملاءمة للهاتف أو مساحة الاستيراد",
       "audit": "docs/audits/2026-11-07/01-build.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
+      "nativeValidation": "native-memory-telemetry-and-device-unverified",
       "ownerStage": "03-gguf",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/local-runtime-config.ts",
+        "lib/local-model-manager.ts",
+        "tests/local-model-manager.test.ts"
+      ],
+      "remaining": [
+        "ملفات runtime تبدأ بسياق CPU محافظ 1536 وn_batch=64 عند غياب قياس الذاكرة، مع مسارات أوسع عند توافر telemetry؛ ما زال قبول النموذج/ذروة الذاكرة يحتاج قياساً على أجهزة فعلية حتى 8GB والتحقق من مساحة الاستيراد على Android."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-gguf"
     },
     "BLD-003": {
       "title": "تهيئة الجلسات غير متسلسلة: جلسة يتيمة وذروة ذاكرة عند التبديل",
       "audit": "docs/audits/2026-11-07/01-build.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-targeted-tests",
+      "nativeValidation": "llama-rn-and-Android-device-unverified",
       "ownerStage": "03-gguf",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/local-model-operation-gate.ts",
+        "lib/local-model-manager.ts",
+        "tests/local-model-manager.test.ts"
+      ],
+      "remaining": [
+        "قفل المصدر يمنع تداخل generation مع activation/release ويمنع generation متزامناً؛ يلزم اختبار unload/release وتبديل النماذج عبر llama.rn على Android وقياس ذروة الذاكرة."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-gguf"
     },
     "BLD-004": {
       "title": "القيد المقصود لـ Expo Go/الويب لا يفرض قبل استيراد الملفات",
@@ -203,24 +264,38 @@
     "ML-01": {
       "title": "دورة حياة السياق غير متسلسلة: تحميل مزدوج، وتفعيل بعد الحذف، وتفريغ أثناء التوليد",
       "audit": "docs/audits/2026-11-07/02-gguf.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-targeted-tests",
+      "nativeValidation": "llama-rn-and-Android-device-unverified",
       "ownerStage": "03-gguf",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/local-model-operation-gate.ts",
+        "lib/local-model-manager.ts",
+        "tests/local-model-manager.test.ts"
+      ],
+      "remaining": [
+        "اختبارات gate تثبت منع التداخل في المصدر؛ ما زال اختبار دورة إنشاء/إغلاق الجلسة الفعلية بعد الحذف أو أثناء تبديل النموذج على جهاز Android مطلوباً."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-gguf"
     },
     "ML-02": {
       "title": "قبول 3–10GB ليس سياسة ذاكرة: إعدادات ثابتة وذروة نموذجين",
       "audit": "docs/audits/2026-11-07/02-gguf.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
+      "nativeValidation": "native-memory-telemetry-and-device-unverified",
       "ownerStage": "03-gguf",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/local-runtime-config.ts",
+        "lib/local-model-manager.ts",
+        "tests/local-model-manager.test.ts"
+      ],
+      "remaining": [
+        "توجد إعدادات CPU صغيرة ومحافظة عند غياب telemetry، وتختبر الملفات سيناريوهات ذاكرة 4GB و12GB؛ لا يوجد قياس موثوق بعد لملفات GGUF بأحجام متعددة على هواتف فعلية أو سقف موحد يضمن جميع أجهزة 8GB أو أقل."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "03-gguf"
     },
     "ML-03": {
       "title": "حذف النموذج لا يحذف ملفه، والاستيراد ليس معاملة تخزين قابلة للتراجع",
@@ -236,24 +311,23 @@
     "ML-04": {
       "title": "إعدادات الشاشة لا تصل إلى المحادثة، والمعاملات المتقدمة لا تصل إلى llama.cpp",
       "audit": "docs/audits/2026-11-07/02-gguf.md",
-      "status": "partially-implemented-source-tested",
+      "status": "implemented-source-tested-native-validation-pending",
       "sourceValidation": "passed-production-import-regressions",
-      "nativeValidation": "native-ui-and-device-unverified",
+      "nativeValidation": "sampler-mapping-and-llama-rn-device-unverified",
       "ownerStage": "03-gguf",
       "evidence": [
         "lib/model-settings-storage.ts",
         "lib/chat-context.tsx",
-        "app/model-settings/index.tsx",
-        "docs/implementation/02-chat-data.md",
-        "tests/chat-data.test.ts",
-        "tests/chat-stage02-contracts.test.ts",
-        "tests/chat-stage02-ui.test.ts"
+        "lib/local-model-manager.ts",
+        "src/ml/gguf-runtime.ts",
+        "tests/local-model-manager.test.ts",
+        "tests/local-server-http.test.ts"
       ],
       "remaining": [
-        "مصدر إعدادات موحد والقيم الأساسية مختبرة؛ sampler mapping/backend capability/clone stop/XTC probability لم تنفذ؛ controls المتقدمة disabled."
+        "إعدادات sampler المدعومة تُمرر إلى runtime وتغطي الاختبارات XTC probability؛ يلزم التحقق من سلوك إصدار llama.rn الأصلي على Android للأجهزة المتوافقة."
       ],
       "implementationCommit": "containing-commit",
-      "implementedInStage": "02-chat-data"
+      "implementedInStage": "03-gguf"
     },
     "ML-05": {
       "title": "بيانات القدرات تخمينية ولا تعكس مسارات vision/tools/thinking/embedding الفعلية",
@@ -496,13 +570,14 @@
         "src/chat/chat-controller.ts",
         "app/chat/[id].tsx",
         "lib/chat-drafts.ts",
-        "docs/implementation/02-chat-data.md",
+        "lib/attachment-storage.ts",
+        "tests/chat-attachment-persistence.test.ts",
+        "tests/attachment-storage.test.ts",
         "tests/chat-data.test.ts",
-        "tests/chat-stage02-contracts.test.ts",
-        "tests/chat-stage02-ui.test.ts"
+        "tests/chat-stage02-contracts.test.ts"
       ],
       "remaining": [
-        "قفل قبلawait وtyped result وretained drafts/retry/عرض skipped منفذة؛ حالات ingest كاملة لكل attachment/reasons/cancel/provenance والحجم الحقيقي/aggregate للمرحلة04."
+        "قفل الإرسال، رجوع URI عند no-save، حفظ النسخة المدارة والتراجع عن النسخ مختبرة؛ مراحل استخراج كل أنواع الملفات، إظهار التقدم والحجوم المجمعة ومصادر المحتوى ما زالت للمرحلة04."
       ],
       "implementationCommit": "containing-commit",
       "implementedInStage": "02-chat-data"
@@ -533,21 +608,22 @@
     "ATT-07": {
       "title": "حفظ URI مؤقت لا يضمن بقاء المرفق مع المحادثة",
       "audit": "docs/audits/2026-11-07/04-attachments.md",
-      "status": "partially-implemented-source-tested",
+      "status": "implemented-source-tested-native-validation-pending",
       "sourceValidation": "passed-targeted-tests",
-      "nativeValidation": "not-assessed",
+      "nativeValidation": "Android-restart-and-file-lifecycle-unverified",
       "ownerStage": "04-documents-rag",
       "evidence": [
-        "lib/_core/logger.ts",
-        "src/chat/context-budget.ts",
-        "tests/cloud-model-service.test.ts",
-        "tests/local-server-safety.test.ts"
+        "lib/attachment-storage.ts",
+        "lib/chat-context.tsx",
+        "src/chat/chat-controller.ts",
+        "tests/attachment-storage.test.ts",
+        "tests/chat-attachment-persistence.test.ts"
       ],
       "remaining": [
-        "stable attachment identity added; app-owned byte persistence and cleanup remain pending"
+        "الصور/المرفقات المحلية تُنسخ إلى ملفات تملكها مساحة التطبيق وتُحفظ URI دائمة؛ يلزم اختبار بقاء الملف بعد إعادة تشغيل التطبيق على Android وتحقق الحذف عند إزالة آخر مرجع وفي كل سيناريوهات انقطاع العملية."
       ],
       "implementationCommit": "containing-commit",
-      "implementedInStage": "03-security-and-context-foundation"
+      "implementedInStage": "04-documents-rag"
     },
     "ATT-08": {
       "title": "مسار قراءة المرفقات يستخدم API غير متاح على الويب",
@@ -651,35 +727,60 @@
     "VOC-07": {
       "title": "المساران يختاران آخر بديل تعرف بدلاً من المرشح الأرجح",
       "audit": "docs/audits/2026-11-07/05-voice.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-targeted-tests",
+      "nativeValidation": "Android-recognizer-result-order-unverified",
       "ownerStage": "06-system-voice",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/speech-result.ts",
+        "app/voice/index.tsx",
+        "app/chat/[id].tsx",
+        "tests/speech-result.test.ts"
+      ],
+      "remaining": [
+        "يُستخدم المرشح الأول الذي رتبه محرك التعرف وتغطيه اختبارات؛ ترتيب النتائج الفعلي يعتمد على مزود/خدمة Android ويحتاج اختباراً أصلياً."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "06-system-voice"
     },
     "VOC-08": {
       "title": "دورة STT غير معزولة: تستبدل المسودة وتقبل الجزئي وتسمح بتداخل الجلسات",
       "audit": "docs/audits/2026-11-07/05-voice.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
+      "nativeValidation": "Android-STT-lifecycle-and-draft-unverified",
       "ownerStage": "06-system-voice",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/async-session-guard.ts",
+        "app/voice/index.tsx",
+        "lib/speech-result.ts",
+        "tests/voice-session-guard.test.ts",
+        "tests/speech-result.test.ts"
+      ],
+      "remaining": [
+        "حارس الجلسة يتجاهل بدء STT ونتائجها المتأخرة بعد الإنهاء، ويحافظ مسار transcript على المسودة؛ يلزم اختبار نهائي/جزئي وتداخل الجلسات والتركيز على Android، واختبار الدردشة والصوت hands-free end-to-end."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "06-system-voice"
     },
     "VOC-09": {
       "title": "القراءة التلقائية مرتبطة بتركيب المكوّن لا بوصول رد جديد، وأخطاؤها غير ملتقطة",
       "audit": "docs/audits/2026-11-07/05-voice.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "implemented-source-tested-native-validation-pending",
+      "sourceValidation": "passed-targeted-tests",
+      "nativeValidation": "Android-TTS-and-hands-free-device-unverified",
       "ownerStage": "06-system-voice",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/tts-service.ts",
+        "app/voice/index.tsx",
+        "tests/tts-service.test.ts",
+        "tests/voice-session-guard.test.ts"
+      ],
+      "remaining": [
+        "الإعدادان enabled وautoRead يُفحصان بعد اكتمال رد جديد وتلتقط واجهة الصوت الاستثناءات؛ يلزم اختبار TTS الحقيقي وتبديل الإعدادات وتتابع hands-free على Android."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "06-system-voice"
     },
     "VOC-10": {
       "title": "اختيار «افتراضي/عربي/إنجليزي» ليس اختيار صوت موثوقاً، وتمرير اللغة يكشف عيباً في الاعتمادية المثبتة",
@@ -702,15 +803,13 @@
       "evidence": [
         "src/chat/chat-repository.ts",
         "src/chat/chat-controller.ts",
-        "app/settings/index.tsx",
-        "docs/implementation/02-chat-data.md",
+        "lib/attachment-storage.ts",
         "tests/chat-data.test.ts",
         "tests/chat-stage02-contracts.test.ts",
-        "tests/chat-stage02-ui.test.ts"
+        "tests/attachment-storage.test.ts"
       ],
       "remaining": [
-        "حاجز no-save وجميع الكتابات الاعتيادية مختبرة؛ سجل Gemini القديم غير المنسوب محفوظ للاسترداد ولا يمكن مسحه تلقائياً عند حذف محادثة واحدة. مركز البيانات يوفر قرار مسح/استرداد صريحاً.",
-        "لا ضمان حذف ملفات المرفق المؤقتة قبل مرحلة ملكية الملفات."
+        "حاجز no-save والحذف ومنع إعادة إحياء namespace وملفات المرفقات اليتيمة مغطاة بمصدر واختبارات؛ سجل Gemini القديم غير المنسوب لا يُمسح تلقائياً عند حذف محادثة، وتبقى تجربة الاسترداد/الحذف على الجهاز."
       ],
       "implementationCommit": "containing-commit",
       "implementedInStage": "02-chat-data"
@@ -742,18 +841,19 @@
       "audit": "docs/audits/2026-11-07/06-ui.md",
       "status": "implemented-source-tested-native-validation-pending",
       "sourceValidation": "passed-production-import-regressions",
-      "nativeValidation": "native-ui-and-device-unverified",
+      "nativeValidation": "native-navigation-and-cancel-unverified",
       "ownerStage": "02-chat-data",
       "evidence": [
         "src/chat/chat-controller.ts",
+        "src/chat/chat-repository.ts",
         "app/chat/[id].tsx",
-        "docs/implementation/02-chat-data.md",
+        "lib/async-session-guard.ts",
         "tests/chat-data.test.ts",
         "tests/chat-stage02-contracts.test.ts",
-        "tests/chat-stage02-ui.test.ts"
+        "tests/voice-session-guard.test.ts"
       ],
       "remaining": [
-        "إثبات cancel/lifecycle على native مطلوب؛ قفل جميع مستدعي GGUF خارج الدردشة للمرحلة03."
+        "اختبارات المصدر تمنع حفظ الرد المتأخر في هوية/محادثة أخرى وتحرس callbacks الصوتية؛ يلزم اختبار التنقل والإلغاء والتركيز على Android فعلي."
       ],
       "implementationCommit": "containing-commit",
       "implementedInStage": "02-chat-data"
@@ -805,24 +905,24 @@
     "UI-06": {
       "title": "حفظ معاملات النموذج لا يصل إلى معاملات الدردشة وقد يعلن النجاح عند فشل التخزين",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "partially-implemented-source-tested",
+      "status": "implemented-source-tested-native-validation-pending",
       "sourceValidation": "passed-production-import-regressions",
-      "nativeValidation": "native-ui-and-device-unverified",
+      "nativeValidation": "sampler-backend-and-device-unverified",
       "ownerStage": "02-chat-data",
       "evidence": [
         "lib/model-settings-storage.ts",
         "app/model-settings/index.tsx",
         "lib/chat-context.tsx",
-        "docs/implementation/02-chat-data.md",
-        "tests/chat-data.test.ts",
-        "tests/chat-stage02-contracts.test.ts",
-        "tests/chat-stage02-ui.test.ts"
+        "lib/local-model-manager.ts",
+        "src/ml/gguf-runtime.ts",
+        "tests/local-model-manager.test.ts",
+        "tests/chat-data.test.ts"
       ],
       "remaining": [
-        "القيم الأساسية موحدة وتصل فوراً والأخطاء ترفض؛ minP/xtcThreshold/typicalP/penaltyRepeat/penaltyLastN معطلة عمداً حتى ربط المحرك والتحقق في03."
+        "الحفظ يرفض أخطاء التخزين وتصل معاملات sampler المدعومة إلى runtime واختبار XTC موجود؛ بقية التوافق مع backend الأصلي وتجربة إعدادات النموذج على Android لم تختبر."
       ],
       "implementationCommit": "containing-commit",
-      "implementedInStage": "02-chat-data"
+      "implementedInStage": "03-gguf"
     },
     "UI-07": {
       "title": "إعادة التسمية من الرئيسية معطلة، والتثبيت والمفضلة و«الأخيرة» لا تؤثر في عرض السجل",
@@ -861,13 +961,20 @@
     "UI-09": {
       "title": "القراءة الصوتية صامتة بالقيم غير المخزنة، وزر الإيقاف المؤقت يعلن نجاحاً لا ينفذ على Android",
       "audit": "docs/audits/2026-11-07/06-ui.md",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
-      "nativeValidation": "not-assessed",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "passed-targeted-tests",
+      "nativeValidation": "native-tts-pause-and-device-unverified",
       "ownerStage": "06-system-voice",
-      "evidence": [],
-      "remaining": [],
-      "implementationCommit": null
+      "evidence": [
+        "lib/tts-service.ts",
+        "app/voice/index.tsx",
+        "tests/tts-service.test.ts"
+      ],
+      "remaining": [
+        "القراءة التلقائية في شاشة الصوت تحدث بعد رد جديد فقط وتتطلب تفعيل TTS وautoRead، وأخطاء المسار محاطة؛ إيقاف/استئناف النطق من Android واختبار الإعدادات والصوت على الجهاز ما زالا مطلوبين."
+      ],
+      "implementationCommit": "containing-commit",
+      "implementedInStage": "06-system-voice"
     },
     "UI-10": {
       "title": "قياسات ثابتة ومكونات وصول ناقصة تقلص القوائم وتضعف الاستخدام بالعربية",
@@ -896,22 +1003,21 @@
       "audit": "docs/audits/2026-11-07/06-ui.md",
       "status": "partially-implemented-source-tested",
       "sourceValidation": "passed-production-import-regressions",
-      "nativeValidation": "native-ui-and-device-unverified",
+      "nativeValidation": "native-file-restart-and-ui-unverified",
       "ownerStage": "02-chat-data",
       "evidence": [
-        "src/chat/chat-data.ts",
         "src/chat/chat-repository.ts",
-        "src/chat/backup.ts",
-        "docs/implementation/02-chat-data.md",
+        "lib/attachment-storage.ts",
+        "lib/chat-context.tsx",
         "tests/chat-data.test.ts",
-        "tests/chat-stage02-contracts.test.ts",
-        "tests/chat-stage02-ui.test.ts"
+        "tests/attachment-storage.test.ts",
+        "tests/chat-attachment-persistence.test.ts"
       ],
       "remaining": [
-        "غلاف ومخططات hydration وbackup والحدود مختبرة؛ app-owned attachment bytes/hash/cleanup وBlob/IndexedDB وrestart غير منفذة بعد (04)."
+        "أضيفت ملكية ملفات المرفقات الدائمة والتنظيف المرجعي؛ تحقق المخطط الشامل للسجل وتجربة البقاء بعد إعادة التشغيل والحذف النهائي على Android ما زالت مفتوحة."
       ],
       "implementationCommit": "containing-commit",
-      "implementedInStage": "02-chat-data"
+      "implementedInStage": "04-documents-rag"
     },
     "SRV-01": {
       "title": "النقل غير المشفّر والاستماع على كل الواجهات افتراضياً",
@@ -1387,5 +1493,5 @@
     ],
     "advancedSamplers": "disabled-until-stage03-supported-backend-mapping"
   },
-  "countsAsOfCommit": "4e5c74a60ad566bd5a9eb1aceca282ef1a0f4de6"
+  "countsAsOfCommit": "containing-commit"
 }
