@@ -105,6 +105,7 @@ export class LocalModelManager {
   private generating = false;
   private generationId = 0;
   private generationOwner: number | null = null;
+  private generationContext: GgufContext | null = null;
   private readonly operationGate = new LocalModelOperationGate();
   private activationQueue: Promise<void> = Promise.resolve();
 
@@ -509,6 +510,7 @@ export class LocalModelManager {
       if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
       const cached = this.modelCache.get(this.activeModel.id);
       if (!cached) throw new Error('جلسة GGUF غير محمّلة في الذاكرة');
+      this.generationContext = cached.context;
       const messages = [
         ...(options.systemInstructions ? [{ role: 'system' as const, content: options.systemInstructions }] : []),
         ...(options.history ?? []),
@@ -548,6 +550,7 @@ export class LocalModelManager {
     } finally {
       if (this.generationOwner === owner) {
         this.generationOwner = null;
+        this.generationContext = null;
         this.generating = false;
       }
       releaseOperation();
@@ -560,8 +563,8 @@ export class LocalModelManager {
 
   isGenerating(): boolean { return this.generating; }
   async stopGeneration(): Promise<void> {
-    if (!this.activeModel || !this.generating) return;
-    await this.modelCache.get(this.activeModel.id)?.context.stopCompletion?.();
+    if (!this.generating || !this.generationContext) return;
+    await this.generationContext.stopCompletion?.();
   }
 
   private async releaseContext(context: GgufContext): Promise<void> {
