@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "baselineCommit": "74e88ab75905b84519976bdaebab50a06a50301d",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-12T02:28:16Z",
-  "currentStage": "06-navigation-state-resource-lifecycle",
+  "updatedAt": "2026-12-12T05:12:55Z",
+  "currentStage": "07-android-native-voice-foundation",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -66,7 +66,20 @@
       "nativeDevice": "not-tested",
       "androidSdk": "ANDROID_HOME and ANDROID_SDK_ROOT unset; adb unavailable"
     },
-    "oauthTransportEvidence": {
+    "nativeVoiceServiceSource": {
+    "status": "source-implemented-source-tested-native-validation-pending",
+    "service": "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
+    "bridge": "packages/gassar-device-telemetry/src/index.ts",
+    "permissions": ["RECORD_AUDIO", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE_MICROPHONE"],
+    "capabilities": ["foreground notification", "explicit start/stop", "audio focus acquire/release"],
+    "notImplemented": ["VAD", "Wake Word", "AEC", "Noise Suppression", "AGC", "Barge-in"],
+    "tests": ["tests/native-voice-service-contract.test.ts"],
+    "sourceEvidence": "pnpm check, pnpm test (292/292), pnpm lint, git diff --check",
+    "nativeBuild": "blocked-android-sdk-unavailable",
+    "nativeDevice": "not-tested",
+    "implementationCommit": "pending-commit"
+  },
+  "oauthTransportEvidence": {
       "status": "committed-source-tested-synced",
       "client": "lib/_core/api.ts sends code/state in POST JSON body",
       "server": "server/_core/oauth.ts accepts POST only at /api/oauth/mobile",

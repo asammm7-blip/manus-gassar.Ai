@@ -15,9 +15,15 @@ class GassarDeviceTelemetryModule : Module() {
   private var previousCpuIdle = 0L
   override fun definition() = ModuleDefinition {
     Name("GassarDeviceTelemetry")
-    Events("onServerAction")
-    OnCreate { GassarServerService.onAction = { action -> sendEvent("onServerAction", mapOf("action" to action)) } }
-    OnDestroy { GassarServerService.onAction = null }
+    Events("onServerAction", "onVoiceAction")
+    OnCreate {
+      GassarServerService.onAction = { action -> sendEvent("onServerAction", mapOf("action" to action)) }
+      GassarVoiceService.onAction = { action -> sendEvent("onVoiceAction", mapOf("action" to action)) }
+    }
+    OnDestroy {
+      GassarServerService.onAction = null
+      GassarVoiceService.onAction = null
+    }
     Function("canDrawOverlays") { appContext.reactContext?.let { Settings.canDrawOverlays(it) } ?: false }
     Function("isNotificationChannelEnabled") {
       val manager = appContext.reactContext?.getSystemService(NotificationManager::class.java)
@@ -32,6 +38,18 @@ class GassarDeviceTelemetryModule : Module() {
     }
     AsyncFunction("stopServerService") {
       appContext.reactContext?.let { it.stopService(Intent(it, GassarServerService::class.java)) }
+    }
+    Function("isVoiceServiceActive") { GassarVoiceService.active }
+    AsyncFunction("startVoiceService") { sessionId: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
+      val intent = Intent(context, GassarVoiceService::class.java)
+        .putExtra(GassarVoiceService.EXTRA_SESSION_ID, sessionId)
+      if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+    }
+    AsyncFunction("stopVoiceService") {
+      appContext.reactContext?.let { context ->
+        context.startService(Intent(context, GassarVoiceService::class.java).setAction(GassarVoiceService.ACTION_STOP))
+      }
     }
     AsyncFunction("getDeviceTelemetry") {
       val manager = appContext.reactContext?.getSystemService(ActivityManager::class.java)

@@ -66,7 +66,13 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: false,
     softwareKeyboardLayoutMode: "resize",
     package: env.androidPackage,
-    permissions: ["POST_NOTIFICATIONS", "INTERNET", "RECORD_AUDIO"],
+    permissions: [
+      "POST_NOTIFICATIONS",
+      "INTERNET",
+      "RECORD_AUDIO",
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_MICROPHONE",
+    ],
     intentFilters: [
       {
         action: "VIEW",

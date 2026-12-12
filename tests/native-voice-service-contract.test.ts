@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+const read = (relative: string) => readFileSync(resolve(root, relative), "utf8");
+
+describe("native voice service contract", () => {
+  it("declares microphone foreground permission and a non-exported service", () => {
+    const manifest = read("packages/gassar-device-telemetry/android/src/main/AndroidManifest.xml");
+    expect(manifest).toContain("FOREGROUND_SERVICE_MICROPHONE");
+    expect(manifest).toContain('android:name="com.gassar.device.telemetry.GassarVoiceService"');
+    expect(manifest).toContain('android:foregroundServiceType="microphone"');
+    expect(manifest).toContain('android:exported="false"');
+  });
+
+  it("owns audio focus and releases it when the service stops", () => {
+    const service = read(
+      "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
+    );
+    expect(service).toContain("requestAudioFocus");
+    expect(service).toContain("abandonAudioFocus");
+    expect(service).toContain("stopForeground(STOP_FOREGROUND_REMOVE)");
+    expect(service).toContain("START_NOT_STICKY");
+  });
+
+  it("exposes explicit JS start/stop operations and requires a session id", () => {
+    const api = read("packages/gassar-device-telemetry/src/index.ts");
+    expect(api).toContain("startVoiceService");
+    expect(api).toContain("stopVoiceService");
+    expect(api).toContain("sessionId.trim()");
+    expect(api).toContain("بناء Android جديد");
+  });
+});
