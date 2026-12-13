@@ -9,4 +9,4 @@
 - **TypeScript وverify:** `pnpm check` و`pnpm verify` متوقفان عند خطأ سابق خارج نطاق GGUF في `app/voice/index.tsx`: تعريف الحزمة المثبتة `gassar-device-telemetry` لا يصدّر `startVoiceService` و`stopVoiceService`. لم أعدّل ملف الصوت أو تعريف الحزمة لأنه خارج ملكية الوكيل 03. نجح `git diff --check`.
 - **القبول Android:** لم يُنفذ Development Build أو APK أو جهاز Android فعلي؛ لذلك لا يُعلن نجاح تحميل/تهيئة/inference/فك نص/محادثة متعددة الأدوار أو اختبار OOM على Android.
 - **المشاكل المتبقية:** يلزم إصلاح تعارض واجهة voice مع نسخة bridge من الوكيل المختص، ثم إعادة `pnpm verify`. كما تبقى اختبارات GGUF الحقيقية على جهاز ARM64 مع نماذج كبيرة وmmproj والصوت والصور مطلوبة.
-- **SHA الالتزام والمزامنة:** الالتزام النهائي بعد الدمج والتوثيق سيُتحقق منه في نهاية هذه الدورة.
+- **SHA الالتزام والمزامنة:** `566528baa05b41b49a1e50094263a9a6dd4dae9b`، وتحقق `pnpm github:sync` و`git ls-remote github refs/heads/main` من تطابقه.
