@@ -194,6 +194,15 @@ export function isTextExtractableMime(mimeType: string): boolean {
   ].includes(mimeType);
 }
 
+async function resolveReadableAttachmentSize(uri: string, declaredSize?: number): Promise<number | undefined> {
+  const FileSystem = await import('expo-file-system/legacy');
+  const info = await FileSystem.getInfoAsync(uri);
+  if (!info.exists) return undefined;
+  if (typeof info.size === 'number' && Number.isFinite(info.size) && info.size >= 0) return info.size;
+  if (typeof declaredSize === 'number' && Number.isFinite(declaredSize) && declaredSize >= 0) return declaredSize;
+  return undefined;
+}
+
 export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<PreparedInlineAttachment[]> {
   const prepared: PreparedInlineAttachment[] = [];
   let totalInlineBytes = 0;
@@ -212,10 +221,18 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       continue;
     }
     const FileSystem = await import('expo-file-system/legacy');
+    let readableSize: number | undefined;
+    try { readableSize = await resolveReadableAttachmentSize(attachment.data.uri, size); }
+    catch {
+      onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
+      continue;
+    }
+    if (readableSize === undefined || readableSize > MAX_INLINE_ATTACHMENT_BYTES) {
+      onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
+      continue;
+    }
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
-    const actualBytes = typeof size === 'number' && Number.isFinite(size) && size >= 0
-      ? size
-      : Math.floor(base64.length * 0.75);
+    const actualBytes = readableSize;
     if (totalInlineBytes + actualBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
       throw new Error('إجمالي المرفقات المضمنة يتجاوز 64 MB؛ أرسل الملفات على دفعات.');
@@ -246,6 +263,16 @@ export async function extractTextAttachments(attachments: ChatAttachment[], onPr
       continue;
     }
     const FileSystem = await import('expo-file-system/legacy');
+    let readableSize: number | undefined;
+    try { readableSize = await resolveReadableAttachmentSize(attachment.data.uri, size); }
+    catch {
+      onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+      continue;
+    }
+    if (readableSize === undefined || readableSize > MAX_INLINE_ATTACHMENT_BYTES) {
+      onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+      continue;
+    }
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     const text = await extractDocumentText({ name, mimeType: attachment.data.mimeType || 'text/plain', base64 });
     extracted.push({ name, text });

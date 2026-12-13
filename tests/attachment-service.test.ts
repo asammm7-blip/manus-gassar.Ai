@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+const fileSystem = vi.hoisted(() => ({ getInfoAsync: vi.fn(), readAsStringAsync: vi.fn() }));
+vi.mock('expo-file-system/legacy', () => ({
+  EncodingType: { Base64: 'base64' },
+  getInfoAsync: fileSystem.getInfoAsync,
+  readAsStringAsync: fileSystem.readAsStringAsync,
+}));
 import {
   MAX_ATTACHMENT_BYTES,
+  MAX_INLINE_ATTACHMENT_BYTES,
   MAX_TOTAL_ATTACHMENT_BYTES,
   buildAttachmentContext,
+  extractTextAttachments,
   formatBytes,
   normalizeAttachment,
+  prepareInlineAttachments,
   splitExtractedText,
   validateAttachments,
 } from '../lib/attachment-service';
@@ -69,5 +78,45 @@ describe('attachment-service', () => {
     expect(chunks.join(' ')).toContain('فقرة عربية أولى');
     expect(chunks.join(' ')).toContain('فقرة عربية ثانية');
     expect(chunks.every(chunk => chunk.length <= 256)).toBe(true);
+  });
+
+  it('checks the actual file size before reading an inline attachment', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: MAX_INLINE_ATTACHMENT_BYTES + 1 });
+    fileSystem.readAsStringAsync.mockReset();
+    const prepared = await prepareInlineAttachments([{
+      type: 'image', data: { uri: 'file:///large.png', mimeType: 'image/png', size: 1 },
+    }]);
+    expect(prepared).toEqual([]);
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('skips files with unknown size rather than loading unbounded Base64', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true });
+    fileSystem.readAsStringAsync.mockReset();
+    const prepared = await prepareInlineAttachments([{
+      type: 'image', data: { uri: 'content://provider/image', mimeType: 'image/png' },
+    }]);
+    expect(prepared).toEqual([]);
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('does not trust declared size when the selected URI no longer exists', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: false, size: 1 });
+    fileSystem.readAsStringAsync.mockReset();
+    const prepared = await prepareInlineAttachments([{
+      type: 'image', data: { uri: 'content://provider/missing', mimeType: 'image/png', size: 1 },
+    }]);
+    expect(prepared).toEqual([]);
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('checks a document URI size before extracting its contents', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: MAX_INLINE_ATTACHMENT_BYTES + 1 });
+    fileSystem.readAsStringAsync.mockReset();
+    const extracted = await extractTextAttachments([{
+      type: 'file', data: { uri: 'content://provider/large.pdf', name: 'large.pdf', mimeType: 'application/pdf', size: 1 },
+    }]);
+    expect(extracted).toEqual([]);
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
   });
 });
