@@ -61,6 +61,10 @@ vi.mock('expo-speech-recognition', () => ({
 }));
 vi.mock('expo-network', () => ({ getNetworkStateAsync: vi.fn().mockResolvedValue({ isConnected: true }) }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: vi.fn().mockResolvedValue('false') } }));
+vi.mock('gassar-device-telemetry', () => ({
+  startVoiceService: vi.fn().mockResolvedValue(undefined),
+  stopVoiceService: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('@/lib/android-speech-settings', () => ({ openSpeechRecognitionSettings: vi.fn() }));
 vi.mock('@/lib/chat-drafts', () => ({ createChatDraft: vi.fn(), chatDraftRoute: vi.fn() }));
 vi.mock('@/lib/tts-service', () => ({ getTtsSettings: vi.fn(), speakResponse: vi.fn(), stopSpeaking: vi.fn() }));

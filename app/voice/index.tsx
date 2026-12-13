@@ -49,6 +49,7 @@ export default function VoiceScreen() {
   const liveTurnIdRef = useRef(0);
   const finalTranscriptPendingRef = useRef(false);
   const autoResumeRef = useRef(false);
+  const nativeVoiceServiceStartedRef = useRef(false);
 
   // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -59,6 +60,20 @@ export default function VoiceScreen() {
   const wave5 = useRef(new Animated.Value(0.6)).current;
 
   const isDark = colors.background === '#0D0D1A';
+
+  const startNativeVoiceSession = useCallback(async (sessionId: string) => {
+    if (Platform.OS !== 'android' || nativeVoiceServiceStartedRef.current) return;
+    const native = await import('gassar-device-telemetry');
+    await native.startVoiceService(sessionId);
+    nativeVoiceServiceStartedRef.current = true;
+  }, []);
+
+  const stopNativeVoiceSession = useCallback(async () => {
+    if (Platform.OS !== 'android' || !nativeVoiceServiceStartedRef.current) return;
+    nativeVoiceServiceStartedRef.current = false;
+    const native = await import('gassar-device-telemetry');
+    await native.stopVoiceService();
+  }, []);
 
   useSpeechRecognitionEvent('start', () => {
     if (recognitionSessionGuardRef.current?.()) setVoiceState('listening');
@@ -106,8 +121,9 @@ export default function VoiceScreen() {
       recognitionSessionGuardRef.current = null;
       if (Platform.OS !== 'web' && speechSessionRef.current) ExpoSpeechRecognitionModule.abort();
       if (Platform.OS !== 'web') void stopSpeaking();
+      void stopNativeVoiceSession();
     };
-  }, []);
+  }, [stopNativeVoiceSession]);
 
   // Pulse animation for the main button
   useEffect(() => {
@@ -203,6 +219,7 @@ export default function VoiceScreen() {
       if (!isCurrent()) return;
       const sessionId = liveSessionIdRef.current ?? `voice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       liveSessionIdRef.current = sessionId;
+      await startNativeVoiceSession(sessionId);
       liveVoiceEngineRef.current.start(sessionId);
       recognitionSessionGuardRef.current = isCurrent;
       speechSessionRef.current = true;
@@ -228,7 +245,7 @@ export default function VoiceScreen() {
       speechSessionRef.current = false;
       Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت محرك Google Speech وحزمة العربية المحلية.\n${String(error)}`);
     }
-  }, [isMuted, state.connectionMode, voiceState]);
+  }, [isMuted, startNativeVoiceSession, state.connectionMode, voiceState]);
 
   useEffect(() => {
     if (voiceState === 'idle' && autoResumeRef.current && handsFreeEnabled && !isMuted) {
@@ -338,9 +355,10 @@ export default function VoiceScreen() {
     }
     liveSessionIdRef.current = null;
     if (Platform.OS !== 'web') { ExpoSpeechRecognitionModule.abort(); void stopSpeaking(); }
+    void stopNativeVoiceSession();
     setVoiceState('idle');
     router.back();
-  }, [router]);
+  }, [router, stopNativeVoiceSession]);
 
   const replayResponse = useCallback(async () => {
     if (Platform.OS === 'web' || !aiResponse) return;

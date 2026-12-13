@@ -11,21 +11,20 @@
 
 ## ما لا تدّعيه هذه الشريحة
 
-هذه الخدمة لا تنفذ تسجيل الصوت، ولا VAD، ولا Wake Word، ولا AEC/Noise Suppression/AGC، ولا Barge-in. التقاط وتحويل الكلام ما زال مملوكاً لوحدة `expo-speech-recognition`، وتحتاج مواءمة lifecycle من شاشة المحادثة الصوتية قبل ربط البدء والإيقاف بها. لذلك لا تُعد ميزة المحادثة الخلفية مثبتة على جهاز حتى يتم بناء Development Client/EAS وتجربتها على Android فعلي.
+هذه الخدمة لا تنفذ تسجيل الصوت، ولا VAD، ولا Wake Word، ولا AEC/Noise Suppression/AGC، ولا Barge-in. التقاط وتحويل الكلام ما زال مملوكاً لوحدة `expo-speech-recognition`، وقد رُبط بدء الخدمة وإيقافها الآن بدورة شاشة المحادثة الصوتية مع فشل واضح عند غياب Development Client. لذلك لا تُعد ميزة المحادثة الخلفية مثبتة على جهاز حتى يتم بناء Development Client/EAS وتجربتها على Android فعلي.
 
 ## الدليل
 
 - `pnpm check`: ناجح.
-- `pnpm test`: 292 اختباراً ناجحة في 42 ملفاً.
+- `pnpm test`: 297 اختباراً ناجحة في 42 ملفاً.
 - `pnpm lint`: ناجح.
 - `git diff --check`: ناجح.
 - محاولة `./gradlew :app:compileDebugKotlin --no-daemon`: لم تبدأ عملية Kotlin لأن Android SDK غير موجود في البيئة (`ANDROID_HOME`/`sdk.dir` غير مضبوطين). هذا عائق بيئي، وليس دليلاً على نجاح البناء الأصلي أو فشله بسبب الكود.
 
 ## الخطوة التالية ذات الأولوية
 
-1. ربط `startVoiceService` و`stopVoiceService` بدورة جلسة الصوت بعد طلب `RECORD_AUDIO` وإذن الإشعارات.
-2. تنفيذ فحص Android أصلي على API 34+ ونسخة أقل من 34، بما في ذلك إيقاف الخدمة من الإشعار، فقدان Audio Focus، وإعادة فتح التطبيق.
-3. تجربة EAS Development/Preview وبناء APK فعلي؛ لا يُعلن نجاح الخلفية أو الصوت قبل وجود Build ID وartifact واختبار جهاز.
+1. تنفيذ فحص Android أصلي على API 34+ ونسخة أقل من 34، بما في ذلك إيقاف الخدمة من الإشعار، فقدان Audio Focus، وإعادة فتح التطبيق.
+2. تجربة EAS Development/Preview وبناء APK فعلي؛ لا يُعلن نجاح الخلفية أو الصوت قبل وجود Build ID وartifact واختبار جهاز.
 
 ## محاولة EAS
 
