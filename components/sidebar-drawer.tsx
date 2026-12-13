@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TouchableOpacity,
@@ -16,6 +17,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext, Conversation } from '@/lib/chat-context';
+import { selectConversations } from '@/src/chat/chat-data';
 
 const { width } = Dimensions.get('window');
 const DRAWER_WIDTH = width * 0.82;
@@ -30,11 +32,13 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, listConversations } = useChatContext();
+  const { state } = useChatContext();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'recent' | 'favorite' | 'archived'>('recent');
   const [isMounted, setIsMounted] = useState(isOpen);
-  const conversations = listConversations({ query, queryScope: 'title', favorite: filter === 'favorite', archived: filter === 'archived' });
+  const conversations = useMemo(() => isMounted
+    ? selectConversations(state.store, { query, queryScope: 'title', favorite: filter === 'favorite', archived: filter === 'archived' })
+    : [], [filter, isMounted, query, state.store]);
   const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const latestOpenRef = useRef(isOpen);
@@ -148,7 +152,18 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
           <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>المحادثات الأخيرة</Text>
           <TextInput value={query} onChangeText={setQuery} placeholder="بحث باسم المحادثة" placeholderTextColor={colors.muted} accessibilityLabel="بحث باسم المحادثة" style={{ color: colors.foreground, padding: 12 }} />
           <View style={{ flexDirection: 'row' }}>{(['recent', 'favorite', 'archived'] as const).map(f => <TouchableOpacity key={f} onPress={() => setFilter(f)} accessibilityState={{ selected: filter === f }} style={{ padding: 10 }}><Text style={{ color: filter === f ? '#4285F4' : colors.muted }}>{f === 'recent' ? 'الأخيرة' : f === 'favorite' ? 'المفضلة' : 'الأرشيف'}</Text></TouchableOpacity>)}</View>
-          {conversations.length > 0 ? (
+          {!state.hydrated ? (
+            <View style={styles.emptyState} accessibilityRole="progressbar">
+              {state.error ? (
+                <Text style={[styles.emptyText, { color: '#B3261E' }]}>{state.error}</Text>
+              ) : (
+                <>
+                  <ActivityIndicator size="small" color="#4285F4" />
+                  <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>جاري استعادة المحادثات…</Text>
+                </>
+              )}
+            </View>
+          ) : conversations.length > 0 ? (
             <FlatList
               data={conversations}
               renderItem={renderConvItem}
@@ -158,7 +173,13 @@ export function SidebarDrawer({ isOpen, onClose, onNewChat }: SidebarDrawerProps
             />
           ) : (
             <Text style={[styles.emptyText, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
-              لا توجد محادثات بعد
+              {query.trim()
+                ? 'لم نعثر على محادثات بهذا الاسم'
+                : filter === 'favorite'
+                  ? 'لا توجد محادثات مفضلة'
+                  : filter === 'archived'
+                    ? 'لا توجد محادثات مؤرشفة'
+                    : 'لا توجد محادثات بعد'}
             </Text>
           )}
         </View>
@@ -315,6 +336,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     marginTop: 16,
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 16,
   },
   bottomMenu: {
     paddingHorizontal: 16,

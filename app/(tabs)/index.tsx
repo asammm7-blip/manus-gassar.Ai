@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   TextInput,
@@ -293,6 +294,23 @@ export default function HomeScreen() {
                   <Text style={[styles.addModelButtonText, { color: colors.tint }]}>إضافة نموذج</Text>
                 </TouchableOpacity>
               </View>
+
+              {!state.hydrated && (
+                <View
+                  style={[styles.historyStatus, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                  accessibilityRole="progressbar"
+                  accessibilityLabel={state.error ? 'تعذر استعادة سجل المحادثات' : 'جاري استعادة سجل المحادثات'}
+                >
+                  {state.error ? (
+                    <MaterialIcons name="error-outline" size={18} color="#EA4335" />
+                  ) : (
+                    <ActivityIndicator size="small" color={colors.tint} />
+                  )}
+                  <Text style={[styles.historyStatusText, { color: state.error ? '#B3261E' : colors.muted }]}>
+                    {state.error || 'جاري استعادة المحادثات المحفوظة…'}
+                  </Text>
+                </View>
+              )}
 
               {/* Suggestions Grid */}
               <View style={styles.suggestionsSection}>
@@ -634,6 +652,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 40,
     paddingBottom: 32,
+  },
+  historyStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginBottom: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  historyStatusText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'right',
   },
   welcomeGradientText: {
     borderRadius: 4,

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "baselineCommit": "74e88ab75905b84519976bdaebab50a06a50301d",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-12T05:12:55Z",
-  "currentStage": "07-android-native-voice-foundation",
+  "updatedAt": "2026-12-13T02:12:00Z",
+  "currentStage": "08-navigation-state-performance-followup",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -31,7 +31,7 @@
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
     "githubActions": "workflow-source-added-execution-unverified",
     "checkpointTool": "parent-handled",
-    "sourceCheckpoint": "navigation-state-resource-lifecycle-source-tested",
+    "sourceCheckpoint": "navigation-state-loading-error-empty-and-drawer-performance-source-tested",
     "lastProvenSourceCommit": "containing-commit",
     "stage02ImplementationCommit": "containing-commit",
     "verifyCommand": "pnpm verify",
@@ -39,47 +39,65 @@
       "status": "passed",
       "verifiedCommit": "containing-commit",
       "typescript": "passed",
-      "tests": "289 passed in 41 files",
+      "tests": "296 passed in 42 files",
       "syncTests": "40 passed",
       "lint": "passed",
       "serverBuild": "passed; dist/index.js approximately 29.3 KB",
       "diffCheck": "passed"
     },
-    "githubMainSha": "74e88ab75905b84519976bdaebab50a06a50301d",
+    "githubMainSha": "e57925cf840b99bed18d3f6b8c2034bf21dd3da8",
     "workingTreeVerification": {
       "fullVerifyBaseCommit": "containing-commit",
-      "verifiedAt": "2026-12-12T02:28:07Z",
-      "status": "navigation-state-resource-lifecycle-source-tested",
+      "verifiedAt": "2026-12-13T02:12:00Z",
+      "status": "navigation-state-loading-error-empty-and-drawer-performance-source-tested",
       "sourceCommit": "containing-commit",
-      "tests": "289 passed in 41 files",
+      "tests": "296 passed in 42 files",
       "syncTests": "40 passed",
       "lint": "passed",
       "serverBuild": "passed; dist/index.js approximately 29.3 KB",
       "diffCheck": "passed",
       "androidJsExport": {
-        "status": "passed",
-        "artifact": "Hermes JavaScript bundle only; not APK/AAB",
-        "bytes": 7920453,
-        "sha256": "0e378bec1676ebfd3b57500dd0a233ffc40ccb2e8a2e35ef35188a20dfd1ab81"
+        "status": "not-run-after-current-source-changes",
+        "historicalArtifact": "Hermes JavaScript bundle only; not APK/AAB",
+        "historicalVerifiedSourceCommit": "12da537f5e4e65fede078fb6e72438388bcb8a1d",
+        "historicalBytes": 7920453,
+        "historicalSha256": "0e378bec1676ebfd3b57500dd0a233ffc40ccb2e8a2e35ef35188a20dfd1ab81"
       },
       "nativeBuild": "not-run-android-sdk-unavailable",
       "nativeDevice": "not-tested",
       "androidSdk": "ANDROID_HOME and ANDROID_SDK_ROOT unset; adb unavailable"
     },
     "nativeVoiceServiceSource": {
-    "status": "source-implemented-source-tested-native-validation-pending",
-    "service": "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
-    "bridge": "packages/gassar-device-telemetry/src/index.ts",
-    "permissions": ["RECORD_AUDIO", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE_MICROPHONE"],
-    "capabilities": ["foreground notification", "explicit start/stop", "audio focus acquire/release"],
-    "notImplemented": ["VAD", "Wake Word", "AEC", "Noise Suppression", "AGC", "Barge-in"],
-    "tests": ["tests/native-voice-service-contract.test.ts"],
-    "sourceEvidence": "pnpm check, pnpm test (292/292), pnpm lint, git diff --check",
-    "nativeBuild": "blocked-android-sdk-unavailable",
-    "nativeDevice": "not-tested",
-    "implementationCommit": "pending-commit"
-  },
-  "oauthTransportEvidence": {
+      "status": "source-implemented-source-tested-native-validation-pending",
+      "service": "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
+      "bridge": "packages/gassar-device-telemetry/src/index.ts",
+      "permissions": [
+        "RECORD_AUDIO",
+        "POST_NOTIFICATIONS",
+        "FOREGROUND_SERVICE_MICROPHONE"
+      ],
+      "capabilities": [
+        "foreground notification",
+        "explicit start/stop",
+        "audio focus acquire/release"
+      ],
+      "notImplemented": [
+        "VAD",
+        "Wake Word",
+        "AEC",
+        "Noise Suppression",
+        "AGC",
+        "Barge-in"
+      ],
+      "tests": [
+        "tests/native-voice-service-contract.test.ts"
+      ],
+      "sourceEvidence": "pnpm verify passed on current follow-up: 296/296 tests in 42 files, 40 sync tests, TypeScript, lint, server build, git diff --check",
+      "nativeBuild": "blocked-android-sdk-unavailable",
+      "nativeDevice": "not-tested",
+      "implementationCommit": "703f38f707b2ab633bc501199098df5d6a536ced"
+    },
+    "oauthTransportEvidence": {
       "status": "committed-source-tested-synced",
       "client": "lib/_core/api.ts sends code/state in POST JSON body",
       "server": "server/_core/oauth.ts accepts POST only at /api/oauth/mobile",
@@ -109,7 +127,7 @@
         "build:server",
         "git diff --check"
       ],
-      "remoteSha": "verified by the GitHub sync gate; exact value is available in .git/gassar-sync-status.json after synchronization",
+      "remoteSha": "verified by the GitHub sync gate after commit",
       "syncStatus": "post-commit-github-sync-verifies-final-main-SHA"
     },
     "persistentSessionEvidence": {
@@ -135,7 +153,8 @@
     "upstreamBaseSha": "74e88ab75905b84519976bdaebab50a06a50301d",
     "githubMainShaNote": "upstream main at merge time; final main SHA is verified by the GitHub sync gate and stored in .git/gassar-sync-status.json",
     "androidJsExport": {
-      "status": "passed",
+      "status": "historical-not-rebuilt-after-upstream-and-followup-changes",
+      "verifiedSourceCommit": "12da537f5e4e65fede078fb6e72438388bcb8a1d",
       "platform": "android",
       "artifact": "Hermes JavaScript bundle only; not APK or AAB",
       "path": "/tmp/gassar-ai-android-js-export-postmerge/_expo/static/js/android/entry-a2ba12a3fddce4af36b62fba79a30f95.hbc",
@@ -169,7 +188,22 @@
       "newDependencies": "none",
       "pnpmAudit": "not-run"
     },
-    "verifiedAt": "2026-12-12T02:28:07Z"
+    "verifiedAt": "2026-12-12T02:28:07Z",
+    "upstreamFollowup": {
+      "startSha": "12da537f5e4e65fede078fb6e72438388bcb8a1d",
+      "fetchedOriginMainSha": "e57925cf840b99bed18d3f6b8c2034bf21dd3da8",
+      "mergeStrategy": "fast-forward-only",
+      "incomingCommits": 8,
+      "conflicts": [],
+      "stash": "stash@{0} preserved and not applied",
+      "changes": [
+        "home conversation hydration/error status",
+        "drawer loading/empty/error distinctions",
+        "memoized conversation selection while drawer is mounted; no list sorting while unmounted"
+      ],
+      "targetedTests": "13 passed in tests/chat-stage02-ui.test.ts",
+      "followupReport": "docs/audits/2026-12-13/Gassar_AI_Navigation_State_Performance_AR.md"
+    }
   },
   "auditIds": {
     "BLD-001": {

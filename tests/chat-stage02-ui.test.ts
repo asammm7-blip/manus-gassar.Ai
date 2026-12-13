@@ -83,6 +83,19 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     expect(tree.some((node) => node.props?.accessibilityLabel?.startsWith('وضع الاتصال:'))).toBe(true);
     expect(tree.find((node) => node.props?.accessibilityLabel === 'فتح القائمة الجانبية')?.props.style.width).toBe(44);
   });
+  it('home distinguishes conversation hydration from a loaded empty history', () => {
+    m.context.state.hydrated = false;
+    const tree = render(HomeScreen);
+    expect(tree.some((node) => node.type === ('ActivityIndicator' as any))).toBe(true);
+    expect(tree.some((node) => node.type === ('Text' as any) && text(node).includes('جاري استعادة المحادثات المحفوظة'))).toBe(true);
+  });
+  it('home shows a conversation restoration error instead of an indefinite spinner', () => {
+    m.context.state.hydrated = false;
+    m.context.state.error = 'تعذر استعادة السجل؛ الأصل محفوظ.';
+    const tree = render(HomeScreen);
+    expect(tree.some((node) => node.type === ('Text' as any) && text(node).includes('تعذر استعادة السجل'))).toBe(true);
+    expect(tree.some((node) => node.type === ('ActivityIndicator' as any))).toBe(false);
+  });
   it('A pending locks generation globally, hides reply actions, and only A route renders loading indicators', () => {
     m.context.state.currentConversation.messages[0].generationStatus = 'pending';
     let tree = render(ChatScreen); expect(tree.find(n => n.type === ('AssistantMessageActions' as any))).toBeUndefined();
