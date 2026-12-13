@@ -41,4 +41,15 @@ describe('GGUF local model safety checks', () => {
     expect(validateGgufRuntimeInfo({ isChatTemplateSupported: false }, false)).toBeNull();
     expect(validateGgufRuntimeInfo({ isChatTemplateSupported: true, metadata: {} })).toBeNull();
   });
+
+  it('يتحقق من مؤشرات Chat Template الفعلية التي يعيدها llama.rn', () => {
+    expect(validateGgufRuntimeInfo({ chatTemplates: { llamaChat: false, jinja: { default: false } } })).toContain('llama-chat');
+    expect(validateGgufRuntimeInfo({ chatTemplates: { llamaChat: true } })).toBeNull();
+    expect(validateGgufRuntimeInfo({ chatTemplates: { jinja: { default: true } } })).toBeNull();
+  });
+
+  it('يرفض نموذج المحادثة الذي يعلن tokenizer.ggml.model=none', () => {
+    expect(validateGgufRuntimeInfo({ metadata: { 'tokenizer.ggml.model': 'none' } })).toContain('Tokenizer');
+    expect(validateGgufRuntimeInfo({ metadata: { 'tokenizer.ggml.model': 'llama' } })).toBeNull();
+  });
 });

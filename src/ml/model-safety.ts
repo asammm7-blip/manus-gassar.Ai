@@ -3,6 +3,10 @@ export const SUPPORTED_MODEL_EXTENSIONS = ['gguf'] as const;
 
 export interface GgufRuntimeInfo {
   isChatTemplateSupported?: boolean;
+  chatTemplates?: {
+    llamaChat?: boolean;
+    jinja?: { default?: boolean };
+  };
   metadata?: Record<string, unknown>;
   [key: string]: unknown;
 }
@@ -56,6 +60,17 @@ export function validateGgufRuntimeInfo(info: GgufRuntimeInfo, requireChatTempla
   }
   if (info.metadata != null && (typeof info.metadata !== 'object' || Array.isArray(info.metadata))) {
     return 'metadata نموذج GGUF غير صالحة.';
+  }
+  if (requireChatTemplate && info.chatTemplates && typeof info.chatTemplates === 'object') {
+    const hasLlamaChat = info.chatTemplates.llamaChat === true;
+    const hasJinjaTemplate = info.chatTemplates.jinja?.default === true;
+    if (!hasLlamaChat && !hasJinjaTemplate) {
+      return 'نموذج GGUF لا يملك قالب محادثة صالحاً في llama.rn (llama-chat أو Jinja).';
+    }
+  }
+  if (requireChatTemplate && typeof info.metadata?.['tokenizer.ggml.model'] === 'string') {
+    const tokenizer = String(info.metadata['tokenizer.ggml.model']).toLowerCase();
+    if (tokenizer === 'none') return 'نموذج GGUF لا يملك Tokenizer نصياً صالحاً للمحادثة.';
   }
   return null;
 }
