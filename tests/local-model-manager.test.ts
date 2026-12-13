@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildLocalRuntimeProfiles } from '../lib/local-runtime-config';
+import { buildLocalRuntimeProfiles, hasRuntimeMemoryHeadroom } from '../lib/local-runtime-config';
 import { LocalModelOperationGate } from '../lib/local-model-operation-gate';
 
 describe('adaptive GGUF runtime profiles', () => {
@@ -41,6 +41,19 @@ describe('adaptive GGUF runtime profiles', () => {
     const profiles = buildLocalRuntimeProfiles({ modelBytes: 6 * 1024 * 1024 * 1024 });
     expect(profiles).toHaveLength(1);
     expect(profiles[0]).toMatchObject({ n_ctx: 1536, n_batch: 64, n_gpu_layers: 0 });
+  });
+
+  it('accounts for memory reclaimed from the previous model during a switch', () => {
+    const total = 4 * 1024 * 1024 * 1024;
+    const used = 3.5 * 1024 * 1024 * 1024;
+    const model = 1.5 * 1024 * 1024 * 1024;
+    expect(hasRuntimeMemoryHeadroom(total, used, model)).toBe(false);
+    expect(hasRuntimeMemoryHeadroom(total, used, model, 2 * 1024 * 1024 * 1024)).toBe(true);
+  });
+
+  it('treats zero used memory as valid telemetry and unknown telemetry as optional', () => {
+    expect(hasRuntimeMemoryHeadroom(4 * 1024 * 1024 * 1024, 0, 1 * 1024 * 1024 * 1024)).toBe(true);
+    expect(hasRuntimeMemoryHeadroom(undefined, undefined, 1 * 1024 * 1024 * 1024)).toBeNull();
   });
 
   it('does not admit context release while generation owns the GGUF context', () => {

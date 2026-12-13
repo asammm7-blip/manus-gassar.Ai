@@ -16,7 +16,7 @@ import {
 } from '@/src/ml/model-safety';
 import type { GgufContentPart } from '@/src/ml/gguf-runtime';
 import type { CloudProvider } from './cloud-model-service';
-import { buildLocalRuntimeProfiles, type LocalRuntimeProfile } from './local-runtime-config';
+import { buildLocalRuntimeProfiles, hasRuntimeMemoryHeadroom, type LocalRuntimeProfile } from './local-runtime-config';
 import { LocalModelOperationGate } from './local-model-operation-gate';
 
 export interface LocalModel {
@@ -85,7 +85,6 @@ const MODEL_STORAGE_KEY = 'localModels';
 const MODEL_ROOT = 'gassar-models/';
 const STOP_WORDS = ['</s>', '<|end|>', '<|eot_id|>', '<|end_of_text|>', '<|im_end|>', '<|eot|>'];
 const MIN_FREE_STORAGE_BUFFER = 512 * 1024 * 1024;
-const MIN_RUNTIME_MEMORY_BUFFER = 512 * 1024 * 1024;
 const clampFinite = (value: number | undefined, fallback: number, min: number, max: number): number => {
   const candidate = Number(value);
   return Number.isFinite(candidate) ? Math.max(min, Math.min(candidate, max)) : fallback;
@@ -162,6 +161,9 @@ export class LocalModelManager {
   }
 
   private async selectModelInternal(modelPath: string, originalName?: string): Promise<void> {
+    let stablePath: string | null = null;
+    let importedModelId: string | null = null;
+    let persisted = false;
     try {
       await this.ready;
       this.updateState({
@@ -183,7 +185,7 @@ export class LocalModelManager {
       if (validationError) throw new Error(validationError);
       await this.assertResourceBudget(fileInfo.size, !this.isOwnedPersistentPath(modelPath));
 
-      const stablePath = await this.copyToPersistentStorage(modelPath, sourceName, (progress) => {
+      stablePath = await this.copyToPersistentStorage(modelPath, sourceName, (progress) => {
         this.updateState({
           status: 'loading',
           message: 'جاري نسخ نموذج GGUF إلى التخزين الدائم…',
@@ -199,6 +201,7 @@ export class LocalModelManager {
 
       const modelName = getDisplayModelName(sourceName);
       const modelId = `gguf_${Date.now()}`;
+      importedModelId = modelId;
       const newModel: LocalModel = {
         id: modelId,
         name: modelName,
@@ -220,7 +223,10 @@ export class LocalModelManager {
         selectedModel: newModel,
       });
       await this.saveModelsToStorage();
+      persisted = true;
     } catch (error) {
+      if (importedModelId && !persisted) this.models.delete(importedModelId);
+      if (stablePath && !persisted) await FileSystem.deleteAsync(stablePath, { idempotent: true }).catch(() => undefined);
       const message = String(error);
       this.updateState({ status: 'error', message: `خطأ في تحميل نموذج GGUF: ${message}`, progress: 0, error: message });
       throw error;
@@ -296,7 +302,14 @@ export class LocalModelManager {
         ? await FileSystem.getInfoAsync(model.multimodalProjector)
         : null;
       const projectorBytes = projectorInfo?.exists && !projectorInfo.isDirectory ? Number(projectorInfo.size) || 0 : 0;
-      await this.assertResourceBudget(model.size + projectorBytes, false);
+      const previousModel = this.activeModel && this.activeModel.id !== model.id ? this.activeModel : null;
+      const previousProjectorInfo = previousModel?.multimodalProjector
+        ? await FileSystem.getInfoAsync(previousModel.multimodalProjector)
+        : null;
+      const reclaimableBytes = previousModel
+        ? previousModel.size + (previousProjectorInfo?.exists && !previousProjectorInfo.isDirectory ? Number(previousProjectorInfo.size) || 0 : 0)
+        : 0;
+      await this.assertResourceBudget(model.size + projectorBytes, false, reclaimableBytes);
 
       this.updateState({ status: 'initializing', message: 'جاري تفعيل النموذج المحدد…', progress: 0, selectedModel: model, error: undefined });
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -435,7 +448,7 @@ export class LocalModelManager {
     await this.saveModelsToStorage();
   }
 
-  private async assertResourceBudget(modelBytes: number, requiresCopy: boolean): Promise<void> {
+  private async assertResourceBudget(modelBytes: number, requiresCopy: boolean, reclaimableBytes = 0): Promise<void> {
     if (!Number.isFinite(modelBytes) || modelBytes <= 0) throw new Error('حجم نموذج GGUF غير صالح.');
 
     if (requiresCopy) {
@@ -455,7 +468,8 @@ export class LocalModelManager {
       const telemetry = await (await import('gassar-device-telemetry')).getDeviceTelemetry();
       const total = telemetry?.memory.totalBytes;
       const used = telemetry?.memory.usedBytes;
-      if (total && used && total > used && total - used < Math.max(MIN_RUNTIME_MEMORY_BUFFER, modelBytes * 0.5)) {
+      const hasHeadroom = hasRuntimeMemoryHeadroom(total, used, modelBytes, reclaimableBytes);
+      if (hasHeadroom === false) {
         throw new Error('الذاكرة المتاحة حالياً لا تكفي لتهيئة نموذج GGUF بهذا الحجم. أغلق التطبيقات الأخرى أو اختر نموذجاً أصغر.');
       }
     } catch (error) {

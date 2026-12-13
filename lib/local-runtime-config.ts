@@ -1,4 +1,18 @@
 const GB = 1024 * 1024 * 1024;
+export const MIN_RUNTIME_MEMORY_BUFFER_BYTES = 512 * 1024 * 1024;
+
+export function hasRuntimeMemoryHeadroom(
+  totalMemoryBytes: number | null | undefined,
+  usedMemoryBytes: number | null | undefined,
+  modelBytes: number,
+  reclaimableBytes = 0,
+): boolean | null {
+  const total = Number(totalMemoryBytes);
+  const used = Number(usedMemoryBytes);
+  if (!Number.isFinite(total) || !Number.isFinite(used) || total <= used || used < 0) return null;
+  const availableAfterRelease = total - used + Math.max(0, Number(reclaimableBytes) || 0);
+  return availableAfterRelease >= Math.max(MIN_RUNTIME_MEMORY_BUFFER_BYTES, modelBytes * 0.5);
+}
 
 export interface LocalRuntimeResources {
   totalMemoryBytes?: number | null;
