@@ -4,6 +4,12 @@ import { buildRequest, type AttachmentReader } from '../src/chat/request-builder
 import type { LocalModel } from '../lib/local-model-manager';
 import type { ChatAttachment } from '../lib/attachment-service';
 
+const model: LocalModel = {
+  id: 'gemini-arabic', name: 'Gemini Arabic', path: '', size: 1, type: 'language', isLoaded: true,
+  isActive: true, source: 'cloud', provider: 'gemini', remoteModel: 'gemini-2.5-flash', version: '1', description: '',
+  capabilities: { vision: true, thinking: true, tools: true, embeddings: false },
+};
+
 describe('request-builder Arabic attachment integration', () => {
   it('passes extracted Arabic document text through the snapshot and final prompt', async () => {
     const attachment: ChatAttachment = {
@@ -15,11 +21,6 @@ describe('request-builder Arabic attachment integration', () => {
     const reader: AttachmentReader = {
       extract: async () => [{ name: attachment.name!, text: arabicText }],
       inline: async () => [{ type: 'file', name: attachment.name!, mimeType: 'application/pdf', base64: 'JVBERi0=' }],
-    };
-    const model: LocalModel = {
-      id: 'gemini-arabic', name: 'Gemini Arabic', path: '', size: 1, type: 'language', isLoaded: true,
-      isActive: true, source: 'cloud', provider: 'gemini', remoteModel: 'gemini-2.5-flash', version: '1', description: '',
-      capabilities: { vision: true, thinking: true, tools: true, embeddings: false },
     };
     const target: Message = {
       id: 'user-1', role: 'user', content: 'لخص التقرير العربي', timestamp: 1, attachments: [attachment],
@@ -33,5 +34,29 @@ describe('request-builder Arabic attachment integration', () => {
     expect(request.prompt).toContain(arabicText);
     expect(request.prompt).toContain('تقرير-عربي.pdf');
     expect(request.attachments[0].mimeType).toBe('application/pdf');
+    expect(request.budgetWarnings).toEqual([]);
+  });
+
+  it('rejects an oversized current message before generation and preserves its original content', async () => {
+    const content = 'س'.repeat(30000);
+    const target: Message = { id: 'user-long', role: 'user', content, timestamp: 1 };
+    await expect(buildRequest({ mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [] }))
+      .rejects.toThrow(/رسالتك الحالية طويلة جداً/);
+    expect(target.content).toBe(content);
+  });
+
+  it('rejects an oversized inline attachment instead of returning it outside the budget', async () => {
+    const attachment: ChatAttachment = {
+      type: 'image', name: 'كبيرة.png',
+      data: { uri: 'file:///large.png', name: 'كبيرة.png', mimeType: 'image/png', size: 128 },
+    };
+    const target: Message = { id: 'user-inline', role: 'user', content: 'حلل الصورة', timestamp: 1, attachments: [attachment] };
+    const reader: AttachmentReader = {
+      extract: async () => [],
+      inline: async () => [{ type: 'image', name: 'كبيرة.png', mimeType: 'image/png', base64: 'A'.repeat(1000000) }],
+    };
+    await expect(buildRequest({ mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader }))
+      .rejects.toThrow(/المرفقات المضمنة تتجاوز/);
+    expect(target.attachments?.[0].name).toBe('كبيرة.png');
   });
 });

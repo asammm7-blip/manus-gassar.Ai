@@ -10,7 +10,7 @@ export type SendResult = { status: 'complete'; accepted: true; requestId: string
   | { status: 'refused' | 'failed' | 'cancelled'; accepted: boolean; reason: string; requestId?: string; conversationId?: string; userMessageId?: string };
 export interface GenerationDelta { text?: string; reasoning?: string; }
 export interface ControllerState { store: ChatStore; hydrated: boolean; namespace: string; saveHistory: boolean; activeModel: LocalModel | null;
-  modelSettings: ModelSettings; settingsByModel: Record<string, ModelSettings>; connectionMode: ConnectionMode; error: string | null;
+  modelSettings: ModelSettings; settingsByModel: Record<string, ModelSettings>; connectionMode: ConnectionMode; error: string | null; notice: string | null;
   pending: { requestId: string; conversationId: string } | null; phase: ChatPhase; userMessages: string[]; warnings: string[]; }
 export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal, onDelta?: (delta: GenerationDelta) => void): Promise<string | { text: string; reasoning?: string }>;
   cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; deactivate?(): Promise<void>; reader?: AttachmentReader;
@@ -85,7 +85,7 @@ export function separateEmbeddedReasoning(text: string, reasoning?: string): { t
 
 export class ChatController {
   private state: ControllerState = { store: EMPTY_STORE, hydrated: false, namespace: 'guest', saveHistory: true, activeModel: null,
-    modelSettings: { ...DEFAULT_MODEL_SETTINGS }, settingsByModel: {}, connectionMode: 'auto', error: null, pending: null, phase: 'idle', userMessages: [], warnings: [] };
+    modelSettings: { ...DEFAULT_MODEL_SETTINGS }, settingsByModel: {}, connectionMode: 'auto', error: null, notice: null, pending: null, phase: 'idle', userMessages: [], warnings: [] };
   private listeners = new Set<() => void>();
   private epoch = 0;
   private operation: GenerationOperation | null = null;
@@ -112,7 +112,7 @@ export class ChatController {
   async switchIdentity(identity: DataIdentity): Promise<void> {
     const active = this.state.activeModel;
     const epoch = ++this.epoch; this.operation?.abort.abort(); // do not release native operation until its completion settles
-    this.set({ hydrated: false, namespace: namespaceFor(identity), store: EMPTY_STORE, pending: null, phase: 'idle', settingsByModel: {}, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, error: null });
+    this.set({ hydrated: false, namespace: namespaceFor(identity), store: EMPTY_STORE, pending: null, phase: 'idle', settingsByModel: {}, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, error: null, notice: null });
     const namespace = namespaceFor(identity);
     try {
       await this.deps.repository.allowNamespaceRecreation(namespace);
@@ -254,12 +254,13 @@ export class ChatController {
       : { id: this.deps.uuid(), role: 'user', content: messageText, timestamp: Date.now(), ...(attachments ? { attachments } : {}) };
     if (input.kind === 'edit' && source?.attachmentSnapshot && JSON.stringify(target.attachments ?? []) === JSON.stringify(source.attachments ?? [])) target.attachmentSnapshot = source.attachmentSnapshot;
     const op: GenerationOperation = { requestId: this.deps.uuid(), conversationId: c.id, epoch: this.epoch, abort: new AbortController(), route: undefined };
-    this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null }); // synchronous before FIRST await
+    this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null, notice: null }); // synchronous before FIRST await
     let accepted = false;
     const owns = () => this.operation === op && this.epoch === op.epoch && !!this.state.store.byId[c.id] && !op.abort.signal.aborted;
     try {
       const request = await buildRequest({ mode: this.state.connectionMode, model: this.state.activeModel, settings: this.state.modelSettings, target,
         before: c.messages.slice(0, index), reader: this.deps.reader, progress: input.progress, features: input.features }); op.route = request.route;
+      if (request.budgetWarnings.length && op.epoch === this.epoch) this.set({ notice: request.budgetWarnings.join(' ') });
       if (!owns()) return { status: 'cancelled', accepted: false, reason: 'ألغي الطلب قبل الإرسال.' };
       const originalAttachments = target.attachments;
       const shouldPersistAttachments = () => owns() && this.state.saveHistory && this.state.store.byId[c.id]?.retention !== 'temporary';

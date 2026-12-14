@@ -1,12 +1,17 @@
 import type { LocalModel } from '../../lib/local-model-manager';
+import type { PreparedInlineAttachment } from '../../lib/attachment-service';
 import type { ModelSettings } from './chat-data';
 import type { RequestHistory } from './request-builder';
 
 export type ContextBudget = {
   totalChars: number;
+  inputChars: number;
   systemChars: number;
   historyChars: number;
   attachmentChars: number;
+  targetChars: number;
+  featureChars: number;
+  inlineChars: number;
   outputChars: number;
 };
 
@@ -15,21 +20,32 @@ export type BudgetedContext = {
   system: string;
   history: RequestHistory[];
   attachmentsContext: string;
+  target: string;
+  featurePrompt: string;
+  inline: PreparedInlineAttachment[];
+  warnings: string[];
 };
 
 const charsPerToken = 4;
 const clamp = (value: string, max: number) => value.length <= max ? value : `${value.slice(0, Math.max(0, max - 32))}\n[… تم اختصار السياق …]`;
+const inlineCost = (attachment: PreparedInlineAttachment) => Math.ceil((attachment.base64?.length ?? 0) / 64) + (attachment.text?.length ?? 0) + attachment.name.length + attachment.mimeType.length;
+const historyAttachmentCost = (item: RequestHistory) => item.attachments?.reduce((total, attachment) => total + inlineCost(attachment), 0) ?? 0;
+const historyCost = (item: RequestHistory) => item.content.length + historyAttachmentCost(item);
 
 export function getContextBudget(model: LocalModel, settings: ModelSettings): ContextBudget {
   const outputChars = Math.max(1024, settings.nPredict * charsPerToken);
-  // Conservative client-side budget; server/provider remains the final authority.
   const totalChars = model.source === 'local' ? 96_000 : 128_000;
-  const available = Math.max(16_000, totalChars - outputChars);
+  const inputChars = Math.max(0, totalChars - outputChars);
+  // The request budget is partitioned explicitly so the current question and
+  // inline media cannot be hidden outside the history/attachment accounting.
   return {
-    totalChars,
-    systemChars: Math.min(16_000, Math.floor(available * 0.16)),
-    historyChars: Math.floor(available * 0.54),
-    attachmentChars: Math.floor(available * 0.30),
+    totalChars, inputChars,
+    systemChars: Math.floor(inputChars * 0.10),
+    historyChars: Math.floor(inputChars * 0.35),
+    attachmentChars: Math.floor(inputChars * 0.15),
+    targetChars: Math.floor(inputChars * 0.25),
+    featureChars: Math.floor(inputChars * 0.05),
+    inlineChars: Math.floor(inputChars * 0.10),
     outputChars,
   };
 }
@@ -40,21 +56,41 @@ export function applyContextBudget(input: {
   system: string;
   history: RequestHistory[];
   attachmentsContext: string;
+  target: string;
+  featurePrompt: string;
+  inline: PreparedInlineAttachment[];
 }): BudgetedContext {
   const budget = getContextBudget(input.model, input.settings);
+  if (budget.inputChars < 1024) throw new Error('ميزانية خرج النموذج تستهلك نافذة السياق؛ خفّض nPredict ثم أعد المحاولة.');
+  if (input.target.length > budget.targetChars) throw new Error(`رسالتك الحالية طويلة جداً لهذا النموذج (${input.target.length} محرفاً؛ الحد ${budget.targetChars}). اختصر الرسالة أو اختر نموذجاً آخر.`);
+  const inlineTotal = input.inline.reduce((total, attachment) => total + inlineCost(attachment), 0);
+  if (inlineTotal > budget.inlineChars) throw new Error(`المرفقات المضمنة تتجاوز ميزانية الطلب (${inlineTotal}؛ الحد ${budget.inlineChars}). أرسل ملفاً أصغر أو اختصر المرفقات.`);
+  if (input.featurePrompt.length > budget.featureChars) throw new Error('إعدادات الطلب الإضافية تتجاوز ميزانية النموذج؛ عطّل بعض الميزات ثم أعد المحاولة.');
+
+  const warnings: string[] = [];
   const system = clamp(input.system, budget.systemChars);
+  if (system.length < input.system.length) warnings.push('تم اختصار تعليمات النظام لتلائم نافذة النموذج.');
   const attachmentsContext = clamp(input.attachmentsContext, budget.attachmentChars);
+  if (attachmentsContext.length < input.attachmentsContext.length) warnings.push('تم اختصار نص المرفقات المستخرج؛ لم تُختصر رسالتك الحالية.');
+
   let remaining = budget.historyChars;
   const history: RequestHistory[] = [];
+  let omitted = 0;
   // Keep the newest messages first, then restore chronological order.
   for (let index = input.history.length - 1; index >= 0; index -= 1) {
     const item = input.history[index];
-    const cost = item.content.length + (item.attachments?.reduce((n, a) => n + (a.text?.length ?? 0), 0) ?? 0);
-    if (history.length > 0 && cost > remaining) continue;
-    const content = clamp(item.content, Math.max(512, remaining));
+    const cost = historyCost(item);
+    // Never retain a history item whose inline payload alone exceeds the
+    // remaining allowance; dropping it is explicit through the warning below.
+    if (historyAttachmentCost(item) > remaining || (history.length > 0 && cost > remaining)) { omitted += 1; continue; }
+    const contentBudget = Math.max(512, remaining - (cost - item.content.length));
+    const content = clamp(item.content, contentBudget);
+    if (content.length < item.content.length) omitted += 1;
     history.unshift({ ...item, content });
-    remaining -= content.length;
+    remaining -= historyCost({ ...item, content });
     if (remaining <= 0) break;
   }
-  return { budget, system, history, attachmentsContext };
+  if (omitted > 0 || history.length < input.history.length) warnings.push(`تم اختصار سجل المحادثة وإسقاط ${Math.max(omitted, input.history.length - history.length)} رسالة أقدم لتجنب تجاوز نافذة النموذج.`);
+
+  return { budget, system, history, attachmentsContext, target: input.target, featurePrompt: input.featurePrompt, inline: input.inline, warnings };
 }

@@ -7,7 +7,9 @@
 - **SHA البداية:** `9c5fd82eb0d4ff27b01cc489b34df01ca07bc693`
 - **وقت البدء:** `2026-12-15T01:05:00+03:00 Asia/Aden`
 - **وقت الانتهاء الأقصى:** `2026-12-15T01:45:00+03:00 Asia/Aden`
-- **الحالة:** `ACTIVE`
+- **الحالة:** `RELEASED`
+- **وقت التحرير:** `2026-12-15T01:08:30+03:00 Asia/Aden`
+- **سبب التحرير:** اكتمل التنفيذ والفحوص المصدرية؛ Android validation remains pending.
 - **الملفات المحجوزة:**
   - `src/chat/context-budget.ts`
   - `src/chat/request-builder.ts`

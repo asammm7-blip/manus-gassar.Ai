@@ -630,6 +630,12 @@ export default function ChatScreen() {
               <Text style={styles.errorText}>{state.error}</Text>
             </View>
           )}
+          {state.notice && (
+            <View style={styles.noticeBanner} accessibilityRole="alert">
+              <MaterialIcons name="info-outline" size={16} color="#8A5A00" />
+              <Text style={styles.noticeText}>{state.notice}</Text>
+            </View>
+          )}
           {editingMessageId && <TouchableOpacity onPress={() => { setEditingMessageId(null); setInputText(''); setAttachments([]); }}><Text style={{ color: '#7C4DFF', padding: 8 }}>تعديل في فرع جديد — إلغاء التعديل</Text></TouchableOpacity>}
           {attachmentProgress && (
             <View style={[styles.attachmentProgress, { backgroundColor: isDark ? '#18233A' : '#EEF4FF' }]}>
@@ -1109,6 +1115,21 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: '#EA4335',
+    fontSize: 12,
+    flex: 1,
+  },
+  noticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFF4D6',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+    marginBottom: 12,
+  },
+  noticeText: {
+    color: '#6B4700',
     fontSize: 12,
     flex: 1,
   },
