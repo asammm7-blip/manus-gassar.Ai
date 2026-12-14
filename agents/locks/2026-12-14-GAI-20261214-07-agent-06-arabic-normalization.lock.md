@@ -7,7 +7,9 @@
 - **SHA البداية:** `cd6eb88916757fa6a3ae5c700d674b33bf910d26`
 - **وقت البدء:** `2026-12-14T03:06:30+03:00 Asia/Aden`
 - **وقت الانتهاء الأقصى:** `2026-12-14T03:50:00+03:00 Asia/Aden`
-- **الحالة:** `IN_PROGRESS`
+- **الحالة:** `RELEASED`
+- **SHA النهاية:** `8ab1bc7c0f67a677871d844bb9dd5027711cf6bc`
+- **وقت التحرير:** `2026-12-14T03:07:55+03:00 Asia/Aden`
 - **الملفات المحجوزة:**
   - `lib/voice/speech-result.ts`
   - `tests/speech-result.test.ts`
