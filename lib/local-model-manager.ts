@@ -69,6 +69,11 @@ export interface LocalGenerationOptions {
   history?: { role: 'user' | 'assistant'; content: string | GgufContentPart[] }[];
   userContent?: string | GgufContentPart[];
   tools?: unknown[];
+  parallelToolCalls?: boolean;
+  chatTemplate?: string;
+  chatTemplateKwargs?: Record<string, unknown>;
+  forcePureContent?: boolean;
+  enableThinking?: boolean;
   onToolCalls?: (calls: Array<{ type: 'function'; function: { name: string; arguments: string }; id?: string }>) => void;
   onToken?: (token: string) => void;
   onReasoning?: (token: string) => void;
@@ -547,6 +552,11 @@ export class LocalModelManager {
         stop: [...STOP_WORDS],
         jinja: true,
         tools: options.tools,
+        parallel_tool_calls: options.parallelToolCalls,
+        chat_template: options.chatTemplate,
+        chat_template_kwargs: options.chatTemplateKwargs,
+        force_pure_content: options.forcePureContent,
+        enable_thinking: options.enableThinking,
       }, (data) => {
         const reasoning = data.reasoning_content ?? data.reasoning;
         if (reasoning) options.onReasoning?.(reasoning);

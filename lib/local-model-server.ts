@@ -898,6 +898,19 @@ export class LocalModelServer {
         penaltyRepeat: body.repeat_penalty ?? body.options?.repeat_penalty,
         penaltyLastN: body.repeat_last_n ?? body.options?.repeat_last_n,
         tools: requestedTools,
+        parallelToolCalls: typeof (body.parallel_tool_calls ?? body.options?.parallel_tool_calls) === "boolean"
+          ? (body.parallel_tool_calls ?? body.options?.parallel_tool_calls)
+          : undefined,
+        chatTemplate: typeof body.chat_template === "string" ? body.chat_template : undefined,
+        chatTemplateKwargs: body.chat_template_kwargs && typeof body.chat_template_kwargs === "object" && !Array.isArray(body.chat_template_kwargs)
+          ? body.chat_template_kwargs
+          : undefined,
+        forcePureContent: typeof (body.force_pure_content ?? body.options?.force_pure_content) === "boolean"
+          ? (body.force_pure_content ?? body.options?.force_pure_content)
+          : undefined,
+        enableThinking: typeof (body.enable_thinking ?? body.options?.enable_thinking) === "boolean"
+          ? (body.enable_thinking ?? body.options?.enable_thinking)
+          : undefined,
         onToolCalls: (calls) => { toolCalls = calls; },
         onToken: (tokenText) => {
           if (!stream || finished || epoch !== this.epoch) return;

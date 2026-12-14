@@ -108,6 +108,28 @@ describe('local server HTTP integration with mocked GGUF', () => {
     expect(response.status).toBe(200);
     expect(generateSpy).toHaveBeenCalledOnce();
   });
+  it('forwards llama.rn chat, thinking, and parallel tool settings', async () => {
+    const generateSpy = vi.spyOn(localModelManager, 'generateResponseWithModel').mockImplementation(async (_prompt, options: any) => {
+      expect(options).toMatchObject({
+        parallelToolCalls: true,
+        chatTemplate: '{{ messages }}',
+        chatTemplateKwargs: { add_generation_prompt: true },
+        forcePureContent: true,
+        enableThinking: false,
+      });
+      return 'ok';
+    });
+    const response = await fetch(`${server.getState().url}/v1/chat/completions`, { method: 'POST', headers: auth(), body: JSON.stringify({
+      parallel_tool_calls: true,
+      chat_template: '{{ messages }}',
+      chat_template_kwargs: { add_generation_prompt: true },
+      force_pure_content: true,
+      enable_thinking: false,
+      messages: [{ role: 'user', content: 'options' }],
+    }) });
+    expect(response.status).toBe(200);
+    expect(generateSpy).toHaveBeenCalledOnce();
+  });
   it('rejects a concurrent inference while the first request is being prepared', async () => {
     const url = `${server.getState().url}/v1/chat/completions`;
     const request = () => fetch(url, { method: 'POST', headers: auth(), body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }) });

@@ -27,6 +27,8 @@ export type GgufMessage = {
   content: string | GgufContentPart[];
 };
 
+export type GgufChatTemplateKwargs = Record<string, unknown>;
+
 export interface GgufContext {
   model?: GgufModelInfo;
   completion: (
@@ -46,6 +48,11 @@ export interface GgufContext {
       stop?: string[];
       jinja?: boolean;
       tools?: unknown[];
+      parallel_tool_calls?: boolean;
+      chat_template?: string;
+      chat_template_kwargs?: GgufChatTemplateKwargs;
+      force_pure_content?: boolean;
+      enable_thinking?: boolean;
     },
     onToken?: (data: { token?: string; content?: string; reasoning_content?: string; reasoning?: string }) => void,
   ) => Promise<GgufCompletionResult>;
