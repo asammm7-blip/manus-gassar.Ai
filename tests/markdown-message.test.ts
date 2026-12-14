@@ -1,5 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseMarkdownParts } from '@/src/chat/markdown-parser';
+
+const ui = vi.hoisted(() => ({ alert: vi.fn(), copy: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('react-native', () => ({
+  Alert: { alert: ui.alert },
+  ScrollView: 'ScrollView',
+  StyleSheet: { create: (styles: unknown) => styles },
+  Text: 'Text',
+  TouchableOpacity: 'TouchableOpacity',
+  View: 'View',
+}));
+vi.mock('expo-clipboard', () => ({ setStringAsync: ui.copy }));
+vi.mock('@expo/vector-icons', () => ({ MaterialIcons: 'MaterialIcons' }));
+import { MarkdownMessage } from '@/components/markdown-message';
+
+function nodes(tree: any): any[] {
+  if (!tree || typeof tree !== 'object') return [];
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (!tree.props) return [];
+  return [tree, ...nodes(tree.props.children)];
+}
+
+function text(node: any): string {
+  if (typeof node === 'string') return node;
+  if (Array.isArray(node)) return node.map(text).join('');
+  return node?.props ? text(node.props.children) : '';
+}
 
 describe('MarkdownMessage block parser', () => {
   it('keeps fenced code intact and captures the language', () => {
@@ -35,5 +61,41 @@ describe('MarkdownMessage block parser', () => {
     const parts = parseMarkdownParts('```text\n| a | b |\n| --- | --- |\n```');
     expect(parts).toHaveLength(1);
     expect(parts[0]).toMatchObject({ kind: 'code' });
+  });
+});
+
+describe('MarkdownMessage code block UI contract', () => {
+  it('keeps Arabic prose around multiple code blocks and exposes readable code controls', () => {
+    const tree = MarkdownMessage({
+      content: 'قبل\n```ts\n  const value = 1;\n```\nبعد\n```python\nprint(value)\n',
+      isDark: false,
+      color: '#202124',
+      fontSize: 14,
+      lineHeight: 20,
+    });
+    const all = nodes(tree);
+    const blocks = all.filter((node) => node.props?.accessibilityLabel?.startsWith('كتلة شيفرة بلغة'));
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].props.accessibilityLabel).toBe('كتلة شيفرة بلغة ts');
+    expect(blocks[1].props.accessibilityLabel).toBe('كتلة شيفرة بلغة python');
+    expect(text(tree)).toContain('قبل');
+    expect(text(tree)).toContain('بعد');
+    expect(text(tree)).toContain('  const value = 1;');
+    expect(all.filter((node) => node.props?.accessibilityLabel === 'نسخ كتلة الشيفرة').length).toBe(2);
+  });
+
+  it('keeps long code on an LTR horizontal scroll surface and copies the exact value', async () => {
+    const code = '  const veryLongValue = "لا تلتف هذه السلسلة؛ احتفظ بالمسافات";';
+    const tree = MarkdownMessage({ content: `\`\`\`ts\n${code}\n\`\`\``, isDark: true, color: '#fff', fontSize: 14, lineHeight: 20 });
+    const all = nodes(tree);
+    const scroll = all.find((node) => node.type === 'ScrollView' && node.props?.accessibilityLabel === 'تمرير كتلة الشيفرة أفقياً');
+    expect(scroll?.props.horizontal).toBe(true);
+    expect(scroll?.props.showsHorizontalScrollIndicator).toBe(true);
+    const codeText = all.find((node) => node.type === 'Text' && text(node).includes('veryLongValue'));
+    expect(codeText?.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ writingDirection: 'ltr', textAlign: 'left' })]));
+    const copy = all.find((node) => node.props?.accessibilityLabel === 'نسخ كتلة الشيفرة');
+    await copy.props.onPress();
+    expect(ui.copy).toHaveBeenCalledWith(code);
+    expect(ui.alert).toHaveBeenCalledWith('تم النسخ', 'تم نسخ كتلة الشيفرة');
   });
 });
