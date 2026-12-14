@@ -130,6 +130,13 @@ export default function VoiceScreen() {
           ExpoSpeechRecognitionModule.abort();
           void stopSpeaking();
         }
+        const sessionId = liveSessionIdRef.current;
+        if (sessionId) {
+          try { liveVoiceEngineRef.current.end(sessionId); } catch { /* interruption cleanup is idempotent */ }
+        }
+        liveSessionIdRef.current = null;
+        liveTurnIdRef.current = 0;
+        finalTranscriptPendingRef.current = false;
         void stopNativeVoiceSession();
         setInterimTranscript('');
         setVoiceState('idle');

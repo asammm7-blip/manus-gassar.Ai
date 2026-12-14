@@ -52,6 +52,9 @@ describe("native voice service contract", () => {
     expect(screen).toContain("native.subscribeVoiceActions");
     expect(screen).toContain("action !== 'audioFocusLost'");
     expect(screen).toContain("autoResumeRef.current = false");
+    expect(screen).toContain("liveVoiceEngineRef.current.end(sessionId)");
+    expect(screen).toContain("liveSessionIdRef.current = null");
+    expect(screen).toContain("finalTranscriptPendingRef.current = false");
   });
 
   it("starts the native service before recognition and stops it on screen cleanup", () => {
