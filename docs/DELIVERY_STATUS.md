@@ -2,11 +2,11 @@
 
 ## تحديث التحقق — 14 ديسمبر 2026
 
-تم تثبيت خط أساس تحقق مصدرّي على SHA `58f8d5e4eed664b51364944c911637e65be12343` عند `2026-12-14T02:54:10Z` بعد تثبيت الاعتماديات المقفلة بأمر `pnpm install --frozen-lockfile --ignore-scripts`. اجتاز `pnpm verify`: TypeScript، و318 اختبار Vitest في 43 ملفاً، و40 اختبار مزامنة، وlint، وبناء الخادم (`dist/index.js` نحو 29.3 KB)، وفحص `git diff --check`.
+تم تثبيت خط أساس تحقق مصدرّي على SHA `c9ffd6a69a92de872b87d18ed09b04a141e99de2` عند `2026-12-14T11:10:51Z` بعد تثبيت الاعتماديات المقفلة بأمر `pnpm install --frozen-lockfile --ignore-scripts`. اجتاز `pnpm verify`: TypeScript، و326 اختبار Vitest في 43 ملفاً، و40 اختبار مزامنة، وlint، وبناء الخادم (`dist/index.js` نحو 29.3 KB)، وفحص `git diff --check`.
 
 ظهر تحذير غير حاجب من اختبار الجلسات: `OAuth server URL is not configured undefined`. لم يُخفَ التحذير ولم يفشل أي اختبار.
 
-بعد نشر قفل مهمة التوثيق، أصبح SHA المزامنة البعيد المتحقق منه للفرع `main` هو `9d2cd41d1ab08199709d4155adb09901c2d1c0a1`. لم يُنتج APK أو AAB ولم يُختبر جهاز Android؛ `ANDROID_HOME` و`ANDROID_SDK_ROOT` غير مضبوطين و`adb` غير متاح. لا تثبت هذه النتيجة تشغيل Android الأصلي أو تكامل MySQL، وتبقى بوابتا Android وMySQL مفتوحتين وفق `docs/RELEASE_GATES.md` وطابور الوكلاء.
+بعد نشر قفل مهمة التوثيق، كان SHA المزامنة البعيد المتحقق منه للفرع `main` هو `128b64038223a0c63635beeee16da728f159c950`، ثم اجتازت بوابة المزامنة المحلية الالتزام التوثيقي `c9ffd6a69a92de872b87d18ed09b04a141e99de2` قبل الدفع التالي. لم يُنتج APK أو AAB ولم يُختبر جهاز Android؛ `ANDROID_HOME` و`ANDROID_SDK_ROOT` غير مضبوطين و`adb` غير متاح. لا تثبت هذه النتيجة تشغيل Android الأصلي أو تكامل MySQL، وتبقى بوابتا Android وMySQL مفتوحتين وفق `docs/RELEASE_GATES.md` وطابور الوكلاء.
 
 ## سجل تسليم سابق — 16 نوفمبر 2026
 
