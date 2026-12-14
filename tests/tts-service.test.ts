@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const speechState = vi.hoisted(() => ({
   active: null as { onDone?: () => void; onStopped?: () => void; onError?: (error: unknown) => void } | null,
@@ -28,7 +29,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 
-import { shouldReadResponseAutomatically, speakResponse, stopSpeaking, type TtsSettings } from '../lib/tts-service';
+import { DEFAULT_TTS_SETTINGS, getTtsSettings, shouldReadResponseAutomatically, speakResponse, stopSpeaking, TTS_SETTINGS_KEYS, type TtsSettings } from '../lib/tts-service';
 
 const settings: TtsSettings = { enabled: true, autoRead: false, rate: 1, voice: 'default', volume: 1 };
 
@@ -37,6 +38,16 @@ afterEach(() => {
   speechState.autoComplete = false;
   speechState.speak.mockClear();
   speechState.stop.mockClear();
+});
+
+describe('tts settings defaults', () => {
+  it.each([null, ''])('uses defaults for missing or blank numeric values (%s)', async (storedNumber) => {
+    vi.mocked(AsyncStorage.multiGet).mockResolvedValue(
+      Object.values(TTS_SETTINGS_KEYS).map((key) => [key, key === TTS_SETTINGS_KEYS.enabled ? 'true' : key === TTS_SETTINGS_KEYS.rate || key === TTS_SETTINGS_KEYS.volume ? storedNumber : null]),
+    );
+
+    await expect(getTtsSettings()).resolves.toEqual({ ...DEFAULT_TTS_SETTINGS, enabled: true });
+  });
 });
 
 describe('tts-service cancellation', () => {

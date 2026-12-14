@@ -106,11 +106,15 @@ export async function getAvailableTtsVoices(): Promise<TtsVoice[]> {
   }
 }
 
+function readStoredNumber(value: string | null | undefined, fallback: number, minimum: number, maximum: number): number {
+  if (typeof value !== 'string' || value.trim() === '') return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.min(maximum, Math.max(minimum, parsed)) : fallback;
+}
+
 export async function getTtsSettings(): Promise<TtsSettings> {
   const values = await AsyncStorage.multiGet(Object.values(TTS_SETTINGS_KEYS));
   const stored = Object.fromEntries(values);
-  const rate = Number(stored[TTS_SETTINGS_KEYS.rate]);
-  const volume = Number(stored[TTS_SETTINGS_KEYS.volume]);
   const voice = stored[TTS_SETTINGS_KEYS.voice];
   const language = stored[TTS_SETTINGS_KEYS.language];
   const gender = stored[TTS_SETTINGS_KEYS.gender];
@@ -118,9 +122,9 @@ export async function getTtsSettings(): Promise<TtsSettings> {
   return {
     enabled: stored[TTS_SETTINGS_KEYS.enabled] === 'true',
     autoRead: stored[TTS_SETTINGS_KEYS.autoRead] === 'true',
-    rate: Number.isFinite(rate) ? Math.min(1.5, Math.max(0.5, rate)) : DEFAULT_TTS_SETTINGS.rate,
+    rate: readStoredNumber(stored[TTS_SETTINGS_KEYS.rate], DEFAULT_TTS_SETTINGS.rate, 0.5, 1.5),
     voice: voice && voice.trim().length > 0 ? voice : DEFAULT_TTS_SETTINGS.voice,
-    volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_TTS_SETTINGS.volume,
+    volume: readStoredNumber(stored[TTS_SETTINGS_KEYS.volume], DEFAULT_TTS_SETTINGS.volume, 0, 1),
     engine: stored[TTS_SETTINGS_KEYS.engine] || DEFAULT_TTS_SETTINGS.engine,
     language: language === 'ar-SA' || language === 'en-US' || language === 'fr-FR' ? language : DEFAULT_TTS_SETTINGS.language,
     gender: gender === 'male' || gender === 'female' || gender === 'system' ? gender : DEFAULT_TTS_SETTINGS.gender,
