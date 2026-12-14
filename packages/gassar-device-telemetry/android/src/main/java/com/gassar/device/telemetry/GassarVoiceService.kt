@@ -31,6 +31,7 @@ class GassarVoiceService : Service() {
   private var sessionId = ""
   private var audioManager: AudioManager? = null
   private var focusRequest: AudioFocusRequest? = null
+  private var legacyFocusListener: AudioManager.OnAudioFocusChangeListener? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -122,9 +123,13 @@ class GassarVoiceService : Service() {
       focusRequest = request
       manager.requestAudioFocus(request)
     } else {
+      val listener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change != AudioManager.AUDIOFOCUS_GAIN) onAction?.invoke("audioFocusLost")
+      }
+      legacyFocusListener = listener
       @Suppress("DEPRECATION")
       manager.requestAudioFocus(
-        { change -> if (change != AudioManager.AUDIOFOCUS_GAIN) onAction?.invoke("audioFocusLost") },
+        listener,
         AudioManager.STREAM_VOICE_CALL,
         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE,
       )
@@ -137,9 +142,10 @@ class GassarVoiceService : Service() {
       focusRequest?.let { manager.abandonAudioFocusRequest(it) }
     } else {
       @Suppress("DEPRECATION")
-      manager.abandonAudioFocus(null)
+      legacyFocusListener?.let { manager.abandonAudioFocus(it) }
     }
     focusRequest = null
+    legacyFocusListener = null
     audioManager = null
   }
 

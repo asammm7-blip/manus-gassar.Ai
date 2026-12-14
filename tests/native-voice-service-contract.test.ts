@@ -24,6 +24,16 @@ describe("native voice service contract", () => {
     expect(service).toContain("START_NOT_STICKY");
   });
 
+  it("retains the legacy focus listener so API 24-25 can release the same request", () => {
+    const service = read(
+      "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
+    );
+    expect(service).toContain("legacyFocusListener");
+    expect(service).toContain("legacyFocusListener = listener");
+    expect(service).toContain("legacyFocusListener?.let { manager.abandonAudioFocus(it) }");
+    expect(service).toContain("legacyFocusListener = null");
+  });
+
   it("exposes explicit JS start/stop operations and requires a session id", () => {
     const api = read("packages/gassar-device-telemetry/src/index.ts");
     expect(api).toContain("startVoiceService");
