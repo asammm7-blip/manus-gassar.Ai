@@ -6,6 +6,8 @@
 - **الحالة:** `IMPLEMENTED_SOURCE_TESTED` — تحقق Android يظل يدوياً ومعلّقاً.
 - **حالة Android:** `ANDROID_VALIDATION_PENDING` — لم يُبن التطبيق ولم يُختبر على جهاز.
 - **SHA البداية:** `8e2c18f784f87d928ce4947dd64bd233f71629b1`
+- **SHA تنفيذ المصدر والدفع المتحقق:** `dbe378b335e2597f1ce76ab27349ccf284532060`
+- **حالة القفل:** `RELEASED` بعد تحقق `github/main` عند SHA التنفيذ.
 - **القفل:** `agents/locks/2026-12-14-GAI-20261214-21-agent-11-model-settings-recreation.lock.md`
 - **قفل التكامل:** `agents/locks/2026-12-14-GAI-20261214-21-main-integration.lock.md`
 
