@@ -1,5 +1,11 @@
 # حالة تسليم Gassar.AI — 13 ديسمبر 2026
 
+## تحديث التحقق — 15 ديسمبر 2026
+
+تمت مراجعة GitHub `main` وتحديث النسخة محلياً عبر `git merge --ff-only` إلى SHA `69acaca42c5e6335ff12fb087721a073e58e5efe`. اجتاز `pnpm verify`: TypeScript، و340 اختبار Vitest في 44 ملفاً، و40 اختبار مزامنة، وlint، وبناء الخادم (`dist/index.js` نحو 29.3 KB)، و`git diff --check`. شمل التحقق إصلاح ميزانية الطلب الكامل في `GAI-20261215-02`، مع رفض الرسالة أو inline attachment الزائد وإظهار تحذيرات الاختصار دون تعديل المحتوى الأصلي.
+
+لا تزال بوابات MySQL وOAuth state/nonce وEAS وAudio Focus وAndroid الأصلي مفتوحة أو مملوكة لمهامها؛ لم يُنفذ APK/AAB أو Gradle أو EAS أو توقيع أو تثبيت أو اختبار جهاز. تقرير الوكيل 02 يصف فشل TypeScript قديماً عند نقطة سابقة، لكن إعادة `pnpm verify` على SHA الحالي أثبتت نجاح `pnpm check`؛ لا توجد فجوة telemetry TypeScript حالية مثبتة في هذا الخط.
+
 ## تحديث التحقق — 14 ديسمبر 2026
 
 تم تثبيت خط أساس تحقق مصدرّي على SHA `c9ffd6a69a92de872b87d18ed09b04a141e99de2` عند `2026-12-14T11:10:51Z` بعد تثبيت الاعتماديات المقفلة بأمر `pnpm install --frozen-lockfile --ignore-scripts`. اجتاز `pnpm verify`: TypeScript، و326 اختبار Vitest في 43 ملفاً، و40 اختبار مزامنة، وlint، وبناء الخادم (`dist/index.js` نحو 29.3 KB)، وفحص `git diff --check`.
