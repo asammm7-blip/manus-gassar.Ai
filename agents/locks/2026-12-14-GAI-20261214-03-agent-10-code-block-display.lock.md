@@ -7,7 +7,9 @@
 - **SHA البداية:** `4f5273cc1365dece1f0ed963d6f3572eb9955ef3`
 - **وقت البدء:** `2026-12-14T03:55:00+03:00 Asia/Aden`
 - **وقت الانتهاء الأقصى:** `2026-12-14T04:40:00+03:00 Asia/Aden`
-- **الحالة:** `ACTIVE`
+- **الحالة:** `RELEASED`
+- **SHA تنفيذ المصدر:** `a560cbf20bf6865a3473df81ce1e7c55d79f405f`
+- **وقت التحرير:** `2026-12-14T03:58:00+03:00 Asia/Aden`
 - **الملفات المحجوزة:**
   - `components/markdown-message.tsx`
   - `tests/markdown-message.test.ts`
