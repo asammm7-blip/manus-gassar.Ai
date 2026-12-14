@@ -244,25 +244,78 @@ export async function resumeSpeaking(): Promise<void> {
 
 function splitForSpeech(text: string, maxLength: number): string[] {
   if (text.length <= maxLength) return [text];
-  const sentences = text.split(/(?<=[.!؟。！\n])\s+/u);
+
+  const units = splitIntoSpeechUnits(text);
   const chunks: string[] = [];
-  let current = '';
-  for (const sentence of sentences) {
-    if (!sentence) continue;
-    if (current && `${current} ${sentence}`.length > maxLength) {
-      chunks.push(current);
-      current = '';
+  let start = 0;
+
+  while (start < units.length) {
+    let cursor = start;
+    let length = 0;
+    let sentenceBoundary = -1;
+    let wordBoundary = -1;
+
+    while (cursor < units.length && length + units[cursor].length <= maxLength) {
+      const unit = units[cursor];
+      length += unit.length;
+      cursor += 1;
+      if (/[.!؟。！\n]/u.test(unit)) sentenceBoundary = cursor;
+      else if (/\s/u.test(unit)) wordBoundary = cursor;
     }
-    if (sentence.length > maxLength) {
-      for (let index = 0; index < sentence.length; index += maxLength) {
-        chunks.push(sentence.slice(index, index + maxLength));
-      }
-    } else {
-      current = current ? `${current} ${sentence}` : sentence;
+
+    if (cursor === units.length) {
+      chunks.push(units.slice(start).join(''));
+      break;
     }
+
+    // Prefer a sentence or word boundary, but never split a Unicode unit.
+    // A single indivisible unit larger than the engine limit is kept intact.
+    const end = sentenceBoundary > start
+      ? sentenceBoundary
+      : wordBoundary > start
+        ? wordBoundary
+        : cursor > start
+          ? cursor
+          : start + 1;
+    chunks.push(units.slice(start, end).join(''));
+    start = end;
   }
-  if (current) chunks.push(current);
-  return chunks.length > 0 ? chunks : [text.slice(0, maxLength)];
+
+  return chunks;
+}
+
+const COMBINING_MARK = /^\p{M}$/u;
+
+function splitIntoSpeechUnits(text: string): string[] {
+  const units: string[] = [];
+  let current = '';
+  let joinNext = false;
+  let regionalIndicatorCount = 0;
+
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    const isRegionalIndicator = codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff;
+    const isEmojiModifier = codePoint >= 0x1f3fb && codePoint <= 0x1f3ff;
+    const extendsPrevious = COMBINING_MARK.test(character)
+      || isEmojiModifier
+      || character === '\u200d'
+      || joinNext
+      || (isRegionalIndicator && regionalIndicatorCount % 2 === 1);
+
+    if (current && extendsPrevious) current += character;
+    else {
+      if (current) units.push(current);
+      current = character;
+      regionalIndicatorCount = 0;
+    }
+
+    if (isRegionalIndicator) regionalIndicatorCount += 1;
+    else if (!COMBINING_MARK.test(character) && !isEmojiModifier && character !== '\u200d') regionalIndicatorCount = 0;
+    joinNext = character === '\u200d';
+  }
+
+  if (current) units.push(current);
+  return units;
 }
 
 export { DEFAULT_TTS_SETTINGS };

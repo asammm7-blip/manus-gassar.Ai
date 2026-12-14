@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const speechState = vi.hoisted(() => ({
   active: null as { onDone?: () => void; onStopped?: () => void; onError?: (error: unknown) => void } | null,
+  autoComplete: false,
   speak: vi.fn(),
   stop: vi.fn(),
   pause: vi.fn(),
@@ -12,7 +13,7 @@ vi.mock('expo-speech', () => ({
   maxSpeechInputLength: 500,
   speak: speechState.speak.mockImplementation((text: string, options: typeof speechState.active) => {
     speechState.active = options;
-    if (text === 'new response') queueMicrotask(() => options?.onDone?.());
+    if (text === 'new response' || speechState.autoComplete) queueMicrotask(() => options?.onDone?.());
   }),
   stop: speechState.stop.mockImplementation(async () => {
     const active = speechState.active;
@@ -33,6 +34,7 @@ const settings: TtsSettings = { enabled: true, autoRead: false, rate: 1, voice: 
 
 afterEach(() => {
   speechState.active = null;
+  speechState.autoComplete = false;
   speechState.speak.mockClear();
   speechState.stop.mockClear();
 });
@@ -75,5 +77,30 @@ describe('tts-service cancellation', () => {
     const options = speechState.speak.mock.calls[0][1] as { voice?: string; language?: string };
     expect(options.voice).toBe('com.google.android.tts:eng-USA');
     expect(options.language).toBeUndefined();
+  });
+
+  it('preserves Arabic combining marks and emoji graphemes across long-response chunks', async () => {
+    const text = `${'هذا نَصٌّ عربيٌّ طويلٌ. '.repeat(24)}الرمز 👩🏽‍💻 ثم 👨‍👩‍👧‍👦`;
+    speechState.autoComplete = true;
+
+    await speakResponse(text, settings);
+
+    const chunks = speechState.speak.mock.calls.map(([chunk]) => chunk as string);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.join('')).toBe(text);
+    expect(chunks.every((chunk) => chunk.length <= 500)).toBe(true);
+    expect(chunks.some((chunk) => /^\p{M}/u.test(chunk))).toBe(false);
+    for (const chunk of chunks) {
+      for (let index = 0; index < chunk.length; index += 1) {
+        const code = chunk.charCodeAt(index);
+        if (code >= 0xd800 && code <= 0xdbff) {
+          const next = chunk.charCodeAt(index + 1);
+          expect(next >= 0xdc00 && next <= 0xdfff).toBe(true);
+          index += 1;
+        } else {
+          expect(code < 0xdc00 || code > 0xdfff).toBe(true);
+        }
+      }
+    }
   });
 });
