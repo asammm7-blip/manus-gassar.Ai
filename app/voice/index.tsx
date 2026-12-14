@@ -115,6 +115,33 @@ export default function VoiceScreen() {
   });
 
   useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    let disposed = false;
+    let unsubscribe: () => void = () => undefined;
+    void import('gassar-device-telemetry').then((native) => {
+      if (disposed) return;
+      unsubscribe = native.subscribeVoiceActions(({ action }) => {
+        if (action !== 'audioFocusLost' && action !== 'destroyed' && action !== 'stopped') return;
+        asyncSessionGuardRef.current.invalidate();
+        recognitionSessionGuardRef.current = null;
+        speechSessionRef.current = false;
+        autoResumeRef.current = false;
+        if (Platform.OS !== 'web') {
+          ExpoSpeechRecognitionModule.abort();
+          void stopSpeaking();
+        }
+        void stopNativeVoiceSession();
+        setInterimTranscript('');
+        setVoiceState('idle');
+      });
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [stopNativeVoiceSession]);
+
+  useEffect(() => {
     const asyncSessionGuard = asyncSessionGuardRef.current;
     return () => {
       asyncSessionGuard.dispose();

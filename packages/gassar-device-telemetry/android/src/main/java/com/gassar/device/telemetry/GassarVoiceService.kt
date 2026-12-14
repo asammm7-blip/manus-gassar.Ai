@@ -116,7 +116,7 @@ class GassarVoiceService : Service() {
         .setAudioAttributes(attributes)
         .setAcceptsDelayedFocusGain(false)
         .setOnAudioFocusChangeListener { change ->
-          if (change == AudioManager.AUDIOFOCUS_LOSS) onAction?.invoke("audioFocusLost")
+          if (change != AudioManager.AUDIOFOCUS_GAIN) onAction?.invoke("audioFocusLost")
         }
         .build()
       focusRequest = request
@@ -124,7 +124,7 @@ class GassarVoiceService : Service() {
     } else {
       @Suppress("DEPRECATION")
       manager.requestAudioFocus(
-        { change -> if (change == AudioManager.AUDIOFOCUS_LOSS) onAction?.invoke("audioFocusLost") },
+        { change -> if (change != AudioManager.AUDIOFOCUS_GAIN) onAction?.invoke("audioFocusLost") },
         AudioManager.STREAM_VOICE_CALL,
         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE,
       )

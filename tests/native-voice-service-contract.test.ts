@@ -28,8 +28,20 @@ describe("native voice service contract", () => {
     const api = read("packages/gassar-device-telemetry/src/index.ts");
     expect(api).toContain("startVoiceService");
     expect(api).toContain("stopVoiceService");
+    expect(api).toContain("subscribeVoiceActions");
     expect(api).toContain("sessionId.trim()");
     expect(api).toContain("بناء Android جديد");
+  });
+
+  it("reports every audio-focus loss so the screen can interrupt safely", () => {
+    const service = read(
+      "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
+    );
+    expect(service).toContain('change != AudioManager.AUDIOFOCUS_GAIN');
+    const screen = read("app/voice/index.tsx");
+    expect(screen).toContain("native.subscribeVoiceActions");
+    expect(screen).toContain("action !== 'audioFocusLost'");
+    expect(screen).toContain("autoResumeRef.current = false");
   });
 
   it("starts the native service before recognition and stops it on screen cleanup", () => {
