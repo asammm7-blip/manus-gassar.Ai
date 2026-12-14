@@ -9,6 +9,23 @@ describe('document-extractor', () => {
     await expect(extractDocumentText({ name: 'notes.txt', mimeType: 'text/plain', base64 })).resolves.toContain('سؤال محلي');
   });
 
+  it('marks extracted text that exceeds the local character limit', async () => {
+    const text = 'أ'.repeat(240_001);
+    const base64 = Buffer.from(text, 'utf8').toString('base64');
+    const extracted = await extractDocumentText({ name: 'long.txt', mimeType: 'text/plain', base64 });
+    expect(extracted).toContain('أ'.repeat(100));
+    expect(extracted).toContain('تم اقتطاع النص المستخرج');
+    expect(extracted.length).toBeLessThanOrEqual(240_000);
+  });
+
+  it('does not mark text that exactly fits the local character limit', async () => {
+    const text = 'ب'.repeat(240_000);
+    const base64 = Buffer.from(text, 'utf8').toString('base64');
+    const extracted = await extractDocumentText({ name: 'boundary.txt', mimeType: 'text/plain', base64 });
+    expect(extracted).toHaveLength(240_000);
+    expect(extracted).not.toContain('تم اقتطاع النص المستخرج');
+  });
+
   it('extracts Arabic UTF-16BE hex text from a PDF content stream', async () => {
     const phrase = 'مرحبا بالعالم';
     const hex = `FEFF${Array.from(phrase, character => character.charCodeAt(0).toString(16).padStart(4, '0')).join('')}`;

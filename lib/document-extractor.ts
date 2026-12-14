@@ -14,6 +14,7 @@ export type SupportedDocumentMime =
   | 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 const MAX_EXTRACTED_CHARS = 240_000;
+const EXTRACTION_TRUNCATION_NOTICE = '\n\n[تم اقتطاع النص المستخرج عند الحد المحلي 240000 حرف.]';
 export const MAX_DOCUMENT_INPUT_BYTES = 20 * 1024 * 1024;
 export const MAX_DOCUMENT_EXPANDED_BYTES = 64 * 1024 * 1024;
 
@@ -188,13 +189,15 @@ function normalizeExtractedText(value: string): string {
 }
 
 function cleanText(value: string): string {
-  return normalizeExtractedText(value)
+  const normalized = normalizeExtractedText(value)
     .replace(/\r\n/g, '\n')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{4,}/g, '\n\n\n')
-    .trim()
-    .slice(0, MAX_EXTRACTED_CHARS);
+    .trim();
+  if (normalized.length <= MAX_EXTRACTED_CHARS) return normalized;
+  const contentLimit = MAX_EXTRACTED_CHARS - EXTRACTION_TRUNCATION_NOTICE.length;
+  return `${normalized.slice(0, contentLimit).trimEnd()}${EXTRACTION_TRUNCATION_NOTICE}`;
 }
 
 function decodeXmlEntities(value: string): string {
