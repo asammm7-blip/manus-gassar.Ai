@@ -179,6 +179,19 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
+const MIN_SPEECH_TIMEOUT_MS = 30_000;
+const MAX_SPEECH_TIMEOUT_MS = 15 * 60_000;
+const SPEECH_TIMEOUT_GRACE_MS = 30_000;
+const SPEECH_CHARACTERS_PER_SECOND_AT_RATE_ONE = 10;
+
+function getSpeechTimeoutMs(textLength: number, rate: number): number {
+  const safeRate = Number.isFinite(rate) && rate > 0
+    ? Math.min(1.5, Math.max(0.5, rate))
+    : DEFAULT_TTS_SETTINGS.rate;
+  const estimatedDuration = (textLength / (SPEECH_CHARACTERS_PER_SECOND_AT_RATE_ONE * safeRate)) * 1000;
+  return Math.min(MAX_SPEECH_TIMEOUT_MS, Math.max(MIN_SPEECH_TIMEOUT_MS, Math.ceil(estimatedDuration + SPEECH_TIMEOUT_GRACE_MS)));
+}
+
 async function speakChunk(
   chunk: string,
   settings: TtsSettings,
@@ -193,9 +206,12 @@ async function speakChunk(
       clearTimeout(timeout);
       if (error) reject(error); else resolve();
     };
-    // A missing Android engine callback must not leave the UI permanently in
-    // "speaking" state. This timeout is deliberately generous for long text.
-    const timeout = setTimeout(() => finish(new Error('لم يستجب محرك تحويل النص إلى كلام. افتح إعدادات تحويل النص إلى كلام في Android وتحقق من تثبيت صوت العربية.')), 30000);
+    // Estimate duration at 10 characters/second for rate 1, add grace, and cap
+    // the wait so an engine that never calls back cannot hold playback forever.
+    const timeout = setTimeout(() => {
+      finish(new Error('لم يستجب محرك تحويل النص إلى كلام. افتح إعدادات تحويل النص إلى كلام في Android وتحقق من تثبيت صوت العربية.'));
+      if (generation === speechGeneration) void Speech.stop().catch(() => undefined);
+    }, getSpeechTimeoutMs(chunk.length, settings.rate));
     const speechOptions: Speech.SpeechOptions = {
       ...speechOptionsForVoice(settings.voice, chunk, settings.language),
       rate: settings.rate,

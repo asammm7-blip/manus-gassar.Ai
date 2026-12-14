@@ -4,6 +4,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const speechState = vi.hoisted(() => ({
   active: null as { onDone?: () => void; onStopped?: () => void; onError?: (error: unknown) => void } | null,
   autoComplete: false,
+  holdSpeech: false,
+  ignoreStopCallback: false,
+  maxSpeechInputLength: 500,
   speak: vi.fn(),
   stop: vi.fn(),
   pause: vi.fn(),
@@ -11,15 +14,15 @@ const speechState = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-speech', () => ({
-  maxSpeechInputLength: 500,
+  get maxSpeechInputLength() { return speechState.maxSpeechInputLength; },
   speak: speechState.speak.mockImplementation((text: string, options: typeof speechState.active) => {
     speechState.active = options;
-    if (text === 'new response' || speechState.autoComplete) queueMicrotask(() => options?.onDone?.());
+    if (!speechState.holdSpeech && (text === 'new response' || speechState.autoComplete)) queueMicrotask(() => options?.onDone?.());
   }),
   stop: speechState.stop.mockImplementation(async () => {
     const active = speechState.active;
     speechState.active = null;
-    active?.onStopped?.();
+    if (!speechState.ignoreStopCallback) active?.onStopped?.();
   }),
   pause: speechState.pause,
   resume: speechState.resume,
@@ -34,8 +37,12 @@ import { DEFAULT_TTS_SETTINGS, getTtsSettings, shouldReadResponseAutomatically, 
 const settings: TtsSettings = { enabled: true, autoRead: false, rate: 1, voice: 'default', volume: 1 };
 
 afterEach(() => {
+  vi.useRealTimers();
   speechState.active = null;
   speechState.autoComplete = false;
+  speechState.holdSpeech = false;
+  speechState.ignoreStopCallback = false;
+  speechState.maxSpeechInputLength = 500;
   speechState.speak.mockClear();
   speechState.stop.mockClear();
 });
@@ -80,6 +87,55 @@ describe('tts-service cancellation', () => {
     await Promise.all([oldResponse, newResponse]);
 
     expect(speechState.speak).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a long slow utterance to continue beyond the former 30-second deadline', async () => {
+    vi.useFakeTimers();
+    const pending = speakResponse('x'.repeat(500), { ...settings, rate: 0.5 });
+
+    await vi.advanceTimersByTimeAsync(60);
+    expect(speechState.speak).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(speechState.stop).toHaveBeenCalledTimes(1);
+
+    speechState.active?.onDone?.();
+    await expect(pending).resolves.toBeUndefined();
+  });
+
+  it('stops the current engine when the adaptive timeout expires without a callback', async () => {
+    vi.useFakeTimers();
+    const pending = speakResponse('x'.repeat(500), { ...settings, rate: 0.5 }).catch((error) => error);
+
+    await vi.advanceTimersByTimeAsync(60);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(speechState.stop).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(120_000);
+    await expect(pending).resolves.toMatchObject({ message: expect.stringContaining('لم يستجب محرك تحويل النص إلى كلام') });
+    expect(speechState.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let an older timeout stop a newer utterance', async () => {
+    vi.useFakeTimers();
+    speechState.ignoreStopCallback = true;
+    speechState.holdSpeech = true;
+
+    const oldResponse = speakResponse('x'.repeat(500), { ...settings, rate: 0.5 }).catch((error) => error);
+    await vi.advanceTimersByTimeAsync(60);
+
+    speechState.maxSpeechInputLength = 1000;
+    const newResponse = speakResponse('x'.repeat(1000), { ...settings, rate: 0.5 });
+    await vi.advanceTimersByTimeAsync(60);
+    const newSpeech = speechState.active;
+    expect(speechState.speak).toHaveBeenCalledTimes(2);
+    const stopCallsBeforeOldTimeout = speechState.stop.mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(129_940);
+    await expect(oldResponse).resolves.toBeInstanceOf(Error);
+    const stopCallsAtOldTimeout = speechState.stop.mock.calls.length;
+    newSpeech?.onDone?.();
+    await expect(newResponse).resolves.toBeUndefined();
+    expect(stopCallsAtOldTimeout).toBe(stopCallsBeforeOldTimeout);
   });
 
   it('passes an installed Android voice identifier as voice, not language', async () => {
