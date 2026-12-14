@@ -19,4 +19,12 @@ describe('speech result handling', () => {
   it('normalizes Arabic spacing and diacritics without changing words', () => {
     expect(normalizeArabicTranscript('  مَرْحَبًا   يا   Gassar  ')).toBe('مرحبا يا Gassar');
   });
+
+  it('removes extended Arabic combining marks while preserving mixed text and numbers', () => {
+    expect(normalizeArabicTranscript('مُحَمَّدٌۖ قال: Hello ١٢٣، API_v2')).toBe('محمد قال: Hello ١٢٣، API_v2');
+  });
+
+  it('preserves Arabic punctuation and code-like text in RTL input', () => {
+    expect(normalizeArabicTranscript('  باللهجة: شُو الأخبار؟ `const x = 1;`  ')).toBe('باللهجة: شو الأخبار؟ `const x = 1;`');
+  });
 });

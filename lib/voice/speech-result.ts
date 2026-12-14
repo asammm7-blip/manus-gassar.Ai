@@ -19,7 +19,9 @@ export function appendTranscript(base: string, recognized: string): string {
 export function normalizeArabicTranscript(text: string): string {
   return text
     .normalize('NFC')
-    .replace(/[\u064B-\u065F\u0670]/g, '')
+    // Remove Arabic vowel/recitation marks only; keep punctuation, letters,
+    // Latin code, and digits unchanged in mixed-language transcripts.
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06ED]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
