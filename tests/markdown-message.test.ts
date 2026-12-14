@@ -62,6 +62,19 @@ describe('MarkdownMessage block parser', () => {
     expect(parts).toHaveLength(1);
     expect(parts[0]).toMatchObject({ kind: 'code' });
   });
+
+  it('preserves mixed Arabic, Latin identifiers, numbers, punctuation, and bidi controls', () => {
+    const mixed = '\u200Fواجهة API_v2: HTTP 200 — ٢٠٢٤\u200E؛ لا تغيّر الترتيب.';
+    expect(parseMarkdownParts(mixed)).toEqual([{ kind: 'text', value: mixed }]);
+  });
+
+  it('preserves Arabic table values and surrounding prose in source order', () => {
+    expect(parseMarkdownParts('قبل API_v2\n| الاسم | القيمة |\n| --- | ---: |\n| عنصر | ٢٠٢٤ |\nبعد HTTP 200')).toEqual([
+      { kind: 'text', value: 'قبل API_v2' },
+      { kind: 'table', headers: ['الاسم', 'القيمة'], alignments: ['left', 'right'], rows: [['عنصر', '٢٠٢٤']] },
+      { kind: 'text', value: 'بعد HTTP 200' },
+    ]);
+  });
 });
 
 describe('MarkdownMessage code block UI contract', () => {
@@ -97,5 +110,23 @@ describe('MarkdownMessage code block UI contract', () => {
     await copy.props.onPress();
     expect(ui.copy).toHaveBeenCalledWith(code);
     expect(ui.alert).toHaveBeenCalledWith('تم النسخ', 'تم نسخ كتلة الشيفرة');
+  });
+
+  it('keeps mixed Arabic prose RTL while code remains LTR beside an Arabic table', () => {
+    const tree = MarkdownMessage({
+      content: 'قبل API_v2\n| الاسم | القيمة |\n| --- | ---: |\n| عنصر | ٢٠٢٤ |\nبعد HTTP 200\n```js\nconst total = 42;\n```',
+      isDark: false,
+      color: '#202124',
+      fontSize: 14,
+      lineHeight: 20,
+    });
+    const all = nodes(tree);
+    const prose = all.find((node) => node.type === 'Text' && text(node) === 'قبل API_v2');
+    const tableValue = all.find((node) => node.type === 'Text' && text(node) === '٢٠٢٤');
+    const code = all.find((node) => node.type === 'Text' && text(node).includes('const total'));
+    expect(prose?.props.style).toEqual(expect.objectContaining({ writingDirection: 'rtl', textAlign: 'right' }));
+    expect(tableValue?.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ writingDirection: 'rtl', textAlign: 'right' })]));
+    expect(code?.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ writingDirection: 'ltr', textAlign: 'left' })]));
+    expect(text(tree)).toContain('بعد HTTP 200');
   });
 });
