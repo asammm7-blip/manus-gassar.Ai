@@ -1,14 +1,12 @@
 # حالة تسليم Gassar.AI — 13 ديسمبر 2026
 
-## تحديث التحقق — 13 ديسمبر 2026
+## تحديث التحقق — 14 ديسمبر 2026
 
-المصدر سُحب من GitHub حتى `e57925cf840b99bed18d3f6b8c2034bf21dd3da8` بطريقة fast-forward بلا تعارضات. أضيفت حالة تحميل وخطأ لاستعادة المحادثات، وحُسّن درج المحادثات لتأجيل فرز القائمة أثناء إغلاقه. يستخدم التطبيق Expo SDK 57 وReact Native وTypeScript و`llama.rn`.
+تم تثبيت خط أساس تحقق مصدرّي على SHA `58f8d5e4eed664b51364944c911637e65be12343` عند `2026-12-14T02:54:10Z` بعد تثبيت الاعتماديات المقفلة بأمر `pnpm install --frozen-lockfile --ignore-scripts`. اجتاز `pnpm verify`: TypeScript، و318 اختبار Vitest في 43 ملفاً، و40 اختبار مزامنة، وlint، وبناء الخادم (`dist/index.js` نحو 29.3 KB)، وفحص `git diff --check`.
 
-اجتاز `pnpm verify`: TypeScript، و296 اختبار Vitest في 42 ملفاً، و40 اختبار مزامنة، وlint، وبناء الخادم (`dist/index.js` نحو 29.3 KB)، وفحص `git diff --check`.
+ظهر تحذير غير حاجب من اختبار الجلسات: `OAuth server URL is not configured undefined`. لم يُخفَ التحذير ولم يفشل أي اختبار.
 
-لم يُنتج APK أو AAB ولم يُختبر جهاز Android؛ `ANDROID_HOME` و`ANDROID_SDK_ROOT` غير مضبوطين و`adb` غير متاح. بصمة Hermes السابقة تخص مصدر 12 ديسمبر وليست نتيجة بناء لهذه الدفعة. لم تُضف هذه التغييرات اعتماداً جديداً؛ ولم يُجر فحص `pnpm audit`.
-
-تقرير تفاصيل التحديث والحالات والأدلة والمخاطر والخطوات التالية: [`Gassar_AI_Navigation_State_Performance_AR.md`](audits/2026-12-13/Gassar_AI_Navigation_State_Performance_AR.md). تتحقق بوابة GitHub من تطابق SHA البعيد للفرع `main` مع الالتزام المحلي قبل اعتماد المزامنة.
+بعد نشر قفل مهمة التوثيق، أصبح SHA المزامنة البعيد المتحقق منه للفرع `main` هو `9d2cd41d1ab08199709d4155adb09901c2d1c0a1`. لم يُنتج APK أو AAB ولم يُختبر جهاز Android؛ `ANDROID_HOME` و`ANDROID_SDK_ROOT` غير مضبوطين و`adb` غير متاح. لا تثبت هذه النتيجة تشغيل Android الأصلي أو تكامل MySQL، وتبقى بوابتا Android وMySQL مفتوحتين وفق `docs/RELEASE_GATES.md` وطابور الوكلاء.
 
 ## سجل تسليم سابق — 16 نوفمبر 2026
 

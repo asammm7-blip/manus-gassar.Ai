@@ -12,6 +12,7 @@
   - `README.md`
   - `docs/DELIVERY_STATUS.md`
   - `docs/IMPLEMENTATION_STATUS.json`
+  - `agents/queue/GAI-20261214-02-status-baseline-update.md`
   - `agents/reports/agent-15/2026-12-14_run.md`
   - هذا القفل
 - **النطاق:** تثبيت نتيجة `pnpm verify` على SHA فعلي واحد، وتحديث سجلات خط الأساس دون تعديل كود التطبيق أو اختبارات Android.
