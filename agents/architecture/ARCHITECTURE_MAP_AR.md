@@ -1,8 +1,8 @@
 # الخريطة المعمارية الحية — Gassar.AI
 
 **المستودع:** `https://github.com/asammm7-blip/manus-gassar.Ai.git`
-**خط أساس الكود:** `main` عند `5cb3c57e318fac734952f2bf50dd4ffc21747587` بتاريخ 2026-12-14. لم تتغير ملفات التطبيق بين `e90bc24509f2befd257a4364c68b48cce10ed933` وهذا الخط.
-**التحقق:** نجح `pnpm verify` عند SHA خط الأساس: 297 اختباراً في 42 ملفاً و40 اختبار مزامنة، مع TypeScript وlint وبناء الخادم وفحص diff. لا يشمل ذلك Android أو MySQL.
+**خط أساس الكود المطابق:** `main` عند `50e9a949e2d7b8f05f185692f71a8aae01cb7963` بتاريخ 2026-12-15. تغيّرت ملفات تطبيق متعددة بعد خط التوثيق القديم `5cb3c57e318fac734952f2bf50dd4ffc21747587`؛ تفاصيلها أدناه.
+**التحقق:** نجح `pnpm verify` عند SHA خط الأساس: 332 اختباراً في 43 ملفاً و40 اختبار مزامنة، مع TypeScript وlint وبناء الخادم وفحص diff. لا يشمل ذلك Android أو MySQL. التزام قفل التوثيق اللاحق لا يغيّر مصدر التطبيق.
 
 ## 1. التقنية والشكل التنفيذي
 
@@ -25,11 +25,16 @@ flowchart TD
   LOCAL --> RT[src/ml/gguf-runtime.ts]
   RT --> NATIVE[src/ml/gguf-runtime.native.ts]
   NATIVE --> LLAMA[llama.rn / llama.cpp]
+  CX --> CHATVIEW[app/chat/[id].tsx]
+  CHATVIEW --> MDVIEW[components/markdown-message.tsx]
+  MDVIEW --> MDPARSER[src/chat/markdown-parser.ts]
 ```
 
 `ChatController` هو مالك دورة الإرسال والإلغاء والنتيجة والحفظ؛ الشاشة تعرض الحالة ولا ينبغي أن تصبح مالكة لسياسة التوجيه أو الحفظ. `request-builder` ينسق وضع الاتصال، سجل الرسائل، المرفقات والميزانية قبل تسليم الطلب إلى مسار سحابي أو محلي. `chat-repository` يعزل حفظ واستعادة محادثات التطبيق. `local-model-manager` يدير استيراد GGUF والتفعيل والتوليد والإيقاف والحذف، بينما عقد `gguf-runtime` يفصل TypeScript عن التنفيذ الأصلي. أي تغيير في شكل الرسالة أو وضع الاتصال أو عملية التوليد يتطلب مراجعة عقود controller/builder/repository معاً.
 
-مسار عرض رد المساعد مستقل عن منطق التوليد: `app/chat/[id].tsx` يمرر النص والإعدادات المرئية إلى `components/markdown-message.tsx`، الذي يفصل حالياً أسوار الشيفرة الثلاثية عن النص المحيط ويعرضها كبطاقات قابلة للنسخ. اتجاه النص العادي RTL واتجاه الشيفرة LTR. أي تحسين لتنسيق هذه البطاقات أو التمرير واختباراتها يملكه الوكيل 10؛ لا يستلزم تغيير `ChatController` أو مخزن المحادثة ما لم يظهر دليل منفصل.
+مسار عرض رد المساعد مستقل عن منطق التوليد: `app/chat/[id].tsx` يقرأ الرسائل/النسخة النشطة من الحالة ويمرر المحتوى والإعدادات المرئية إلى `MarkdownMessage`. يستدعي المكوّن `src/chat/markdown-parser.ts` لفصل النثر عن أسوار backtick/tilde (بما فيها الكتل غير المكتملة أثناء البث) وجداول GFM ذات المحاذاة والأنابيب المهروبة. النثر والخلايا العربية RTL، والشيفرة LTR في سطح تمرير أفقي مع نسخ القيمة الدقيقة. تغطي `tests/markdown-message.test.ts` المحلل وعقد العرض؛ لا تثبت الاختبارات مسار فشل النسخ أو فروق الثيم الفاتح/الداكن صراحة، كما لا تغني عن تحقق Android. ملكية تحسينات الواجهة للوكيل 10؛ لا يتغير عقد التوليد أو التخزين.
+
+المسار السحابي يمر عبر `lib/cloud-model-service.ts`، حيث يمتد الإلغاء والمهلة إلى قراءة جسم الاستجابة بما فيها JSON/أجسام الخطأ/البث. هذا ضمان على مستوى المصدر والاختبار المحلي فقط، ولا يثبت توافر المزود أو اتصالاً حياً.
 
 ## 3. تدفق المرفقات
 
@@ -46,11 +51,11 @@ flowchart LR
   INLINE --> MODEL
 ```
 
-مسؤولية قبول الملف وتطبيعه واستخراج المحتوى تقع في `attachment-service` و`document-extractor`؛ أما صلاحية إرسال نوع بعينه فتعود إلى عقد النموذج/المزود في `request-builder` وخدمة المزود. حفظ لقطة المرفق لا يثبت بقاء URI المؤقت بعد إعادة تشغيل النظام، وحذف رسالة يجب ألا يحذف ملف المستخدم الأصلي. يجب أن تتفق حدود الرفع والاستخراج والمحتوى inline، وأن تُختبر على Android الحقيقي قبل اعتبار دورة الملف مكتملة.
+مسؤولية قبول الملف وتطبيعه واستخراج المحتوى تقع في `attachment-service` و`document-extractor`؛ أما صلاحية إرسال نوع بعينه فتعود إلى عقد النموذج/المزود في `request-builder` وخدمة المزود. يضيف المستخرج علامة عربية عند قص النص بعد 240,000 حرف، ولا يضيفها عندما يساوي النص الحد؛ لا يثبت ذلك OCR للـPDF المصور أو ترتيب صفحات PDF. حفظ لقطة المرفق لا يثبت بقاء URI المؤقت بعد إعادة تشغيل النظام، وحذف رسالة يجب ألا يحذف ملف المستخدم الأصلي. يجب أن تتفق حدود الرفع والاستخراج والمحتوى inline، وأن تُختبر على Android الحقيقي قبل اعتبار دورة الملف مكتملة.
 
 ## 4. الصوت والخدمات الأصلية
 
-`app/voice/index.tsx` ينسق واجهة جلسة الصوت، و`expo-speech-recognition` للتعرف، و`lib/speech-engine-service.ts` لفحص المحركات، و`src/audio/*` لقدرات الوضع ومحرك المحادثة الصوتية الحية، و`lib/tts-service.ts` للنطق. حزمة `gassar-device-telemetry` تربط JavaScript بوحدة Android (`GassarDeviceTelemetryModule.kt`) وخدمات foreground، ومنها `GassarVoiceService.kt` و`GassarServerService.kt`. الربط بخدمة foreground لا يعني أن Kotlin ينفذ STT أو VAD أو Wake Word أو AEC/AGC؛ هذه القدرات لا تُنسب إلى النظام دون تطبيق واختبار صريح.
+`app/voice/index.tsx` ينسق واجهة جلسة الصوت، و`expo-speech-recognition` للتعرف، و`lib/speech-engine-service.ts` لفحص المحركات، و`src/audio/*` لقدرات الوضع ومحرك المحادثة الصوتية الحية، و`lib/tts-service.ts` للنطق. تعيد خدمة TTS القيم الافتراضية عند غياب/فراغ إعداد السرعة أو الصوت، وتستخدم مهلة تقديرية متناسبة مع طول المقطع ومعدل النطق مع حماية من مهلة قديمة؛ هذا مختبر مصدرياً وليس قياساً حقيقياً على Android. حزمة `gassar-device-telemetry` تربط JavaScript بوحدة Android (`GassarDeviceTelemetryModule.kt`) وخدمات foreground، ومنها `GassarVoiceService.kt` و`GassarServerService.kt`. الربط بخدمة foreground لا يعني أن Kotlin ينفذ STT أو VAD أو Wake Word أو AEC/AGC؛ هذه القدرات لا تُنسب إلى النظام دون تطبيق واختبار صريح.
 
 الخادم المحلي يمر من `app/local-server.tsx` إلى `lib/local-model-server.ts` و`lib/local-server-protocol.ts` ثم إلى مدير النموذج والجسر الأصلي. تتعامل خدمة Android مع الإشعار ودورة foreground وWakeLock/Overlay؛ نجاح اختبارات TypeScript لا يثبت سلامة الأذونات أو دورة الخدمة على جهاز.
 
@@ -84,4 +89,4 @@ flowchart LR
 
 ## 7. حدود الإثبات
 
-نجح `pnpm verify` في هذه الدورة على خط المصدر: TypeScript، 297 اختبار Vitest في 42 ملفاً، 40 اختبار مزامنة، lint، بناء الخادم و`git diff --check`. كما اجتازت لقطة التزام القفل فحوص المزامنة المصدرية. لا يوجد في هذه الدورة `eas build` أو Gradle assemble أو APK/AAB أو تثبيت/اختبار جهاز أو اختبار MySQL حي؛ تبقى هذه البوابات مفتوحة وفق `docs/RELEASE_GATES.md`.
+نجح `pnpm verify` على خط المصدر عند SHA `50e9a949e2d7b8f05f185692f71a8aae01cb7963`: TypeScript، 332 اختبار Vitest في 43 ملفاً، 40 اختبار مزامنة، lint، بناء الخادم و`git diff --check`. واجتازت لقطة التزام قفل التنسيق اللاحق فحوص المزامنة المصدرية. لا يوجد في هذه الدورة `eas build` أو Gradle assemble أو APK/AAB أو تثبيت/اختبار جهاز أو اختبار MySQL حي؛ تبقى هذه البوابات مفتوحة وفق `docs/RELEASE_GATES.md`.
