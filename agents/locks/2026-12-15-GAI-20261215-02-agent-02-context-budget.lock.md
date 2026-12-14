@@ -10,7 +10,7 @@
 - **الحالة:** `RELEASED`
 - **وقت التحرير:** `2026-12-15T01:08:30+03:00 Asia/Aden`
 - **سبب التحرير:** اكتمل التنفيذ والفحوص المصدرية؛ Android validation remains pending.
-- **SHA النهاية/الدفع:** `b8226154741ab616da8371bc2246554a8c517eee` على `origin/main`
+- **SHA النهاية/الدفع:** `910828d58fa5cfe52441d7232f2c3e071edcfd9` على `origin/main`
 - **الملفات المحجوزة:**
   - `src/chat/context-budget.ts`
   - `src/chat/request-builder.ts`
