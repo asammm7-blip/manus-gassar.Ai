@@ -70,8 +70,29 @@ describe('production per-model settings storage', () => {
     const queuedError = expect(queued).rejects.toThrow('محذوف');
     mocked.values.set('conversations', 'legacy'); await store.saveModelSettings('m', DEFAULT_MODEL_SETTINGS, 'local:B');
     const deletion = store.deleteModelSettingsNamespace('local:A'); gate.resolve(); await Promise.all([first, queuedError, deletion]);
+    await store.allowModelSettingsNamespaceRecreation('local:A');
     expect([...mocked.values.keys()].some(key => key.startsWith('gassar_model_settings_v2:local:A:'))).toBe(false);
     expect(mocked.values.has('gassar_model_settings_v2:local:B:m')).toBe(true); expect(mocked.values.get('conversations')).toBe('legacy');
+  });
+  it('only recreates a settings namespace after successful deletion and explicit activation', async () => {
+    const store = await import('@/lib/model-settings-storage');
+    await store.saveModelSettings('m', { ...DEFAULT_MODEL_SETTINGS, temperature: 0.2 }, 'local:A');
+    await store.deleteModelSettingsNamespace('local:A');
+    await expect(store.getModelSettings('m', 'local:A')).rejects.toThrow('محذوف');
+    await expect(store.saveModelSettings('m', DEFAULT_MODEL_SETTINGS, 'local:A')).rejects.toThrow('محذوف');
+
+    await store.allowModelSettingsNamespaceRecreation('local:A');
+    expect(await store.getModelSettings('m', 'local:A')).toEqual(DEFAULT_MODEL_SETTINGS);
+    await store.saveModelSettings('m', { ...DEFAULT_MODEL_SETTINGS, temperature: 0.4 }, 'local:A');
+    expect((await store.getModelSettings('m', 'local:A')).temperature).toBe(0.4);
+  });
+  it('keeps a settings namespace tombstoned when namespace removal fails', async () => {
+    const store = await import('@/lib/model-settings-storage');
+    mocked.values.set('gassar_model_settings_v2:local:A:m', JSON.stringify(DEFAULT_MODEL_SETTINGS));
+    mocked.storage.removeItem.mockRejectedValueOnce(new Error('disk'));
+    await expect(store.deleteModelSettingsNamespace('local:A')).rejects.toThrow('disk');
+    await expect(store.allowModelSettingsNamespaceRecreation('local:A')).rejects.toThrow('اكتمال حذفه');
+    await expect(store.getModelSettings('m', 'local:A')).rejects.toThrow('محذوف');
   });
   it('activation cannot read a later namespace; late settings read/save never mutates B', async () => {
     const activation = deferred<void>(); const reading = deferred<typeof DEFAULT_MODEL_SETTINGS>(); const saving = deferred<void>();

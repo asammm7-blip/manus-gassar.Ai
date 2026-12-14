@@ -3,7 +3,8 @@
 - **Task ID:** `GAI-20261214-21`
 - **المالك:** الوكيل 11 — الإعدادات
 - **الأولوية:** `P2` — إعادة استخدام نطاق الحساب بعد الحذف متعذرة لإعدادات النموذج رغم السماح بها في مخزن المحادثة.
-- **الحالة:** `IN_PROGRESS`
+- **الحالة:** `IMPLEMENTED_SOURCE_TESTED` — تحقق Android يظل يدوياً ومعلّقاً.
+- **حالة Android:** `ANDROID_VALIDATION_PENDING` — لم يُبن التطبيق ولم يُختبر على جهاز.
 - **SHA البداية:** `8e2c18f784f87d928ce4947dd64bd233f71629b1`
 - **القفل:** `agents/locks/2026-12-14-GAI-20261214-21-agent-11-model-settings-recreation.lock.md`
 - **قفل التكامل:** `agents/locks/2026-12-14-GAI-20261214-21-main-integration.lock.md`
@@ -25,3 +26,7 @@
 3. العمليات القديمة المؤجلة لا تعيد إحياء بيانات الإعدادات، بينما القراءة/الكتابة الجديدة بعد إعادة التفعيل تعمل وتستخدم افتراضيات نظيفة.
 4. تنجح الاختبارات المستهدفة و`pnpm verify` و`git diff --check`.
 5. يبقى تحقق Android يدوياً وغير منفذ.
+
+## التحقق المصدرّي
+
+نجح `pnpm exec vitest run tests/chat-stage02-contracts.test.ts` (24 اختباراً)، و`pnpm verify` (326 اختبار Vitest في 43 ملفاً، و40 اختبار مزامنة، وفحوص TypeScript وlint وبناء الخادم و`git diff --check`). لم يُنفذ بناء Android أو APK/AAB أو تحقق جهاز.

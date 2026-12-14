@@ -5,7 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { localModelManager, type LocalModel } from './local-model-manager';
 import { cloudModelService } from './cloud-model-service';
 import { authService } from './auth-service';
-import { getModelSettings, saveModelSettings } from './model-settings-storage';
+import { allowModelSettingsNamespaceRecreation, getModelSettings, saveModelSettings } from './model-settings-storage';
 import { clearChatDrafts } from './chat-drafts';
 import { ChatRepository, type DataIdentity } from '@/src/chat/chat-repository';
 import { ChatController } from '@/src/chat/chat-controller';
@@ -26,7 +26,10 @@ function makeController() {
     cancelLocal: () => localModelManager.stopGeneration(),
     persistAttachments: (attachments, shouldCommit) => persistAttachmentFiles(attachments, { fileSystem: FileSystem, idFactory: Crypto.randomUUID, shouldCommit }),
     cleanupAttachments: async currentData => { await cleanupOrphanedAttachmentFiles({ fileSystem: FileSystem, storage: AsyncStorage, currentData }); },
-    readSettings: (id, namespace) => getModelSettings(id, namespace),
+    readSettings: async (id, namespace) => {
+      await allowModelSettingsNamespaceRecreation(namespace);
+      return getModelSettings(id, namespace);
+    },
     saveSettings: (id, settings, namespace) => saveModelSettings(id, settings, namespace),
     generate: async (request, signal, onDelta) => {
       if (signal.aborted) throw new Error('cancelled');

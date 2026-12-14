@@ -15,7 +15,7 @@
   - `agents/queue/GAI-20261214-21-model-settings-namespace-recreation.md`
   - `agents/locks/2026-12-14-GAI-20261214-21-agent-11-model-settings-recreation.lock.md`
   - `agents/locks/2026-12-14-GAI-20261214-21-main-integration.lock.md`
-  - `agents/reports/agent-11/2026-12-14_run.md`
+  - `agents/reports/agent-11/2026-12-14_run-2.md`
 - **الدليل:** `deleteModelSettingsNamespace` يضيف tombstone للنطاق دون واجهة إعادة تفعيل بعد نجاح الحذف؛ يسجل ذلك رفض كل قراءات/كتابات النطاق مدى الحياة. مهمة التخزين المقابلة تسمح بإعادة إنشاء النطاق بعد حذف ناجح.
 - **النطاق والضوابط:** بوابة إعادة تفعيل صريحة بعد نجاح الإزالة، وربطها بقراءة إعدادات النموذج، واختبارات مصدرية للحذف/إعادة التفعيل والفشل. لا تغيير لمخزن الهوية أو المصادقة أو أسرار أو بيانات إنتاجية، ولا بناء Android/APK/AAB.
 - **قفل التكامل:** حجز حصري مؤقت للنشر إلى `main` لهذه المهمة فقط، وفق `docs/GITHUB_SYNC.md`؛ لا يدمج عملاً آخر ولا يستخدم force-push.

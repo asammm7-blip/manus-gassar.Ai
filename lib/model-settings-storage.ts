@@ -3,6 +3,8 @@ import { DEFAULT_MODEL_SETTINGS, modelSettingsSchema, type ModelSettings } from 
 const keyFor = (id: string, namespace: string) => `gassar_model_settings_v2:${namespace}:${encodeURIComponent(id)}`;
 const queues = new Map<string, Promise<unknown>>();
 const deleted = new Set<string>();
+const deletionGeneration = new Map<string, number>();
+const completedDeletionGeneration = new Map<string, number>();
 function serial<T>(namespace: string, operation: () => Promise<T>): Promise<T> {
   const task = (queues.get(namespace) ?? Promise.resolve()).catch(() => undefined).then(operation);
   queues.set(namespace, task); return task;
@@ -33,9 +35,23 @@ export function deleteModelSettings(modelId: string, namespace = 'guest'): Promi
 export function resetModelSettings(modelId: string, namespace = 'guest'): Promise<void> { return saveModelSettings(modelId, getDefaultSettings(), namespace); }
 export function deleteModelSettingsNamespace(namespace: string): Promise<void> {
   deleted.add(namespace); // Fence queued/new saves before waiting for an in-flight storage write.
+  const generation = (deletionGeneration.get(namespace) ?? 0) + 1;
+  deletionGeneration.set(namespace, generation);
   return serial(namespace, async () => {
     const keys = await AsyncStorage.getAllKeys();
     for (const key of keys.filter(k => k.startsWith(`gassar_model_settings_v2:${namespace}:`))) await AsyncStorage.removeItem(key);
+    if (deletionGeneration.get(namespace) === generation) completedDeletionGeneration.set(namespace, generation);
+  });
+}
+export function allowModelSettingsNamespaceRecreation(namespace: string): Promise<void> {
+  return serial(namespace, async () => {
+    if (!deleted.has(namespace)) return;
+    const generation = deletionGeneration.get(namespace);
+    if (generation === undefined || completedDeletionGeneration.get(namespace) !== generation)
+      throw new Error('لا يمكن إعادة تفعيل نطاق الإعدادات قبل اكتمال حذفه');
+    deleted.delete(namespace);
+    deletionGeneration.delete(namespace);
+    completedDeletionGeneration.delete(namespace);
   });
 }
 export function getDefaultSettings(): ModelSettings { return { ...DEFAULT_MODEL_SETTINGS }; }
