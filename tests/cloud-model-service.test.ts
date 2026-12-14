@@ -96,17 +96,20 @@ describe('CloudModelService', () => {
   it('retries a transient 503 with exponential backoff and then succeeds', async () => {
     vi.useFakeTimers();
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    const signal = new AbortController().signal;
+    const removeListener = vi.spyOn(signal, 'removeEventListener');
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: { message: 'temporarily unavailable' } }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'نجح بعد المحاولة' }] } }] }) });
     vi.stubGlobal('fetch', fetchMock);
 
-    const pending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'retry' });
+    const pending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'retry', signal });
     await vi.advanceTimersByTimeAsync(499);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     await expect(pending).resolves.toBe('نجح بعد المحاولة');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function));
   });
 
   it('retries a network failure but never retries a 403 access error', async () => {
@@ -201,5 +204,84 @@ describe('stage02 historic attachment payload integration', () => {
     const rejected = expect(pending).rejects.toThrow('انتهت مهلة الاتصال');
     await vi.advanceTimersByTimeAsync(1_000);
     await rejected;
+  });
+
+  it('keeps the timeout active while reading a successful response body', async () => {
+    vi.useFakeTimers();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('fixture-key-not-real');
+    const sourceSignal = new AbortController().signal;
+    const removeListener = vi.spyOn(sourceSignal, 'removeEventListener');
+    let requestSignal: AbortSignal | undefined;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal as AbortSignal | undefined;
+      return { ok: true, json: () => new Promise<never>(() => undefined) } as unknown as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'stalled body', signal: sourceSignal, timeoutMs: 1_000 });
+    const rejected = expect(pending).rejects.toThrow('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await rejected;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(requestSignal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function));
+  });
+
+  it('keeps the timeout active while reading an error response body', async () => {
+    vi.useFakeTimers();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('fixture-key-not-real');
+    let requestSignal: AbortSignal | undefined;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal as AbortSignal | undefined;
+      return { ok: false, status: 503, json: () => new Promise<never>(() => undefined) } as unknown as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'stalled error body', timeoutMs: 1_000 });
+    const rejected = expect(pending).rejects.toThrow('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await rejected;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(requestSignal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('aborts body consumption when the caller cancels after response headers', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('fixture-key-not-real');
+    const controller = new AbortController();
+    let requestSignal: AbortSignal | undefined;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal as AbortSignal | undefined;
+      return { ok: true, json: () => new Promise<never>(() => undefined) } as unknown as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'abort body', signal: controller.signal, timeoutMs: 60_000 });
+    const rejected = expect(pending).rejects.toThrow('تم إلغاء طلب النموذج السحابي');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await rejected;
+
+    expect(requestSignal?.aborted).toBe(true);
+  });
+
+  it('clears the timeout and source abort listener after consuming a response body', async () => {
+    vi.useFakeTimers();
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('fixture-key-not-real');
+    const sourceSignal = new AbortController().signal;
+    const removeListener = vi.spyOn(sourceSignal, 'removeEventListener');
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: 'body consumed' }] } }] }),
+    })));
+
+    await expect(new CloudModelService().generateResponse({ provider: 'gemini', model: 'fixture-model', userMessage: 'cleanup', signal: sourceSignal, timeoutMs: 5_000 }))
+      .resolves.toBe('body consumed');
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function));
   });
 });

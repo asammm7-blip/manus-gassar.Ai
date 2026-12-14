@@ -228,9 +228,15 @@ async function waitBeforeRetry(attempt: number, signal?: AbortSignal): Promise<v
   if (signal?.aborted) throw new Error('تم إلغاء طلب النموذج السحابي.');
   const delay = Math.min(4_000, 500 * (2 ** attempt));
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, delay);
+    let timer: ReturnType<typeof setTimeout>;
+    const cleanup = () => signal?.removeEventListener('abort', abort);
+    timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, delay);
     const abort = () => {
       clearTimeout(timer);
+      cleanup();
       reject(new Error('تم إلغاء طلب النموذج السحابي.'));
     };
     signal?.addEventListener('abort', abort, { once: true });
@@ -249,27 +255,57 @@ async function parseError(response: Response, provider: CloudProvider): Promise<
   return new CloudProviderError(provider, code, accessMessage(provider, code, response.status, detail), response.status);
 }
 
-async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<Response> {
+interface TimedFetchResponse {
+  response: Response;
+  signal: AbortSignal;
+  run<T>(operation: Promise<T>): Promise<T>;
+  dispose(): void;
+}
+
+async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): Promise<TimedFetchResponse> {
   const boundedTimeout = Math.max(1_000, Math.min(timeoutMs, 120_000));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const controller = new AbortController();
   const sourceSignal = init.signal;
-  const abortFromSource = () => controller.abort();
-  if (sourceSignal?.aborted) controller.abort();
-  else sourceSignal?.addEventListener('abort', abortFromSource, { once: true });
-  try {
-    return await Promise.race([
-      fetch(input, { ...init, signal: controller.signal }),
-      new Promise<Response>((_, reject) => {
-        timer = setTimeout(() => {
-          controller.abort();
-          reject(new Error('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي.'));
-        }, boundedTimeout);
-      }),
-    ]);
-  } finally {
+  const timeoutError = new Error('انتهت مهلة الاتصال بمزود الذكاء الاصطناعي.');
+  const abortError = new Error('تم إلغاء طلب النموذج السحابي.');
+  let rejectTimeout!: (error: Error) => void;
+  let rejectAbort!: (error: Error) => void;
+  const timeoutPromise = new Promise<never>((_, reject) => { rejectTimeout = reject; });
+  const abortPromise = new Promise<never>((_, reject) => { rejectAbort = reject; });
+  let disposed = false;
+  const abortFromSource = () => {
+    controller.abort();
+    rejectAbort(abortError);
+  };
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
     if (timer) clearTimeout(timer);
     sourceSignal?.removeEventListener('abort', abortFromSource);
+  };
+  if (sourceSignal?.aborted) abortFromSource();
+  else sourceSignal?.addEventListener('abort', abortFromSource, { once: true });
+  timer = setTimeout(() => {
+    controller.abort();
+    rejectTimeout(timeoutError);
+  }, boundedTimeout);
+  let returnedResponse = false;
+  try {
+    const response = await Promise.race([
+      fetch(input, { ...init, signal: controller.signal }),
+      timeoutPromise,
+      abortPromise,
+    ]);
+    returnedResponse = true;
+    return {
+      response,
+      signal: controller.signal,
+      run: <T,>(operation: Promise<T>) => Promise.race([operation, timeoutPromise, abortPromise]),
+      dispose,
+    };
+  } finally {
+    if (!returnedResponse) dispose();
   }
 }
 
@@ -357,10 +393,15 @@ export class CloudModelService {
     }
 
     try {
-      const response = await fetchWithTimeout(url, { method: 'GET', headers }, 15_000);
-      if (response.ok) return { ok: true, provider, model: selectedModel };
-      const error = await parseError(response, provider);
-      return { ok: false, provider, model: selectedModel, code: error.code, status: error.status, message: error.message };
+      const request = await fetchWithTimeout(url, { method: 'GET', headers }, 15_000);
+      try {
+        const response = request.response;
+        if (response.ok) return { ok: true, provider, model: selectedModel };
+        const error = await request.run(parseError(response, provider));
+        return { ok: false, provider, model: selectedModel, code: error.code, status: error.status, message: error.message };
+      } finally {
+        request.dispose();
+      }
     } catch (error) {
       if (error instanceof CloudProviderError) return { ok: false, provider, model: selectedModel, code: error.code, status: error.status, message: error.message };
       return { ok: false, provider, model: selectedModel, code: 'network', message: error instanceof Error ? error.message : 'تعذر الوصول إلى مزود الخدمة.' };
@@ -403,7 +444,7 @@ export class CloudModelService {
       parts: [{ text: message.content }, ...(message.attachments || []).map(a => ({ inlineData: { mimeType: a.mimeType, data: a.base64 } }))],
     }));
     const operation = options.onDelta ? 'streamGenerateContent?alt=sse' : 'generateContent?';
-    const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:${operation}`, {
+    const request = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(options.model)}:${operation}`, {
       method: 'POST',
       signal: options.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -426,26 +467,31 @@ export class CloudModelService {
         },
       }),
     }, options.timeoutMs);
-    if (!response.ok) throw await parseError(response, 'gemini');
-    if (options.onDelta && response.body) {
-      let text = ''; let reasoning = '';
-      await readSse(response, (event) => {
-        const parts = event.candidates?.[0]?.content?.parts || [];
-        for (const part of parts) {
-          const value = part.text || '';
-          if (part.thought) { reasoning += value; options.onDelta?.({ reasoning: value }); }
-          else { text += value; options.onDelta?.({ text: value }); }
-        }
-      }, options.signal, options.timeoutMs);
-      if (!text.trim()) throw new Error('لم يرجع Gemini نصاً صالحاً');
+    try {
+      const response = request.response;
+      if (!response.ok) throw await request.run(parseError(response, 'gemini'));
+      if (options.onDelta && response.body) {
+        let text = ''; let reasoning = '';
+        await request.run(readSse(response, (event) => {
+          const parts = event.candidates?.[0]?.content?.parts || [];
+          for (const part of parts) {
+            const value = part.text || '';
+            if (part.thought) { reasoning += value; options.onDelta?.({ reasoning: value }); }
+            else { text += value; options.onDelta?.({ text: value }); }
+          }
+        }, request.signal, options.timeoutMs));
+        if (!text.trim()) throw new Error('لم يرجع Gemini نصاً صالحاً');
+        return makeGenerationResult(text, reasoning);
+      }
+      const data = await request.run(response.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const text = parts.filter((part) => !part.thought).map((part) => part.text || '').join('').trim();
+      const reasoning = parts.filter((part) => part.thought).map((part) => part.text || '').join('').trim();
+      if (!text) throw new Error('لم يرجع Gemini نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
+    } finally {
+      request.dispose();
     }
-    const data = await response.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
-    const parts = data.candidates?.[0]?.content?.parts || [];
-    const text = parts.filter((part) => !part.thought).map((part) => part.text || '').join('').trim();
-    const reasoning = parts.filter((part) => part.thought).map((part) => part.text || '').join('').trim();
-    if (!text) throw new Error('لم يرجع Gemini نصاً صالحاً');
-    return makeGenerationResult(text, reasoning);
   }
 
 
@@ -463,28 +509,33 @@ export class CloudModelService {
       })),
       { role: 'user', content: [{ type: 'input_text', text: options.userMessage }, ...(options.attachments || []).filter((a) => a.type === 'image').map((a) => ({ type: 'input_image', image_url: `data:${a.mimeType};base64,${a.base64}` }))] },
     ];
-    const response = await fetchWithTimeout('https://api.openai.com/v1/responses', {
+    const request = await fetchWithTimeout('https://api.openai.com/v1/responses', {
       method: 'POST', signal: options.signal,
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: options.model, input, max_output_tokens: options.maxOutputTokens ?? 2048, ...(options.thinking ? { reasoning: { effort: 'high' } } : {}), ...(options.onDelta ? { stream: true } : {}) }),
     }, options.timeoutMs);
-    if (!response.ok) throw await parseError(response, 'openai');
-    if (options.onDelta && response.body) {
-      let text = ''; let reasoning = '';
-      await readSse(response, (event) => {
-        const value = event.delta || event.output_text?.delta || event.text || '';
-        if (event.type?.includes('reasoning')) { reasoning += value; options.onDelta?.({ reasoning: value }); }
-        else if (value) { text += value; options.onDelta?.({ text: value }); }
-      }, options.signal, options.timeoutMs);
-      if (!text.trim()) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
+    try {
+      const response = request.response;
+      if (!response.ok) throw await request.run(parseError(response, 'openai'));
+      if (options.onDelta && response.body) {
+        let text = ''; let reasoning = '';
+        await request.run(readSse(response, (event) => {
+          const value = event.delta || event.output_text?.delta || event.text || '';
+          if (event.type?.includes('reasoning')) { reasoning += value; options.onDelta?.({ reasoning: value }); }
+          else if (value) { text += value; options.onDelta?.({ text: value }); }
+        }, request.signal, options.timeoutMs));
+        if (!text.trim()) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
+        return makeGenerationResult(text, reasoning);
+      }
+      const data = await request.run(response.json()) as { output_text?: string; output?: { type?: string; summary?: { text?: string }[]; content?: { type?: string; text?: string }[] }[] };
+      const output = data.output || [];
+      const text = data.output_text?.trim() || output.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text || '').join('').trim();
+      const reasoning = output.filter((item) => item.type === 'reasoning').flatMap((item) => item.summary || []).map((item) => item.text || '').join('\n').trim();
+      if (!text) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
+    } finally {
+      request.dispose();
     }
-    const data = await response.json() as { output_text?: string; output?: { type?: string; summary?: { text?: string }[]; content?: { type?: string; text?: string }[] }[] };
-    const output = data.output || [];
-    const text = data.output_text?.trim() || output.flatMap((item) => item.content || []).filter((part) => part.type === 'output_text').map((part) => part.text || '').join('').trim();
-    const reasoning = output.filter((item) => item.type === 'reasoning').flatMap((item) => item.summary || []).map((item) => item.text || '').join('\n').trim();
-    if (!text) throw new Error('لم يرجع OpenAI Responses نصاً صالحاً');
-    return makeGenerationResult(text, reasoning);
   }
 
   private async generateOpenAI(apiKey: string, options: CloudGenerationOptions, endpoint = 'https://api.openai.com/v1/chat/completions'): Promise<string | CloudGenerationResult> {
@@ -502,7 +553,7 @@ export class CloudModelService {
         : message.content })),
       { role: 'user', content: options.attachments?.some((attachment) => attachment.type === 'image') ? userContent : options.userMessage },
     ];
-    const response = await fetchWithTimeout(endpoint, {
+    const request = await fetchWithTimeout(endpoint, {
       method: 'POST',
       signal: options.signal,
       headers: {
@@ -519,24 +570,29 @@ export class CloudModelService {
         ...(options.onDelta ? { stream: true } : {}),
       }),
     }, options.timeoutMs);
-    if (!response.ok) throw await parseError(response, options.provider);
-    if (options.onDelta && response.body) {
-      let text = ''; let reasoning = '';
-      await readSse(response, (event) => {
-        const delta = event.choices?.[0]?.delta || {};
-        const value = delta.content || '';
-        const thought = delta.reasoning_content || delta.reasoning || '';
-        if (value) { text += value; options.onDelta?.({ text: value }); }
-        if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
-      }, options.signal, options.timeoutMs);
-      if (!text.trim()) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
-      return makeGenerationResult(text, reasoning);
+    try {
+      const response = request.response;
+      if (!response.ok) throw await request.run(parseError(response, options.provider));
+      if (options.onDelta && response.body) {
+        let text = ''; let reasoning = '';
+        await request.run(readSse(response, (event) => {
+          const delta = event.choices?.[0]?.delta || {};
+          const value = delta.content || '';
+          const thought = delta.reasoning_content || delta.reasoning || '';
+          if (value) { text += value; options.onDelta?.({ text: value }); }
+          if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
+        }, request.signal, options.timeoutMs));
+        if (!text.trim()) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
+        return makeGenerationResult(text, reasoning);
+      }
+      const data = await request.run(response.json()) as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
+      const message = data.choices?.[0]?.message;
+      const text = message?.content?.trim();
+      if (!text) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
+      return makeGenerationResult(text, message?.reasoning_content);
+    } finally {
+      request.dispose();
     }
-    const data = await response.json() as { choices?: { message?: { content?: string; reasoning_content?: string } }[] };
-    const message = data.choices?.[0]?.message;
-    const text = message?.content?.trim();
-    if (!text) throw new Error(`لم يرجع ${providerLabels[options.provider]} نصاً صالحاً`);
-    return makeGenerationResult(text, message?.reasoning_content);
   }
 
   private async generateAnthropic(apiKey: string, options: CloudGenerationOptions): Promise<string | CloudGenerationResult> {
@@ -547,7 +603,7 @@ export class CloudModelService {
         source: { type: 'base64', media_type: attachment.mimeType, data: attachment.base64 },
       })),
     ];
-    const response = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
+    const request = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       signal: options.signal,
       headers: {
@@ -571,23 +627,28 @@ export class CloudModelService {
         ...(options.onDelta ? { stream: true } : {}),
       }),
     }, options.timeoutMs);
-    if (!response.ok) throw await parseError(response, 'anthropic');
-    if (options.onDelta && response.body) {
-      let text = ''; let reasoning = '';
-      await readSse(response, (event) => {
-        const value = event.delta?.text || event.content_block?.text || '';
-        const thought = event.delta?.thinking || event.content_block?.thinking || '';
-        if (value) { text += value; options.onDelta?.({ text: value }); }
-        if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
-      }, options.signal, options.timeoutMs);
-      if (!text.trim()) throw new Error('لم يرجع Claude نصاً صالحاً');
+    try {
+      const response = request.response;
+      if (!response.ok) throw await request.run(parseError(response, 'anthropic'));
+      if (options.onDelta && response.body) {
+        let text = ''; let reasoning = '';
+        await request.run(readSse(response, (event) => {
+          const value = event.delta?.text || event.content_block?.text || '';
+          const thought = event.delta?.thinking || event.content_block?.thinking || '';
+          if (value) { text += value; options.onDelta?.({ text: value }); }
+          if (thought) { reasoning += thought; options.onDelta?.({ reasoning: thought }); }
+        }, request.signal, options.timeoutMs));
+        if (!text.trim()) throw new Error('لم يرجع Claude نصاً صالحاً');
+        return makeGenerationResult(text, reasoning);
+      }
+      const data = await request.run(response.json()) as { content?: { type?: string; text?: string; thinking?: string }[] };
+      const text = data.content?.filter((part) => part.type === 'text').map((part) => part.text || '').join('').trim();
+      const reasoning = data.content?.filter((part) => part.type === 'thinking').map((part) => part.thinking || part.text || '').join('\n').trim();
+      if (!text) throw new Error('لم يرجع Claude نصاً صالحاً');
       return makeGenerationResult(text, reasoning);
+    } finally {
+      request.dispose();
     }
-    const data = await response.json() as { content?: { type?: string; text?: string; thinking?: string }[] };
-    const text = data.content?.filter((part) => part.type === 'text').map((part) => part.text || '').join('').trim();
-    const reasoning = data.content?.filter((part) => part.type === 'thinking').map((part) => part.thinking || part.text || '').join('\n').trim();
-    if (!text) throw new Error('لم يرجع Claude نصاً صالحاً');
-    return makeGenerationResult(text, reasoning);
   }
 }
 
