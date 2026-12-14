@@ -80,7 +80,7 @@ describe('tts-service cancellation', () => {
   });
 
   it('preserves Arabic combining marks and emoji graphemes across long-response chunks', async () => {
-    const text = `${'هذا نَصٌّ عربيٌّ طويلٌ. '.repeat(24)}الرمز 👩🏽‍💻 ثم 👨‍👩‍👧‍👦`;
+    const text = `${'هذا نَصٌّ عربيٌّ طويلٌ. '.repeat(24)}الرمز 👩🏽‍💻 and family 👨‍👩‍👧‍👦`;
     speechState.autoComplete = true;
 
     await speakResponse(text, settings);
@@ -89,6 +89,7 @@ describe('tts-service cancellation', () => {
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks.join('')).toBe(text);
     expect(chunks.every((chunk) => chunk.length <= 500)).toBe(true);
+    expect(chunks.slice(0, -1).every((chunk) => /[.!؟。！\n\s]$/u.test(chunk))).toBe(true);
     expect(chunks.some((chunk) => /^\p{M}/u.test(chunk))).toBe(false);
     for (const chunk of chunks) {
       for (let index = 0; index < chunk.length; index += 1) {
