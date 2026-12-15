@@ -119,7 +119,7 @@ class GassarVoiceService : Service() {
       .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
       .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
       .build()
-    if (Build.VERSION.SDK_INT >= 26) {
+    return if (Build.VERSION.SDK_INT >= 26) {
       val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
         .setAudioAttributes(attributes)
         .setAcceptsDelayedFocusGain(false)
