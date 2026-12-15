@@ -264,7 +264,7 @@ export class ChatController {
     const owns = () => this.operation === op && this.epoch === op.epoch && !!this.state.store.byId[c.id] && !op.abort.signal.aborted;
     try {
       const request = await buildRequest({ mode: this.state.connectionMode, model: this.state.activeModel, settings: this.state.modelSettings, target,
-        before: c.messages.slice(0, index), reader: this.deps.reader, progress: input.progress, features: input.features }); op.route = request.route;
+        before: c.messages.slice(0, index), reader: this.deps.reader, progress: input.progress, features: input.features, signal: op.abort.signal }); op.route = request.route;
       if (request.budgetWarnings.length && op.epoch === this.epoch) this.set({ notice: request.budgetWarnings.join(' ') });
       if (!owns()) return { status: 'cancelled', accepted: false, reason: 'ألغي الطلب قبل الإرسال.' };
       const originalAttachments = target.attachments;
