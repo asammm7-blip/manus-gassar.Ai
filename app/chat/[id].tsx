@@ -444,7 +444,7 @@ export default function ChatScreen() {
         },
       ]}
     >
-      {message.role === 'assistant' && attachmentProgress && (
+      {message.role === 'assistant' && message.generationStatus === 'pending' && attachmentProgress && (
         <View style={[styles.attachmentProgress, {
           width: '100%',
           maxWidth: '100%',
