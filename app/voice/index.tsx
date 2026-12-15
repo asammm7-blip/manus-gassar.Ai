@@ -65,7 +65,14 @@ export default function VoiceScreen() {
     if (Platform.OS !== 'android' || nativeVoiceServiceStartedRef.current) return;
     const native = await import('gassar-device-telemetry');
     if (!isCurrent()) return;
-    await native.startVoiceService(sessionId);
+    try {
+      await native.startVoiceService(sessionId);
+    } catch (error) {
+      // The bridge can time out after Android accepted the start request.
+      // Stop unconditionally because the JS started flag is not set yet.
+      try { await native.stopVoiceService(); } catch { /* best-effort startup rollback */ }
+      throw error;
+    }
     if (!isCurrent()) {
       // The user may cancel while Android is starting the foreground service.
       // Stop it here because the normal cancellation path may have run before
