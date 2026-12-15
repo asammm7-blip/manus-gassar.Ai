@@ -220,7 +220,7 @@ function decodeXmlEntities(value: string): string {
 
 function xmlText(xml: string, textTag: 'w:t' | 'a:t'): string {
   const tag = textTag.replace(':', '\\:');
-  const textPattern = new RegExp(\`<\${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\\/\${tag}>\`, 'gi');
+  const textPattern = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'gi');
   const paragraphs = xml
     .split(/<(?:(?:w|a):p)(?:\s[^>]*)?>/i)
     .slice(1)
