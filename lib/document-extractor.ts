@@ -252,7 +252,7 @@ function validateOfficeArchiveExpansion(base64: string): Uint8Array {
       if (expandedBytes > MAX_DOCUMENT_EXPANDED_BYTES) throw new Error('Office archive expands beyond the safe limit');
       cursor += 46 + nameLength + extraLength + commentLength;
     }
-    if (cursor !== directoryEnd) throw new Error('Invalid ZIP entry lengths');
+    if (cursor > directoryEnd) throw new Error('Invalid ZIP entry lengths');
     return bytes;
   } catch {
     throw new Error('تعذر فحص أرشيف Office؛ قد يكون تالفاً أو محمياً، أو يتجاوز حد التوسّع الآمن 64 MB.');
