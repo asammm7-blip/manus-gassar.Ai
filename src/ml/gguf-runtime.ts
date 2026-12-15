@@ -47,7 +47,8 @@ export interface GgufContext {
       xtc_probability?: number;
       stop?: string[];
       jinja?: boolean;
-      tools?: unknown[];
+      /** llama.rn serializes this JSON-compatible object before native completion. */
+      tools?: object;
       parallel_tool_calls?: boolean;
       chat_template?: string;
       chat_template_kwargs?: GgufChatTemplateKwargs;

@@ -68,7 +68,7 @@ export interface LocalGenerationOptions {
   nPredict?: number;
   history?: { role: 'user' | 'assistant'; content: string | GgufContentPart[] }[];
   userContent?: string | GgufContentPart[];
-  tools?: unknown[];
+  tools?: object;
   parallelToolCalls?: boolean;
   chatTemplate?: string;
   chatTemplateKwargs?: Record<string, unknown>;
