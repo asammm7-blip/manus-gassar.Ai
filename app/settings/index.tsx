@@ -851,18 +851,7 @@ export default function SettingsScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نمط الصوت</Text>
-            <View style={styles.choiceRow}>
-              {[
-                { id: 'system', label: 'اختيار النظام' },
-                { id: 'male', label: 'ذكر' },
-                { id: 'female', label: 'أنثى' },
-              ].map((gender) => (
-                <TouchableOpacity key={gender.id} style={[styles.choice, { backgroundColor: ttsGender === gender.id ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveSpeechPreferences({ gender: gender.id as 'male' | 'female' | 'system' })}>
-                  <Text style={{ color: ttsGender === gender.id ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{gender.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>اختيار الصوت الفعلي يتم من قائمة الأصوات المثبتة أدناه؛ لا يعرض التطبيق تفضيل ذكر/أنثى غير مضمون من محرك Android.</Text>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نوع الصوت</Text>
             <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تظهر هنا الأصوات المثبتة فعلياً في محرك Android المختار.</Text>
             <TouchableOpacity
@@ -883,7 +872,7 @@ export default function SettingsScreen() {
               <View style={styles.choiceRow}>
                 {[
                   { id: 'default', label: 'افتراضي (محرك Android)' },
-                  ...availableTtsVoices.map((voice) => ({
+                  ...availableTtsVoices.filter((voice) => !voice.language || voice.language.toLowerCase().startsWith(ttsLanguage.slice(0, 2).toLowerCase())).map((voice) => ({
                     id: voice.identifier,
                     label: `${voice.name || voice.identifier}${voice.language ? ` · ${voice.language}` : ''}`,
                   })),
