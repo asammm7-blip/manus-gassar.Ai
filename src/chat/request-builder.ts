@@ -19,7 +19,8 @@ export function resolveRoute(mode: ConnectionMode, model: LocalModel | null): 'l
   if (cloud && (!model.provider || !model.remoteModel)) throw new Error('إعداد النموذج السحابي غير مكتمل.');
   return cloud ? 'cloud' : 'local';
 }
-export async function snapshotAttachments(attachments: ChatAttachment[], route: 'local' | 'cloud', model: LocalModel, reader: AttachmentReader, progress?: AttachmentProgressCallback): Promise<AttachmentSnapshot> {
+export async function snapshotAttachments(attachments: ChatAttachment[], route: 'local' | 'cloud', model: LocalModel, reader: AttachmentReader, progress?: AttachmentProgressCallback, signal?: AbortSignal): Promise<AttachmentSnapshot> {
+  if (signal?.aborted) throw new Error('cancelled');
   const validated = validateAttachments(attachments);
   if (!validated.length) return { version: 1, context: '', inline: [] };
   // Until the document stage supplies extraction/capabilities, never silently send metadata as file content.
@@ -44,17 +45,20 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   let skipped = false;
   const onProgress: AttachmentProgressCallback = p => { if (p.stage === 'skipped') skipped = true; progress?.(p); };
   const extracted = await reader.extract(validated, onProgress);
+  if (signal?.aborted) throw new Error('cancelled');
   const documentSources = validated.filter(a => a.type !== 'link' && isDocumentExtractableMime(a.data.mimeType ?? '', a.name || a.data.name || ''));
   const binary = validated.filter(a => a.type !== 'link' && !documentSources.includes(a));
   const inlineCandidates = route === 'local'
     ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/') || ((a.data.mimeType ?? '').startsWith('audio/') && model.capabilities?.audioInput))
     : [...binary, ...documentSources.filter(a => a.data.mimeType === 'application/pdf')];
   const inline = await reader.inline(inlineCandidates, onProgress);
+  if (signal?.aborted) throw new Error('cancelled');
   if (skipped || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length)
     throw new Error('تعذر تجهيز جميع مصادر الرسالة؛ أعد اختيار المرفق.');
   return { version: 1, context: buildAttachmentContext(validated, extracted), inline };
 }
-export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures> }): Promise<BuiltRequest> {
+export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures>; signal?: AbortSignal }): Promise<BuiltRequest> {
+  if (options.signal?.aborted) throw new Error('cancelled');
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
   const materialize = async (m: Message): Promise<AttachmentSnapshot> => {
     const snapshotNeedsRebuild = Boolean(m.attachmentSnapshot?.inline.some(a => !a.base64));
@@ -71,11 +75,12 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
         throw new Error('المزود السحابي الحالي لا يدعم مصدر الصوت/الفيديو المحفوظ؛ استخدم Gemini أو أعد اختيار المرفق.');
       return m.attachmentSnapshot;
     }
-    return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress);
+    return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal);
   };
   const snapshot = await materialize(options.target);
+  if (options.signal?.aborted) throw new Error('cancelled');
   const history: RequestHistory[] = [];
-  for (const m of options.before) { const s = m.role === 'user' ? await materialize(m) : undefined;
+  for (const m of options.before) { if (options.signal?.aborted) throw new Error('cancelled'); const s = m.role === 'user' ? await materialize(m) : undefined;
     history.push({ role: m.role, content: displayedContent(m) + (s?.context ?? ''), ...(s?.inline.length ? { attachments: s.inline } : {}) }); }
   const features: RequestFeatures = { thinking: Boolean(options.features?.thinking), web: Boolean(options.features?.web) };
   const featurePrompt = [features.thinking ? '\n[وضع التفكير مفعّل: استخدم reasoning الداخلي للنموذج إن كان مدعوماً.]' : '', features.web ? '\n[وضع الويب مفعّل: استخدم أداة البحث المهيأة إن كانت متاحة، ولا تخترع نتائج أو روابط.]' : ''].join('');
