@@ -834,7 +834,7 @@ export default function SettingsScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نوع الصوت</Text>
+            <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>نمط الصوت</Text>
             <View style={styles.choiceRow}>
               {[
                 { id: 'system', label: 'اختيار النظام' },
@@ -889,8 +889,15 @@ export default function SettingsScreen() {
               <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${ttsVolume * 100}%` }]} /></View>
               <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.min(1, Number((ttsVolume + 0.1).toFixed(2))))}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
             </View>
-            <TouchableOpacity style={styles.modalClose} onPress={() => setShowVoiceSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
             </ScrollView>
+            <TouchableOpacity
+              style={[styles.modalClose, { marginTop: 8, marginBottom: 4, minHeight: 48, alignSelf: 'stretch' }]}
+              onPress={() => setShowVoiceSettings(false)}
+              accessibilityRole="button"
+              accessibilityLabel="تم وحفظ إعدادات الصوت"
+            >
+              <Text style={styles.modalCloseText}>تم</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
