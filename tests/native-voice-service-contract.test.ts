@@ -83,4 +83,15 @@ describe("native voice service contract", () => {
     expect(screen).toContain("void stopNativeVoiceSession()");
     expect(screen).toContain("void stopNativeVoiceSession();\n    setVoiceState('idle')");
   });
+
+  it("cleans up native service startup when the voice session is cancelled or startup fails", () => {
+    const screen = read("app/voice/index.tsx");
+    expect(screen).toContain("startNativeVoiceSession(sessionId, isCurrent)");
+    expect(screen).toContain("if (!isCurrent()) {\n      // The user may cancel while Android is starting the foreground service.");
+    expect(screen).toContain("await native.stopVoiceService();\n      return;");
+    expect(screen).toContain("await stopNativeVoiceSession();\n      if (!isCurrent()) return;");
+    expect(screen).toContain("const failedSessionId = liveSessionIdRef.current");
+    expect(screen).toContain("finalTranscriptPendingRef.current = false;");
+  });
+
 });
