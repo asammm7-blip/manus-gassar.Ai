@@ -227,7 +227,7 @@ export class ChatController {
       // Keep the composer in its stopping state for local inference until
       // llama.rn releases the native context; otherwise a new send/model
       // switch is offered while the native engine still owns the session.
-      this.set({ pending: op.route === 'local' ? this.state.pending : null, phase: 'cancelled', error: null });
+      this.set({ pending: null, phase: 'cancelled', error: null });
       void this.save().catch(() => undefined);
     }
     if (op.route === 'local' && this.deps.cancelLocal) {
