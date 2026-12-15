@@ -15,6 +15,7 @@ import type { ConnectionMode } from '@/src/chat/connection-mode';
 import { formatWebContext, searchWeb } from './web-search-service';
 import { generateMockResponse } from './mock-model-service';
 import { cleanupOrphanedAttachmentFiles, persistAttachmentFiles } from './attachment-storage';
+import { resolveLocalAudioFormat } from './local-audio-format';
 export type { Message, Conversation, ModelSettings } from '@/src/chat/chat-data';
 export type { SendResult } from '@/src/chat/chat-controller';
 
@@ -62,7 +63,7 @@ function makeController() {
             parts.push({ type: 'image_url', image_url: { url: asFileUri(await localMediaPath(image)) } });
           }
           for (const item of audio) {
-            const format = item.mimeType.includes('wav') ? 'wav' : 'mp3';
+            const format = resolveLocalAudioFormat(item);
             parts.push({ type: 'input_audio', input_audio: { format, url: asFileUri(await localMediaPath(item)) } });
           }
           return parts.length > 1 ? parts : text;
