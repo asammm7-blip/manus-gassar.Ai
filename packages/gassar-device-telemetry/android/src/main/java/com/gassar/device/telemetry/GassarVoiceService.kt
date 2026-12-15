@@ -49,7 +49,14 @@ class GassarVoiceService : Service() {
     } else {
       startForeground(ID, notification)
     }
-    requestAudioFocus()
+    if (!requestAudioFocus()) {
+      active = false
+      onAction?.invoke("audioFocusUnavailable")
+      abandonAudioFocus()
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      stopSelf()
+      return START_NOT_STICKY
+    }
     active = true
     onAction?.invoke("started")
     return START_NOT_STICKY
@@ -105,7 +112,7 @@ class GassarVoiceService : Service() {
       .build()
   }
 
-  private fun requestAudioFocus() {
+  private fun requestAudioFocus(): Boolean {
     val manager = getSystemService(AUDIO_SERVICE) as AudioManager
     audioManager = manager
     val attributes = AudioAttributes.Builder()
@@ -121,7 +128,7 @@ class GassarVoiceService : Service() {
         }
         .build()
       focusRequest = request
-      manager.requestAudioFocus(request)
+      manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     } else {
       val listener = AudioManager.OnAudioFocusChangeListener { change ->
         if (change != AudioManager.AUDIOFOCUS_GAIN) onAction?.invoke("audioFocusLost")
@@ -132,7 +139,7 @@ class GassarVoiceService : Service() {
         listener,
         AudioManager.STREAM_VOICE_CALL,
         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE,
-      )
+      ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
   }
 
