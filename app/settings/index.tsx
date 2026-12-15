@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
+  Image,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
@@ -38,6 +39,7 @@ export default function SettingsScreen() {
   const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
   const [profileName, setProfileName] = useState('المستخدم');
+  const [profileAvatarUri, setProfileAvatarUri] = useState<string | null>(null);
   const [tempName, setTempName] = useState('المستخدم');
   const [appLanguage, setAppLanguage] = useState<'ar' | 'en'>('ar');
   const [showLanguageMenu, setShowLanguageMenu] = useState(false);
@@ -96,9 +98,10 @@ export default function SettingsScreen() {
   }, []);
   useEffect(() => {
     const loadLanguage = async () => {
-      const [savedLanguage, savedName, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedTtsEngine, savedTtsLanguage, savedTtsGender, savedHistory, savedFallback, savedDirectSend] = await Promise.all([
+      const [savedLanguage, savedName, savedAvatar, savedTheme, savedTts, savedAutoRead, savedTtsRate, savedTtsVoice, savedTtsVolume, savedTtsEngine, savedTtsLanguage, savedTtsGender, savedHistory, savedFallback, savedDirectSend] = await Promise.all([
         AsyncStorage.getItem('gassar_language'),
         AsyncStorage.getItem('gassar_profile_name'),
+        AsyncStorage.getItem('gassar_profile_avatar'),
         AsyncStorage.getItem('gassar_theme'),
         AsyncStorage.getItem('gassar_tts_enabled'),
         AsyncStorage.getItem('gassar_tts_auto_read'),
@@ -113,6 +116,7 @@ export default function SettingsScreen() {
         AsyncStorage.getItem('gassar_stt_direct_send'),
       ]);
       if (savedLanguage === 'ar' || savedLanguage === 'en') setAppLanguage(savedLanguage);
+      if (savedAvatar) setProfileAvatarUri(savedAvatar);
       if (savedName) {
         setProfileName(savedName);
         setTempName(savedName);
@@ -146,6 +150,21 @@ export default function SettingsScreen() {
     setAppLanguage(lang);
     await AsyncStorage.setItem('gassar_language', lang);
     setShowLanguageMenu(false);
+  };
+
+  const handlePickProfileAvatar = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: 'image/*', copyToCacheDirectory: true, multiple: false });
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+      const source = result.assets[0].uri;
+      const extension = (result.assets[0].name?.split('.').pop() || 'jpg').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'jpg';
+      const destination = FileSystem.documentDirectory ? `${FileSystem.documentDirectory}profile-avatar-${Date.now()}.${extension}` : source;
+      if (destination !== source) await FileSystem.copyAsync({ from: source, to: destination });
+      await AsyncStorage.setItem('gassar_profile_avatar', destination);
+      setProfileAvatarUri(destination);
+    } catch {
+      Alert.alert('تعذر تحديث الصورة', 'لم يتم حفظ صورة المستخدم. تحقق من صلاحية الوصول إلى الملفات ثم أعد المحاولة.');
+    }
   };
 
   const handleSaveName = async () => {
@@ -421,14 +440,12 @@ export default function SettingsScreen() {
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Profile Section */}
         <View style={[styles.profileCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
-          <LinearGradient
-            colors={['#4285F4', '#7C4DFF']}
-            style={styles.profileAvatar}
-          >
-            <Text style={styles.profileAvatarText}>
-              {profileName.charAt(0).toUpperCase()}
-            </Text>
-          </LinearGradient>
+          <TouchableOpacity onPress={() => void handlePickProfileAvatar()} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="اختيار صورة المستخدم">
+            <LinearGradient colors={['#4285F4', '#7C4DFF']} style={styles.profileAvatar}>
+              {profileAvatarUri ? <Image source={{ uri: profileAvatarUri }} style={styles.profileAvatarImage} /> : <Text style={styles.profileAvatarText}>{profileName.charAt(0).toUpperCase()}</Text>}
+              <View style={styles.avatarEditBadge}><MaterialIcons name="photo-camera" size={14} color="#FFFFFF" /></View>
+            </LinearGradient>
+          </TouchableOpacity>
           {isEditingName ? (
             <View style={styles.nameEditRow}>
               <TextInput
@@ -982,6 +999,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  profileAvatarImage: { width: '100%', height: '100%', borderRadius: 36 },
+  avatarEditBadge: { position: 'absolute', right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: '#4285F4', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF' },
   profileAvatarText: {
     fontSize: 32,
     fontWeight: 'bold',
