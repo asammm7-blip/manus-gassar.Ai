@@ -36,6 +36,8 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Validate resolved Expo app configuration
         run: pnpm exec expo config --type public > /dev/null
+      - name: Generate Android native project (Expo prebuild, no Gradle build)
+        run: pnpm exec expo prebuild --platform android --no-install
       - name: Complete source verification (TypeScript, tests, sync, lint, server bundle, diff check)
         run: pnpm verify
       - name: Assert source and lockfile unchanged
