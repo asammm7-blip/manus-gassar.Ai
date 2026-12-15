@@ -310,7 +310,7 @@ export default function VoiceScreen() {
       setVoiceState('idle');
       Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت محرك Google Speech وحزمة العربية المحلية.\n${String(error)}`);
     }
-  }, [isMuted, startNativeVoiceSession, state.connectionMode, voiceState]);
+  }, [isMuted, startNativeVoiceSession, state.connectionMode, stopNativeVoiceSession, voiceState]);
 
   useEffect(() => {
     if (voiceState === 'idle' && autoResumeRef.current && handsFreeEnabled && !isMuted) {
