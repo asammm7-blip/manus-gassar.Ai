@@ -1,12 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { exportEncryptedBackup, parseEncryptedBackup, exportBackup, parseBackup } from '@/src/chat/backup';
 import type { DataEnvelope } from '@/src/chat/chat-repository';
+
+const random = vi.hoisted(() => ({ calls: [] as number[], next: 0 }));
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) => {
+    random.calls.push(length);
+    return Uint8Array.from({ length }, () => (++random.next) & 0xff);
+  },
+}));
 
 const data: DataEnvelope = { version: 2, conversations: [], modelSettings: {} };
 
 describe('encrypted chat backups', () => {
-  it('round-trips an allowlisted backup with the correct password', () => {
+  it('uses Expo secure random bytes and round-trips an allowlisted backup', () => {
+    random.calls = [];
     const encrypted = exportEncryptedBackup(data, 'strong-pass-123');
+    expect(random.calls).toEqual([16, 12]);
     expect(encrypted).toContain('gassar-chat-backup-encrypted');
     expect(parseEncryptedBackup(encrypted, 'strong-pass-123').data).toEqual(data);
   });

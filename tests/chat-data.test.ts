@@ -5,6 +5,12 @@ import { chatReducer, EMPTY_STORE, DEFAULT_MODEL_SETTINGS, conversationSchema, s
 import { buildRequest, type BuiltRequest } from '@/src/chat/request-builder';
 import { exportBackup, parseBackup, previewBackup } from '@/src/chat/backup';
 import type { LocalModel } from '@/lib/local-model-manager';
+// The production backup uses Expo's native secure RNG. Keep this pure unit-test
+// suite independent of the native Expo module runtime.
+const secureRandom = vi.hoisted(() => ({ next: 0 }));
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) => Uint8Array.from({ length }, () => (++secureRandom.next) & 0xff),
+}));
 import { normalizeAttachment, type PreparedInlineAttachment, type ChatAttachment } from '@/lib/attachment-service';
 const model: LocalModel = { id: 'local-model', name: 'Local', path: '/owned/model.gguf', size: 20, type: 'language', isLoaded: true, isActive: true, version: '1', description: '', source: 'local' };
 const cloud: LocalModel = { ...model, id: 'cloud-model', source: 'cloud', provider: 'gemini', remoteModel: 'configured-model', capabilities: { vision: true, thinking: false, tools: false, embeddings: false } };

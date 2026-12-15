@@ -444,6 +444,35 @@ export default function ChatScreen() {
         },
       ]}
     >
+      {message.role === 'assistant' && message.generationStatus === 'pending' && attachmentProgress && (
+        <View style={[styles.attachmentProgress, {
+          width: '100%',
+          maxWidth: '100%',
+          backgroundColor: isDark ? '#18233A' : '#EEF4FF',
+          marginBottom: 7,
+          paddingVertical: 8,
+          paddingHorizontal: 11,
+        }]}>
+          <MaterialIcons name="auto-awesome" size={16} color="#4285F4" />
+          <View style={styles.attachmentProgressContent}>
+            <Text style={[styles.attachmentProgressText, { color: isDark ? '#D9E5FF' : '#244A82' }]} numberOfLines={1}>
+              {attachmentProgress.stage === 'reading'
+                ? `جاري تحليل وفك ${attachmentProgress.name}`
+                : attachmentProgress.stage === 'skipped'
+                  ? `تعذر تمرير ${attachmentProgress.name} إلى النموذج`
+                  : attachmentProgress.stage === 'cancelled'
+                    ? `أُلغي تجهيز ${attachmentProgress.name}`
+                    : `اكتمل تجهيز ${attachmentProgress.name}؛ جاري تمريره للنموذج`}
+            </Text>
+            <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3B5D' : '#D8E5FF' }]}>
+              <View style={[styles.progressFill, { width: `${Math.max(8, (attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%` }]} />
+            </View>
+          </View>
+          <Text style={{ color: isDark ? '#D9E5FF' : '#244A82', fontSize: 11, fontWeight: '700' }}>
+            {Math.round((attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%
+          </Text>
+        </View>
+      )}
       {message.role === 'assistant' && (
         <View style={styles.assistantMeta}>
           <View style={styles.assistantAvatar}>
@@ -637,19 +666,6 @@ export default function ChatScreen() {
             </View>
           )}
           {editingMessageId && <TouchableOpacity onPress={() => { setEditingMessageId(null); setInputText(''); setAttachments([]); }}><Text style={{ color: '#7C4DFF', padding: 8 }}>تعديل في فرع جديد — إلغاء التعديل</Text></TouchableOpacity>}
-          {attachmentProgress && (
-            <View style={[styles.attachmentProgress, { backgroundColor: isDark ? '#18233A' : '#EEF4FF' }]}>
-              <MaterialIcons name="file-upload" size={16} color="#4285F4" />
-              <View style={styles.attachmentProgressContent}>
-                <Text style={[styles.attachmentProgressText, { color: isDark ? '#D9E5FF' : '#244A82' }]} numberOfLines={1}>
-                  {attachmentProgress.stage === 'reading' ? `جاري فحص ${attachmentProgress.name}` : attachmentProgress.stage === 'skipped' ? `تم استبعاد ${attachmentProgress.name}؛ لم يُرسل` : `تم تجهيز ${attachmentProgress.name}`}
-                </Text>
-                <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3B5D' : '#D8E5FF' }]}>
-                  <View style={[styles.progressFill, { width: `${Math.max(8, (attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%` }]} />
-                </View>
-              </View>
-            </View>
-          )}
 
           <View style={styles.toolsRow} accessibilityLabel="أدوات الرد في صف واحد">
             <View style={styles.toolsLabelWrap} accessibilityLabel="أيقونة أدوات الرد">

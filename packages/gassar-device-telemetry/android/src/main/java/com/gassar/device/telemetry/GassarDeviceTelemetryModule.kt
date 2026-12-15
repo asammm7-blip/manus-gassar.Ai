@@ -45,6 +45,9 @@ class GassarDeviceTelemetryModule : Module() {
       val intent = Intent(context, GassarVoiceService::class.java)
         .putExtra(GassarVoiceService.EXTRA_SESSION_ID, sessionId)
       if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+      // startService/startForegroundService return ComponentName, which Expo
+      // Modules cannot serialize as a JavaScript result. Resolve with Unit.
+      Unit
     }
     AsyncFunction("stopVoiceService") {
       appContext.reactContext?.let { context ->

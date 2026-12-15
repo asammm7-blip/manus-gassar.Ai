@@ -1,7 +1,7 @@
 import { gcm } from '@noble/ciphers/aes';
 import { pbkdf2 } from '@noble/hashes/pbkdf2';
 import { sha256 } from '@noble/hashes/sha2';
-import { randomBytes } from '@noble/hashes/utils';
+import { getRandomBytes } from 'expo-crypto';
 import { z } from 'zod';
 import { envelopeSchema, type DataEnvelope } from './chat-repository';
 
@@ -50,7 +50,10 @@ export function exportBackup(data: DataEnvelope): string {
 export function exportEncryptedBackup(data: DataEnvelope, password: string): string {
   assertPassword(password);
   const payload = new TextEncoder().encode(JSON.stringify(createBackup(data)));
-  const salt = randomBytes(SALT_BYTES); const nonce = randomBytes(NONCE_BYTES);
+  // Use Expo's native cryptographically-secure RNG; noble's helper depends on
+  // globalThis.crypto.getRandomValues, which is not guaranteed in Hermes.
+  const salt = getRandomBytes(SALT_BYTES);
+  const nonce = getRandomBytes(NONCE_BYTES);
   const key = deriveKey(password, salt, KDF_ITERATIONS);
   const ciphertext = gcm(key, nonce).encrypt(payload);
   const result = JSON.stringify({ format: ENCRYPTED_FORMAT, version: 1, kdf: 'pbkdf2-sha256', iterations: KDF_ITERATIONS,
