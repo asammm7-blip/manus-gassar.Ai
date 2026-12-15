@@ -147,7 +147,7 @@ function parsePdfToUnicodeMap(source: string): PdfUnicodeMap {
           map.values.set(code, decodeMappedDestination((destination + code - start).toString(16).padStart(range[3].length, '0')));
         }
       }
-      for (const range of body.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>\s*\\[([\s\S]*?)\]/gi)) {
+      for (const range of body.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>\s*\[([\s\S]*?)\]/gi)) {
         const start = Number.parseInt(range[1], 16);
         const end = Number.parseInt(range[2], 16);
         const destinations = [...range[3].matchAll(/<([0-9a-f]+)>/gi)].map(match => match[1]);
