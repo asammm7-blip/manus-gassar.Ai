@@ -101,6 +101,30 @@ beforeEach(() => {
 });
 
 describe('VoiceScreen recognition event ownership', () => {
+  it('keeps the recognition session alive until the final result arrives after stop is requested', async () => {
+    nodes(VoiceScreen());
+    const initialMainButton = nodes(VoiceScreen()).find(node => node.type === 'TouchableOpacity'
+      && nodes(node.props.children).some(child => child.type === 'MaterialIcons' && child.props.name === 'mic'));
+    expect(initialMainButton).toBeDefined();
+
+    await initialMainButton.props.onPress();
+    expect(voiceTest.startRecognition).toHaveBeenCalledTimes(1);
+
+    voiceTest.index = 0;
+    const listeningTree = nodes(VoiceScreen());
+    const stopButton = listeningTree.find(node => node.type === 'TouchableOpacity'
+      && nodes(node.props.children).some(child => child.type === 'MaterialIcons' && child.props.name === 'stop'));
+    expect(stopButton).toBeDefined();
+    stopButton.props.onPress();
+
+    expect(voiceTest.stopRecognition).toHaveBeenCalledTimes(1);
+    voiceTest.events.result?.({ isFinal: true, results: [{ transcript: 'النص النهائي بعد الإيقاف' }] });
+    expect(voiceTest.slots[1]).toBe('النص النهائي بعد الإيقاف');
+
+    voiceTest.events.end?.();
+    expect(voiceTest.slots[0]).toBe('idle');
+  });
+
   it('ignores late STT start and transcript callbacks after the voice session ends', async () => {
     const tree = nodes(VoiceScreen());
     const mainButton = tree.find(node => node.type === 'TouchableOpacity'
