@@ -182,8 +182,12 @@ export default function ChatScreen() {
   }, [conversationId, state.namespace]);
 
   useEffect(() => {
-    if (!thinkingSupported && thinkingEnabled) setThinkingEnabled(false);
-  }, [thinkingEnabled, thinkingSupported]);
+    let cancelled = false;
+    void AsyncStorage.getItem('gassar_thinking_default').then((value) => {
+      if (!cancelled) setThinkingEnabled(value === 'true' && thinkingSupported);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [thinkingSupported]);
 
   useEffect(() => localModelManager.subscribe(setModelLoadingState), []);
 
@@ -694,7 +698,14 @@ export default function ChatScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.iconToolButton, thinkingEnabled && styles.featureButtonActive, !thinkingSupported && styles.featureButtonDisabled]}
-              onPress={() => { if (thinkingSupported) setThinkingEnabled((value) => !value); }}
+              onPress={() => {
+                if (!thinkingSupported) return;
+                const next = !thinkingEnabled;
+                setThinkingEnabled(next);
+                void AsyncStorage.setItem('gassar_thinking_default', String(next)).catch(() => {
+                  Alert.alert('تعذر حفظ الإعداد', 'تم تغيير وضع التفكير لهذه المحادثة فقط، لكن تعذر حفظ الاختيار الافتراضي.');
+                });
+              }}
               disabled={state.isLoading || !thinkingSupported}
               accessibilityLabel={!thinkingSupported ? 'التفكير غير مدعوم في النموذج النشط' : thinkingEnabled ? 'إيقاف وضع التفكير' : 'تفعيل وضع التفكير'}
               accessibilityState={{ disabled: state.isLoading || !thinkingSupported, selected: thinkingEnabled }}
