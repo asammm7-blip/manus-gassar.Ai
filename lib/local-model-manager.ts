@@ -383,6 +383,8 @@ export class LocalModelManager {
           n_ubatch: profile.n_ubatch,
           n_parallel: profile.n_parallel,
           n_gpu_layers: profile.n_gpu_layers,
+          // llama.rn requires context shifting to be disabled for multimodal media tokens.
+          ...(model.multimodalProjector ? { ctx_shift: false } : {}),
           no_extra_bufts: true,
         }, (progress) => this.updateState({ status: 'initializing', message: `جاري تحميل أوزان النموذج فعلياً عبر ${mode}…`, progress: 10 + Math.round(Math.max(0, Math.min(1, progress)) * 80) }));
         selectedProfile = profile;
@@ -413,7 +415,14 @@ export class LocalModelManager {
         image_max_tokens: 1024,
       });
       if (!enabled) throw new Error('تعذر تفعيل Projector متعدد الوسائط لهذا النموذج.');
+      const multimodalEnabled = await context.isMultimodalEnabled?.();
+      if (multimodalEnabled === false) {
+        throw new Error('لم يؤكد llama.rn تفعيل سياق الوسائط المتعددة بعد تحميل mmproj.');
+      }
       const support = await context.getMultimodalSupport?.();
+      if (support && !support.vision) {
+        throw new Error('ملف mmproj المحمّل لا يوفّر دعم الصور لهذا النموذج.');
+      }
       model.capabilities = {
         thinking: model.capabilities?.thinking ?? false,
         tools: model.capabilities?.tools ?? false,
