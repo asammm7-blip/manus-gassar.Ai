@@ -17,6 +17,7 @@ const MAX_EXTRACTED_CHARS = 240_000;
 const EXTRACTION_TRUNCATION_NOTICE = '\n\n[تم اقتطاع النص المستخرج عند الحد المحلي 240000 حرف.]';
 export const MAX_DOCUMENT_INPUT_BYTES = 20 * 1024 * 1024;
 export const MAX_DOCUMENT_EXPANDED_BYTES = 64 * 1024 * 1024;
+const MAX_PDF_CMAP_ENTRIES = 100_000;
 
 function inflateBounded(bytes: Uint8Array, maxOutputBytes = MAX_DOCUMENT_EXPANDED_BYTES): Uint8Array {
   const inflater = new Inflate({ chunkSize: 64 * 1024 });
@@ -128,6 +129,7 @@ function parsePdfToUnicodeMap(source: string): PdfUnicodeMap {
   for (const block of blocks) {
     for (const section of block.matchAll(/beginbfchar([\s\S]*?)endbfchar/gi)) {
       for (const pair of section[1].matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>/gi)) {
+        if (map.values.size >= MAX_PDF_CMAP_ENTRIES) return map;
         map.widths.add(Math.max(1, Math.ceil(pair[1].length / 2)));
         map.values.set(Number.parseInt(pair[1], 16), decodeMappedDestination(pair[2]));
       }
@@ -138,6 +140,8 @@ function parsePdfToUnicodeMap(source: string): PdfUnicodeMap {
         const start = Number.parseInt(range[1], 16);
         const end = Number.parseInt(range[2], 16);
         const destination = Number.parseInt(range[3], 16);
+        const remaining = MAX_PDF_CMAP_ENTRIES - map.values.size;
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start || end - start + 1 > remaining) return map;
         map.widths.add(Math.max(1, Math.ceil(range[1].length / 2)));
         for (let code = start; code <= end; code += 1) {
           map.values.set(code, decodeMappedDestination((destination + code - start).toString(16).padStart(range[3].length, '0')));
@@ -147,10 +151,13 @@ function parsePdfToUnicodeMap(source: string): PdfUnicodeMap {
         const start = Number.parseInt(range[1], 16);
         const end = Number.parseInt(range[2], 16);
         const destinations = [...range[3].matchAll(/<([0-9a-f]+)>/gi)].map(match => match[1]);
+        const count = Math.min(end - start + 1, destinations.length, MAX_PDF_CMAP_ENTRIES - map.values.size);
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start || count <= 0) return map;
         map.widths.add(Math.max(1, Math.ceil(range[1].length / 2)));
-        for (let index = 0; index <= end - start && index < destinations.length; index += 1) {
+        for (let index = 0; index < count; index += 1) {
           map.values.set(start + index, decodeMappedDestination(destinations[index]));
         }
+        if (count < Math.min(end - start + 1, destinations.length)) return map;
       }
     }
   }
