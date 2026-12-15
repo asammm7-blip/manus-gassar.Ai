@@ -224,7 +224,10 @@ export class ChatController {
       if (assistant) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: assistant.id, patch: { generationStatus: 'cancelled' } });
       const user = conversation.messages.find(m => m.requestId === op.requestId && m.role === 'user');
       if (user) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: user.id, patch: { generationStatus: 'cancelled' } });
-      this.set({ pending: null, phase: 'cancelled', error: null });
+      // Keep the composer in its stopping state for local inference until
+      // llama.rn releases the native context; otherwise a new send/model
+      // switch is offered while the native engine still owns the session.
+      this.set({ pending: op.route === 'local' ? this.state.pending : null, phase: 'cancelled', error: null });
       void this.save().catch(() => undefined);
     }
     if (op.route === 'local' && this.deps.cancelLocal) {
