@@ -79,7 +79,7 @@ describe("native voice service contract", () => {
 
   it("starts the native service before recognition and stops it on screen cleanup", () => {
     const screen = read("app/voice/index.tsx");
-    expect(screen).toContain("await startNativeVoiceSession(sessionId)");
+    expect(screen).toContain("await startNativeVoiceSession(sessionId, isCurrent)");
     expect(screen).toContain("void stopNativeVoiceSession()");
     expect(screen).toContain("void stopNativeVoiceSession();\n    setVoiceState('idle')");
   });
