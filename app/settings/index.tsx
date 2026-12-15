@@ -281,11 +281,29 @@ export default function SettingsScreen() {
   };
 
   const handleLocalSpeechPress = async () => {
-    if (localSpeechCheck && localSpeechCheck.status !== 'ready') {
-      await openSpeechRecognitionSettings();
-      return;
+    // Always refresh first: the user may have installed the Arabic pack since
+    // the previous check. Never send them back to settings based on stale state.
+    setIsCheckingLocalSpeech(true);
+    try {
+      const result = await checkLocalSpeechRecognition();
+      setLocalSpeechCheck(result);
+      if (result.status !== 'ready') {
+        Alert.alert(
+          result.titleAr || 'التعرف المحلي يحتاج إعداداً',
+          result.detailAr || 'تحقق من محرك التعرف وحزمة اللغة العربية المثبتة.',
+          [
+            { text: 'لاحقاً', style: 'cancel' },
+            { text: 'فتح إعدادات التعرف', onPress: () => void openSpeechRecognitionSettings() },
+          ],
+        );
+      } else {
+        Alert.alert('التعرف المحلي جاهز', result.detailAr || 'تم التحقق من توفر محرك التعرف المحلي واللغة المطلوبة.');
+      }
+    } catch {
+      Alert.alert('تعذر الفحص', 'تعذر التحقق من محرك التعرف. تحقق من إعدادات Android ثم أعد المحاولة.');
+    } finally {
+      setIsCheckingLocalSpeech(false);
     }
-    await handleCheckLocalSpeech();
   };
 
   const handleSaveHistoryChange = async (enabled: boolean) => {
@@ -535,7 +553,8 @@ export default function SettingsScreen() {
           <SettingRow
             icon="history"
             title="سجل المحادثات"
-            subtitle={`${state.conversations.length} محادثة محفوظة`}
+            subtitle={`${state.conversations.length} محادثة محفوظة · اضغط لعرض السجل`}
+            onPress={() => router.replace('/(tabs)?openHistory=1' as any)}
             iconColor="#5C6BC0"
             iconBg={isDark ? '#1A1A2E' : '#EDE7F6'}
           />
