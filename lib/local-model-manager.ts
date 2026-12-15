@@ -66,6 +66,7 @@ export interface LocalGenerationOptions {
   penaltyRepeat?: number;
   penaltyLastN?: number;
   nPredict?: number;
+  signal?: AbortSignal;
   history?: { role: 'user' | 'assistant'; content: string | GgufContentPart[] }[];
   userContent?: string | GgufContentPart[];
   tools?: object;
@@ -530,7 +531,9 @@ export class LocalModelManager {
   }
 
   async generateResponseWithModelDetailed(userMessage: string, options: LocalGenerationOptions = {}): Promise<LocalGenerationResult> {
+    if (options.signal?.aborted) throw new Error('تم إلغاء الطلب قبل بدء تشغيل النموذج المحلي.');
     await this.ready;
+    if (options.signal?.aborted) throw new Error('تم إلغاء الطلب أثناء انتظار جاهزية النموذج المحلي.');
     const releaseOperation = this.operationGate.tryBeginGeneration();
     if (!releaseOperation) throw new Error('يجري تفعيل النموذج أو توليد طلب آخر؛ أعد المحاولة بعد انتهائه.');
     this.generating = true;
@@ -538,10 +541,12 @@ export class LocalModelManager {
     this.generationOwner = owner;
     this.generationSettled = new Promise<void>((resolve) => { this.resolveGenerationSettled = resolve; });
     try {
+      if (options.signal?.aborted) throw new Error('تم إلغاء الطلب قبل بدء الاستدلال المحلي.');
       if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
       const cached = this.modelCache.get(this.activeModel.id);
       if (!cached) throw new Error('جلسة GGUF غير محمّلة في الذاكرة');
       this.generationContext = cached.context;
+      if (options.signal?.aborted) throw new Error('تم إلغاء الطلب قبل إرسال الوسائط إلى محرك النموذج.');
       const messages = [
         ...(options.systemInstructions ? [{ role: 'system' as const, content: options.systemInstructions }] : []),
         ...(options.history ?? []),
