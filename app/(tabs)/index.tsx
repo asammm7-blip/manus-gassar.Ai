@@ -16,7 +16,7 @@ import {
   Alert,
   Share,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -90,15 +90,15 @@ export default function HomeScreen() {
     }
   }, [routeParams.openHistory, router]);
   useEffect(() => localModelManager.subscribe(setModelLoadingState), []);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let cancelled = false;
     void Promise.all([AsyncStorage.getItem('gassar_profile_name'), AsyncStorage.getItem('gassar_profile_avatar')]).then(([name, avatar]) => {
       if (cancelled) return;
-      if (name?.trim()) setProfileName(name.trim());
-      if (avatar) setProfileAvatarUri(avatar);
+      setProfileName(name?.trim() || 'المستخدم');
+      setProfileAvatarUri(avatar || null);
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, []);
+  }, []));
 
   const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
     if ((!text.trim() && !selectedAttachments.length) || navigationLock.current) return;
