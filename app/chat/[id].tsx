@@ -571,6 +571,9 @@ export default function ChatScreen() {
           <TouchableOpacity style={styles.headerIconButton} onPress={handleNewConversation} accessibilityLabel="محادثة جديدة">
             <MaterialIcons name="add-comment" size={20} color="#4285F4" />
           </TouchableOpacity>
+          <TouchableOpacity style={styles.headerIconButton} onPress={() => router.push('/voice' as any)} accessibilityRole="button" accessibilityLabel="فتح المحادثة الصوتية">
+            <MaterialIcons name="graphic-eq" size={21} color="#E91E63" />
+          </TouchableOpacity>
           <TouchableOpacity style={styles.headerIconButton} onPress={() => setShowConversationMenu(true)} disabled={missingConversation} accessibilityLabel="خيارات المحادثة">
             <MaterialIcons name="more-vert" size={22} color={isDark ? '#E8EAED' : '#202124'} />
           </TouchableOpacity>
