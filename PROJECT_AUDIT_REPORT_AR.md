@@ -2,10 +2,10 @@
 
 - **المستودع:** `https://github.com/asammm7-blip/manus-gassar.Ai.git`
 - **الفرع:** `main`
-- **SHA المدقق:** `b5ace9371e5db94812960be878755da3448b9e4e`
+- **SHA المدقق:** `886c6647f104903d201b6317e58d11d6a59abc2b`
 - **تاريخ التدقيق:** 15 ديسمبر 2026، `Asia/Aden`
 - **نوع الوثيقة:** تدقيق مصدرّي، وظيفي، معماري وتخطيطي؛ ليست شهادة أمنية أو قبول إصدار.
-- **نقطة البداية الواردة في التكليف:** `69453ad7fab654132c82be5e7e773911682dcc87`؛ تبيّن أن `main` تقدم بعدها إلى SHA المدقق عبر تقارير الوكيل 04، لذلك لا تُنسب نتائج قديمة إلى الرأس الحالي دون تمييز.
+- **نقطة البداية الواردة في التكليف:** `69453ad7fab654132c82be5e7e773911682dcc87`؛ تبيّن أن `main` تقدم بعدها إلى `886c6647f104903d201b6317e58d11d6a59abc2b`. خط الأساس المصدرّي السابق هو `b5ace9371e5db94812960be878755da3448b9e4e`، وقد أظهر الفرق بينهما تغييرات توثيقية فقط في نطاقات هذه المراجعة.
 
 > هذه الوثيقة تحل محل التقييمات العامة الأقدم عند تعارضها مع المصدر الحالي. كل نتيجة تحمل مستوى إثبات واضحاً: `VERIFIED_SOURCE` للمصدر/الاختبار، `PARTIAL` عند وجود تنفيذ ناقص أو دليل محدود، `BLOCKED` عند غياب بيئة أو عقد خارجي، و`VERIFIED_DEVICE` و`USER_ACCEPTED` غير مستخدمتين لأنهما تتطلبان دليلاً خارج هذه الدورة.
 
@@ -13,7 +13,7 @@
 
 Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native، مع Expo Router، طبقة TypeScript مشتركة، نماذج محلية GGUF عبر `llama.rn`، مزودين سحابيين، خادم محلي متوافق جزئياً مع OpenAI/Ollama، وخدمات Android أصلية للصوت والخادم والإشعارات. ليس المشروع Web App؛ تصدير الويب موجود لأغراض محدودة ولا يثبت مسار Android.
 
-الخط الأساسي المصدري الحالي قوي نسبياً: بعد تثبيت الاعتماديات المقفلة بأمر `pnpm install --frozen-lockfile --ignore-scripts` اجتاز `pnpm verify` على SHA الحالي فحص TypeScript، و341 اختبار Vitest في 44 ملفاً، و40 اختبار مزامنة GitHub، وlint، وبناء الخادم، و`git diff --check`. ظهرت رسائل stderr مقصودة في اختبارات OAuth عند غياب قاعدة البيانات أو عنوان الخادم، لكن الاختبارات نجحت.
+الخط الأساسي المصدري الحالي قوي نسبياً: بعد تثبيت الاعتماديات المقفلة بأمر `pnpm install --offline --frozen-lockfile --ignore-scripts` اجتاز `pnpm verify` على `886c6647f104903d201b6317e58d11d6a59abc2b` فحص TypeScript، و341 اختبار Vitest في 44 ملفاً، و40 اختبار مزامنة GitHub، وlint، وبناء الخادم، و`git diff --check`. ظهرت رسائل stderr مقصودة في اختبارات OAuth عند غياب قاعدة البيانات أو عنوان الخادم، لكن الاختبارات نجحت.
 
 لا يوجد دليل إصدار Android: لم يُنتج APK/AAB، ولم يُشغّل Gradle أو EAS Build، ولم يُثبت artifact أو يُختبر جهاز فعلي في هذه الدورة. كما أن MySQL الحقيقي، OAuth state/nonce مع عقد المزود، وصلاحية مشروع EAS ما زالت خارج الدليل المتاح. لذلك لا توجد جاهزية إصدار، ولا بند `VERIFIED_DEVICE` أو `USER_ACCEPTED`.
 
@@ -34,13 +34,13 @@ Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native
 - `agents/architecture/ARCHITECTURE_MAP_AR.md` و`agents/architecture/ROADMAP_AR.md`.
 - `docs/IMPLEMENTATION_STATUS.json` وسجل التقارير والأقفال والطابور، ومنها تقارير الوكلاء 03 و04 و15 و16.
 - جرد ملفات `app/`, `components/`, `lib/`, `src/`, `server/`, `packages/`, `tests/`، ومراجعة مستهدفة للمسارات الحساسة.
-- المصدر الحالي بعد clone نظيف من `main` عند SHA `b5ace937...`.
+- المصدر الحالي بعد `git fetch github main` عند SHA `886c6647f104903d201b6317e58d11d6a59abc2b`، مع تطابق `HEAD` و`github/main` وعدم وجود تغييرات محلية.
 
 ### فحوص هذه الدورة
 
 | الأمر | النتيجة الفعلية |
 |---|---|
-| `pnpm install --frozen-lockfile --ignore-scripts` | نجح؛ lockfile متزامن، 1155 حزمة مثبتة في بيئة التدقيق |
+| `pnpm install --offline --frozen-lockfile --ignore-scripts` | نجح؛ lockfile متزامن والاعتماديات المقفلة متاحة محلياً |
 | `pnpm verify` | نجح برمز خروج 0 |
 | TypeScript | ناجح |
 | Vitest | 341 اختباراً ناجحاً في 44 ملفاً |
@@ -51,6 +51,31 @@ Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native
 | Gradle/EAS/APK/AAB/توقيع/تثبيت | لم ينفذ، ومحجوز يدوياً حسب سياسة المشروع |
 
 المحاولة الأولى لـ`pnpm verify` قبل تثبيت الاعتماديات فشلت لأن `node_modules` غير موجودة. بعد التثبيت المقفول أُعيد الفحص ونجح؛ لا تُسجل المحاولة الأولى كفشل مصدر.
+
+### مطابقة الرأس الحالي مع خط الأساس السابق
+
+أظهر `git diff --name-status b5ace937..886c664` ثلاثة مسارات توثيقية فقط: هذه الوثيقة، تقرير الوكيل 15 السابق، وتقرير الوكيل 16 السابق. لم يتغير أي ملف في نطاق الدردشة أو المرفقات أو GGUF أو Android Native أو السحابة أو الخادم المحلي أو الصوت أو الواجهات بين الخطين. لذلك تُنسب التحسينات المصدرية الموجودة في الرأس الحالي إلى تاريخ المشروع السابق، لا إلى انتقال `b5ace937..886c664`.
+
+توجد انجرافات تاريخية في `docs/DELIVERY_STATUS.md` و`docs/IMPLEMENTATION_STATUS.json`؛ فهما يثبتان لقطات أقدم مثل `69acaca/340`. لا تُستخدم تلك الأرقام كدليل مستقل على الرأس الحالي. دليل الدورة الحالية هو نتيجة `pnpm verify` المنفذة مباشرة على `886c664`.
+
+### نتائج التدقيق الموسع من 12 محوراً
+
+| المحور | الحكم الحالي | الفجوة التي تمنع الإغلاق |
+|---|---|---|
+| المعمارية والتنقل | `PARTIAL` و`VERIFIED_SOURCE` للعقود | لا E2E يثبت cold start وroute المحذوف وBackHandler وتبديل الهوية بعد قتل التطبيق |
+| الدردشة والبث | `VERIFIED_SOURCE` مع `NEEDS_REVIEW` | لا اختبار retry بعد فشل لاحق لوصول delta ولا إثبات native stop |
+| GGUF و`llama.rn` | `VERIFIED_SOURCE` و`ANDROID_VALIDATION_PENDING` | لا inference أو OOM أو قياس ذاكرة/ABI أو mmproj على جهاز |
+| السحابة | `VERIFIED_SOURCE` فقط | لا مزود حي؛ `tools/tool_choice` وكتالوج النماذج غير منفذين كعقد تشغيلية |
+| الخادم والأمن والجلسات | `PARTIAL` و`BLOCKED` | HTTP المحلي غير مشفر، MySQL غير مختبرة، OAuth state/nonce/PKCE غير مثبت |
+| المرفقات والاستخراج | `PARTIAL` | OCR للصور وPDF الممسوح غير منفذ، ودورة `content://` بعد restart غير مثبتة |
+| العربية وRTL وi18n وMarkdown | `PARTIAL` و`ANDROID_VALIDATION_PENDING` | التطبيع محدود بنتائج STT، والقاموس غير موصول على نطاق الشاشات، ولا TalkBack/RTL جهازياً |
+| STT/TTS والصوت | `PARTIAL` و`ANDROID_VALIDATION_PENDING` | محرك Android والصوت العربي وhands-free لم تختبر؛ فشل requestAudioFocus غير معالج صراحةً |
+| الشاشات والأزرار | `VERIFIED_SOURCE` جزئياً و`PARTIAL` | اختبارات UI mock وليست rendering أو E2E؛ زرَا Google/Apple غير موصولين |
+| الإعدادات والنسخ | `VERIFIED_SOURCE` جزئياً و`PARTIAL` | SecureStore والنسخ المشفر وإعادة التشغيل لم تثبت على Android؛ النسخ ليس مزامنة سحابية |
+| Android والأداء والطاقة | `PARTIAL` و`BLOCKED` | لا artifact أو قياس بطارية/ذاكرة عملية؛ `PARTIAL_WAKE_LOCK` يحرر في `onDestroy` فقط |
+| الاختبارات والتسليم والميزات | `IMPLEMENTED_SOURCE_TESTED` للمصدر فقط | EAS وMySQL وOAuth والجهاز محجوبة؛ RAG والبحث والكتالوج والأدوات واللغات الكاملة مقترحات |
+
+هذا الملحق لا يغيّر حالة أي مهمة تنفيذية ولا ينسب إصلاحات إلى `886c664`. المقارنة بين `b5ace937` و`886c664` بقيت توثيقية في الملفات المصدرية محل المحاور. جميع الحالات الجهازية تظل `ANDROID_VALIDATION_PENDING` أو `BLOCKED` حتى توفر artifact وسجل جهاز.
 
 ## 3. صورة المعمارية الحالية
 
@@ -84,11 +109,11 @@ Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native
 | الدردشة `app/chat/[id].tsx` | تحميل محادثة حسب route، نموذج، اتصال، تفكير، بحث ويب، مرفقات، صوت، إرسال/إيقاف، retry، تثبيت/مفضلة/أرشفة/فروع، تصدير وحذف | `PARTIAL` | مسارات مصدرية واختبارات عقود؛ يلزم اختبار E2E للإيقاف، retry، الفروع والمرفقات |
 | النماذج `app/models/index.tsx` | تبويبات installed/cloud/available، استيراد GGUF/projector، تفعيل/حذف/تنزيل، فتح إعدادات سحابية وخادم محلي | `PARTIAL` | أصبحت العمليات موصولة أكثر من التقرير القديم؛ catalog والتنزيل الخارجي ومصفوفة التوافق غير مكتملة |
 | اختيار النموذج `components/model-selector-modal.tsx` | اختيار/تفعيل/حذف، تقدم ورسائل، إغلاق | `VERIFIED_SOURCE` | اختبارات مصدرية؛ لا قياس ذاكرة أو llama.rn على جهاز |
-| إعدادات النموذج `app/model-settings/index.tsx` | system prompt وtemperature/top-p/top-k/min-p وXTC/penalty/n-predict وحفظ/إعادة ضبط | `VERIFIED_SOURCE` جزئياً | التخزين والتمرير المدعومان مختبران؛ يلزم إثبات كل sampler على runtime الأصلي |
-| الإعدادات `app/settings/index.tsx` | الاسم، النماذج، الاتصال، اللغة، التاريخ، TTS والصوت، الثيم، الشخصيات، النسخ الاحتياطي، الخط، معلومات التطبيق | `PARTIAL` | عدد كبير من الخيارات صار موصولاً؛ الترجمة الكاملة، اختبار الوصول، وبعض سياسات الثيم/الصوت تحتاج مراجعة جهازية |
+| إعدادات النموذج `app/model-settings/index.tsx` | system prompt وtemperature/top-p/top-k/min-p وXTC/penalty/n-predict وحفظ/إعادة ضبط | `VERIFIED_SOURCE` جزئياً | التخزين والتمرير إلى `llama.rn` موصولان مصدرّياً؛ يلزم إثبات أثر كل sampler على runtime الأصلي، و`SliderInput` ليس منزلقاً تفاعلياً كاملاً |
+| الإعدادات `app/settings/index.tsx` | الاسم، النماذج، الاتصال، اللغة، التاريخ، TTS والصوت، الثيم، الشخصيات، النسخ الاحتياطي، الخط، معلومات التطبيق | `PARTIAL` | الحفظ موجود، لكن `lib/i18n.ts` غير مستهلك على نطاق الشاشات والنصوص الأساسية ثابتة؛ الوصول والثيم والصوت وإعادة التشغيل تحتاج مراجعة جهازية |
 | الصوت `app/voice/index.tsx` | جلسة STT، transcript، TTS، mute، replay، إرسال للدردشة، إيقاف/إنهاء | `PARTIAL` | حراس جلسة وعقود speech/TTS؛ لا يثبت ذلك تسجيل/recognition/Hands-free فعلياً على Android |
 | الخادم المحلي `app/local-server.tsx` | بدء/إيقاف/إيقاف مؤقت/استئناف، إشعار، إعدادات الشبكة، نافذة عائمة اختيارية | `PARTIAL` | المصدر يفرض Bearer ويعرض حالات؛ لا TLS، ولا تحقق دورة foreground/overlay/port على جهاز |
-| الدخول `app/auth/login.tsx` | تسجيل/دخول محلي، ضيف، إظهار كلمة المرور، OAuth callback منفصل | `PARTIAL` | الحساب المحلي والاختبارات موجودة؛ Google/Apple الحقيقيان وعقد OAuth الخارجي غير مكتملين |
+| الدخول `app/auth/login.tsx` | تسجيل/دخول محلي، ضيف، إظهار كلمة المرور، OAuth callback منفصل | `PARTIAL`/`NEEDS_REVIEW` | الحساب المحلي والاختبارات موجودة؛ زرا Google/Apple ظاهران بلا `onPress`، وOAuth الخارجي يحتاج عقداً رسمياً |
 | OAuth `app/oauth/callback.tsx` | استقبال code/state وإرسال exchange | `BLOCKED`/`NEEDS_REVIEW` | النقل POST واختبار المسار مصدرّياً؛ state/nonce/provider contract يحتاج عقداً رسمياً |
 | إعداد السحابة `app/cloud-model-settings.tsx` | إعداد مزود/نموذج ومفتاح/اختبار حفظ | `PARTIAL` | يلزم تدقيق تخزين الأسرار ورفض الإعداد غير المكتمل وعدم تسريب المفاتيح |
 | أدوات المطور `app/dev/theme-lab.tsx` | اختبار بصري للثيم | `NEEDS_REVIEW` | ليست مسار إصدار للمستخدم ويجب ألا تُعامل كدليل قبول |
@@ -112,7 +137,7 @@ Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native
 | AUD-EAS-01 | صلاحية EAS | `BLOCKED` | تقرير 15 يسجل `Entity Not Authorized` لمشروع Expo | تأكيد مالك الحساب وprojectId وفحص قراءة فقط قبل أي build | 14؛ تدخل المستخدم |
 | AUD-MYSQL-01 | `auth_sessions` | `BLOCKED` | migration موجودة؛ `DATABASE_URL` وMySQL اختبارية غير متاحة | تطبيق migration واختبار إنشاء/تحقق/إبطال/انتهاء/إعادة تشغيل على قاعدة اختبار | 12؛ تدخل المستخدم |
 | AUD-OAUTH-01 | state/nonce | `BLOCKED`/`NEEDS_REVIEW` | النقل POST مختبر، لكن nonce/provider contract غير مثبت | عقد المزود، state عشوائي قصير العمر، ربط واستهلاك لمرة واحدة أو ضمان مكافئ | 12؛ تدخل المستخدم |
-| AUD-AUDIO-01 | Audio Focus failure | `NOT_IMPLEMENTED`/`NOT_STARTED` | المهمة `GAI-20261214-20` ما زالت مفتوحة؛ نتيجة الطلب لا تثبت عقد فشل مكتمل | تعريف `audioFocusUnavailable` أو سياسة إيقاف، اختبار نجاح/فشل، ثم API 24/25 وجهاز حديث | 07/09 |
+| AUD-AUDIO-01 | Audio Focus failure | `PARTIAL`/`NEEDS_REVIEW` | دورة request/release وبلاغ فقدان التركيز موجودة مصدرّياً، لكن قيمة فشل requestAudioFocus غير معالجة صراحةً؛ المهمة `GAI-20261214-20` مفتوحة | تعريف `audioFocusUnavailable` أو سياسة إيقاف، فحص نتيجة الطلب، اختبار نجاح/فشل، ثم API 24/25 وجهاز حديث | 07/09 |
 | AUD-CLIP-01 | فشل Clipboard | `NOT_IMPLEMENTED`/`NOT_STARTED` | المهمة `GAI-20261215-03` لا تملك اختبار رفض مباشر | رفض `Clipboard.setStringAsync` يجب أن يظهر رسالة ولا ينجح كاذباً؛ اختبار مصدرّي ثم Android | 10 |
 | AUD-CLOUD-01 | مزود سحابي حي | `VERIFIED_SOURCE` فقط | 21 اختبار خدمة سحابية وفحص verify؛ لا اتصال حي | اختبار مزود مصرح به أو إبقاء الحالة مصدرية وعدم ادعاء التوافر | 04؛ اعتماد مفاتيح خارجية |
 | AUD-CHAT-01 | retry والبث | `NEEDS_REVIEW` | مسار retry/callback موجود؛ يلزم التأكد من عدم تكرار المقاطع عند فشل بعد delta | اختبار فشل بعد مقطع ثم محاولة ثانية، والتحقق من العرض والحفظ والإلغاء | 02/04 |
@@ -135,7 +160,7 @@ Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native
 - اختيار المحادثة حسب route، استعادة الحالة، وإجراءات المحادثة توسعت عن التقرير القديم؛ لا يزال E2E مطلوباً، لكن وصفها بأنها غير موجودة كلياً غير صحيح.
 - إدارة النماذج والتفعيل والحذف والاستيراد ليست كلها شكلية؛ توجد استدعاءات للمدير واختبارات، مع بقاء catalog/التنزيل والتوافق مشروطاً.
 - إعدادات النموذج، ميزانية السياق، حفظ المرفقات، حراس جلسات الصوت، مهلة السحابة، وعمليات GGUF شهدت تغييرات مصدرية لاحقة.
-- عدادات الاختبارات القديمة مثل 46 أو 208 أو 321 لا تمثل SHA الحالي؛ العداد لهذه الدورة هو 341/44 وفق `pnpm verify` على `b5ace937...`.
+- عدادات الاختبارات القديمة مثل 46 أو 208 أو 321 لا تمثل SHA الحالي؛ العداد لهذه الدورة هو 341/44 وفق `pnpm verify` على `886c664...`.
 
 ## 8. الوظائف غير المنفذة أو الجزئية
 
@@ -172,7 +197,7 @@ Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native
 
 ### المرحلة صفر: تثبيت الدليل
 
-1. الاحتفاظ بهذه الوثيقة مع SHA `b5ace937...` وعدم نقل نتائج SHA قديم بلا مقارنة.
+1. الاحتفاظ بهذه الوثيقة مثبتة على SHA `886c664...`، مع إبقاء `b5ace937...` خط أساس تاريخي لا تُنقل نتائجه بلا مقارنة.
 2. لكل إصلاح: Task ID، قفل، ملفات، SHA بداية/نهاية، اختبار قبول وحالة نشر.
 3. إبقاء `VERIFIED_SOURCE` منفصلة عن `ANDROID_VALIDATION_PENDING` و`BLOCKED`.
 
@@ -243,7 +268,7 @@ Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native
 
 ## 14. الخلاصة والحالة النهائية
 
-- المصدر الحالي اجتاز بوابة `pnpm verify` على `b5ace937...`: **`VERIFIED_SOURCE`**.
+- المصدر الحالي اجتاز بوابة `pnpm verify` على `886c664...`: **`VERIFIED_SOURCE`**.
 - Android الأصلي، APK/AAB، EAS، MySQL الحقيقي وOAuth provider غير مثبتة: **`ANDROID_VALIDATION_PENDING` أو `BLOCKED`** حسب البند.
 - الميزات المستقبلية في القسم 9 مقترحات فقط وليست وظائف منفذة.
 - لا توجد توصية بإصدار المستخدمين.
@@ -253,8 +278,8 @@ Gassar.AI تطبيق Android أصلي مبني على Expo SDK 57 وReact Native
 
 | الدليل | المرجع |
 |---|---|
-| SHA التدقيق | `b5ace9371e5db94812960be878755da3448b9e4e` |
-| الفحص المصدرّي | `pnpm verify`، 341 اختباراً/44 ملفاً، 40 sync، TypeScript، lint، server build، diff check |
+| SHA التدقيق | `886c6647f104903d201b6317e58d11d6a59abc2b` |
+| الفحص المصدرّي | `pnpm verify` على `886c664...`، 341 اختباراً/44 ملفاً، 40 sync، TypeScript، lint، server build، diff check |
 | حالة التسليم | `docs/DELIVERY_STATUS.md`، تحديث 15 ديسمبر 2026 |
 | الحالة التفصيلية | `docs/IMPLEMENTATION_STATUS.json`، مع ملاحظة أن بعض حقولها تثبت SHA سابقاً ويجب عدم نسبها تلقائياً إلى HEAD الحالي |
 | الخريطة المعمارية | `agents/architecture/ARCHITECTURE_MAP_AR.md` |
