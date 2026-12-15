@@ -124,19 +124,19 @@ function decodeMappedDestination(hex: string): string {
 
 function parsePdfToUnicodeMap(source: string): PdfUnicodeMap {
   const map: PdfUnicodeMap = { values: new Map(), widths: new Set() };
-  const cmapBlocks = [...source.matchAll(/begincmap([\\s\\S]*?)endcmap/gi)].map(match => match[1]);
+  const cmapBlocks = [...source.matchAll(/begincmap([\s\S]*?)endcmap/gi)].map(match => match[1]);
   const blocks = cmapBlocks.length ? cmapBlocks : [source];
   for (const block of blocks) {
-    for (const section of block.matchAll(/beginbfchar([\\s\\S]*?)endbfchar/gi)) {
-      for (const pair of section[1].matchAll(/<([0-9a-f]+)>\\s*<([0-9a-f]+)>/gi)) {
+    for (const section of block.matchAll(/beginbfchar([\s\S]*?)endbfchar/gi)) {
+      for (const pair of section[1].matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>/gi)) {
         if (map.values.size >= MAX_PDF_CMAP_ENTRIES) return map;
         map.widths.add(Math.max(1, Math.ceil(pair[1].length / 2)));
         map.values.set(Number.parseInt(pair[1], 16), decodeMappedDestination(pair[2]));
       }
     }
-    for (const section of block.matchAll(/beginbfrange([\\s\\S]*?)endbfrange/gi)) {
+    for (const section of block.matchAll(/beginbfrange([\s\S]*?)endbfrange/gi)) {
       const body = section[1];
-      for (const range of body.matchAll(/<([0-9a-f]+)>\\s*<([0-9a-f]+)>\\s*<([0-9a-f]+)>/gi)) {
+      for (const range of body.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>\s*<([0-9a-f]+)>/gi)) {
         const start = Number.parseInt(range[1], 16);
         const end = Number.parseInt(range[2], 16);
         const destination = Number.parseInt(range[3], 16);
@@ -147,7 +147,7 @@ function parsePdfToUnicodeMap(source: string): PdfUnicodeMap {
           map.values.set(code, decodeMappedDestination((destination + code - start).toString(16).padStart(range[3].length, '0')));
         }
       }
-      for (const range of body.matchAll(/<([0-9a-f]+)>\\s*<([0-9a-f]+)>\\s*\\[([\\s\\S]*?)\\]/gi)) {
+      for (const range of body.matchAll(/<([0-9a-f]+)>\s*<([0-9a-f]+)>\s*\\[([\s\S]*?)\]/gi)) {
         const start = Number.parseInt(range[1], 16);
         const end = Number.parseInt(range[2], 16);
         const destinations = [...range[3].matchAll(/<([0-9a-f]+)>/gi)].map(match => match[1]);
@@ -220,7 +220,7 @@ function decodeXmlEntities(value: string): string {
 
 function xmlText(xml: string, textTag: 'w:t' | 'a:t'): string {
   const tag = textTag.replace(':', '\\:');
-  const textPattern = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'gi');
+  const textPattern = new RegExp(`<${tag}(?:\s[^>]*)?>([\s\S]*?)<\\/${tag}>`, 'gi');
   const paragraphs = xml
     .split(/<(?:(?:w|a):p)(?:\s[^>]*)?>/i)
     .slice(1)
