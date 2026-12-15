@@ -535,6 +535,20 @@ export default function ChatScreen() {
             <Text style={[styles.title, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.title.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]} numberOfLines={1}>
               {missingConversation ? 'المحادثة غير موجودة' : state.currentConversation?.title || 'محادثة جديدة'}
             </Text>
+            {attachmentProgress && (
+              <View style={[styles.attachmentProgress, { backgroundColor: isDark ? '#18233A' : '#EEF4FF', marginBottom: 4, paddingVertical: 5, paddingHorizontal: 7 }]}>
+                <MaterialIcons name="file-upload" size={14} color="#4285F4" />
+                <View style={styles.attachmentProgressContent}>
+                  <Text style={[styles.attachmentProgressText, { color: isDark ? '#D9E5FF' : '#244A82', fontSize: 10 }]} numberOfLines={1}>
+                    {attachmentProgress.stage === 'reading' ? `جاري تحليل ${attachmentProgress.name}` : attachmentProgress.stage === 'skipped' ? `استُبعد ${attachmentProgress.name}؛ لم يُرسل` : `اكتمل تجهيز ${attachmentProgress.name}`}
+                  </Text>
+                  <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3B5D' : '#D8E5FF' }]}>
+                    <View style={[styles.progressFill, { width: `${Math.max(8, (attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%` }]} />
+                  </View>
+                </View>
+                <Text style={{ color: isDark ? '#D9E5FF' : '#244A82', fontSize: 10 }}>{Math.round((attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%</Text>
+              </View>
+            )}
             <Text style={[styles.subtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.subtitle.fontSize * fontScaleFactor, fontFamily: fontFamilyValue }]} numberOfLines={1}>
               {state.activeModel?.name || (state.connectionMode === 'offline' ? 'اختر نموذجاً محلياً' : 'Gassar.AI')}
             </Text>
@@ -637,19 +651,6 @@ export default function ChatScreen() {
             </View>
           )}
           {editingMessageId && <TouchableOpacity onPress={() => { setEditingMessageId(null); setInputText(''); setAttachments([]); }}><Text style={{ color: '#7C4DFF', padding: 8 }}>تعديل في فرع جديد — إلغاء التعديل</Text></TouchableOpacity>}
-          {attachmentProgress && (
-            <View style={[styles.attachmentProgress, { backgroundColor: isDark ? '#18233A' : '#EEF4FF' }]}>
-              <MaterialIcons name="file-upload" size={16} color="#4285F4" />
-              <View style={styles.attachmentProgressContent}>
-                <Text style={[styles.attachmentProgressText, { color: isDark ? '#D9E5FF' : '#244A82' }]} numberOfLines={1}>
-                  {attachmentProgress.stage === 'reading' ? `جاري فحص ${attachmentProgress.name}` : attachmentProgress.stage === 'skipped' ? `تم استبعاد ${attachmentProgress.name}؛ لم يُرسل` : `تم تجهيز ${attachmentProgress.name}`}
-                </Text>
-                <View style={[styles.progressTrack, { backgroundColor: isDark ? '#2A3B5D' : '#D8E5FF' }]}>
-                  <View style={[styles.progressFill, { width: `${Math.max(8, (attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%` }]} />
-                </View>
-              </View>
-            </View>
-          )}
 
           <View style={styles.toolsRow} accessibilityLabel="أدوات الرد في صف واحد">
             <View style={styles.toolsLabelWrap} accessibilityLabel="أيقونة أدوات الرد">
