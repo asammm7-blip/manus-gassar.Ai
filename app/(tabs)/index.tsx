@@ -264,6 +264,16 @@ export default function HomeScreen() {
         </View>
 
         <TouchableOpacity
+          style={[styles.newChatButton, { backgroundColor: isDark ? '#2E1A2A' : '#FCE4EC', marginRight: 8 }]}
+          onPress={() => router.push('/voice' as any)}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="فتح المحادثة الصوتية من الشاشة الرئيسية"
+        >
+          <MaterialIcons name="graphic-eq" size={22} color="#E91E63" />
+        </TouchableOpacity>
+
+        <TouchableOpacity
           style={[styles.newChatButton, { backgroundColor: isDark ? '#1C355B' : '#EEF4FF' }]}
           onPress={handleNewChat}
           activeOpacity={0.7}
