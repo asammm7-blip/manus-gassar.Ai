@@ -19,7 +19,7 @@ export interface ChatDependencies { repository: ChatRepository; uuid(): string; 
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
 
-type GenerationOperation = { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud'; assistantId?: string; pacer?: StreamPacer };
+type GenerationOperation = { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud'; assistantId?: string; pacer?: StreamPacer; stopPromise?: Promise<void> };
 
 const THOUGHT_BLOCK = /<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi;
 const THOUGHT_OPEN = /<(?:think|thinking|reasoning)>\s*([\s\S]*)$/i;
@@ -228,8 +228,10 @@ export class ChatController {
       void this.save().catch(() => undefined);
     }
     if (op.route === 'local' && this.deps.cancelLocal) {
-      // Native stop is best-effort and must not block the JS cancellation path.
-      void Promise.race([this.deps.cancelLocal(), new Promise<void>(resolve => setTimeout(resolve, 2500))]).catch(() => undefined);
+      // Keep the request admission lock until llama.rn confirms that the
+      // native completion has settled. Otherwise the UI can accept a second
+      // request while the native context is still busy.
+      op.stopPromise ??= this.deps.cancelLocal().catch(() => undefined);
     }
   }
   sendMessage(content: string, attachments: ChatAttachment[] = [], progress?: AttachmentProgressCallback, features?: Partial<RequestFeatures>): Promise<SendResult> {
@@ -367,6 +369,7 @@ export class ChatController {
       }
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };
     } finally {
+      if (op.stopPromise) await op.stopPromise;
       op.pacer?.close();
       op.pacer = undefined;
       if (this.operation === op) { this.operation = null;
