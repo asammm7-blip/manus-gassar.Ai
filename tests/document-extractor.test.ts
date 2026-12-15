@@ -82,9 +82,9 @@ endobj
 
   it('rejects PDF streams whose combined decompressed size exceeds the aggregate safety budget', async () => {
     const payload = deflateSync(new Uint8Array(33 * 1024 * 1024).fill(65));
-    const prefix = Buffer.from('%PDF-1.4\\n1 0 obj\\n<< /Filter /FlateDecode >>\\nstream\\n', 'binary');
-    const middle = Buffer.from('\\nendstream\\nendobj\\n2 0 obj\\n<< /Filter /FlateDecode >>\\nstream\\n', 'binary');
-    const suffix = Buffer.from('\\nendstream\\nendobj\\n%%EOF', 'binary');
+    const prefix = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n', 'binary');
+    const middle = Buffer.from('\nendstream\nendobj\n2 0 obj\n<< /Filter /FlateDecode >>\nstream\n', 'binary');
+    const suffix = Buffer.from('\nendstream\nendobj\n%%EOF', 'binary');
     const base64 = Buffer.concat([prefix, payload, middle, payload, suffix]).toString('base64');
     await expect(extractDocumentText({ name: 'expanded.pdf', mimeType: 'application/pdf', base64 }))
       .rejects.toThrow('مجموع تدفقات PDF بعد فك الضغط يتجاوز الحد الآمن 64 MB');
