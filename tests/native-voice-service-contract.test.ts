@@ -43,6 +43,26 @@ describe("native voice service contract", () => {
     expect(api).toContain("بناء Android جديد");
   });
 
+  it("does not announce an active voice session when Android denies audio focus", () => {
+    const service = read(
+      "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
+    );
+    expect(service).toContain("private fun requestAudioFocus(): Boolean");
+    expect(service).toContain("AudioManager.AUDIOFOCUS_REQUEST_GRANTED");
+    expect(service).toContain('if (!requestAudioFocus())');
+    expect(service).toContain('onAction?.invoke("audioFocusUnavailable")');
+    const denied = service.indexOf('if (!requestAudioFocus())');
+    const active = service.indexOf('active = true', denied);
+    const started = service.indexOf('onAction?.invoke("started")', denied);
+    expect(denied).toBeGreaterThanOrEqual(0);
+    expect(active).toBeGreaterThan(denied);
+    expect(started).toBeGreaterThan(active);
+    const screen = read("app/voice/index.tsx");
+    expect(screen).toContain("action !== 'audioFocusUnavailable'");
+    expect(screen).toContain('if (action === \'audioFocusUnavailable\')');
+    expect(screen).toContain('رفض Android طلب التركيز الصوتي');
+  });
+
   it("reports every audio-focus loss so the screen can interrupt safely", () => {
     const service = read(
       "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
