@@ -102,8 +102,8 @@ beforeEach(() => {
 
 describe('VoiceScreen recognition event ownership', () => {
   it('keeps the recognition session alive until the final result arrives after stop is requested', async () => {
-    nodes(VoiceScreen());
-    const initialMainButton = nodes(VoiceScreen()).find(node => node.type === 'TouchableOpacity'
+    const initialTree = nodes(VoiceScreen());
+    const initialMainButton = initialTree.find(node => node.type === 'TouchableOpacity'
       && nodes(node.props.children).some(child => child.type === 'MaterialIcons' && child.props.name === 'mic'));
     expect(initialMainButton).toBeDefined();
 
