@@ -15,7 +15,7 @@ import {
   Alert,
   Share,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -46,6 +46,7 @@ const SUGGESTIONS = [
 
 export default function HomeScreen() {
   const router = useRouter();
+  const routeParams = useLocalSearchParams<{ openHistory?: string }>();
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const colorScheme = useColorScheme();
@@ -78,6 +79,12 @@ export default function HomeScreen() {
   const transitionOpacity = useRef(new Animated.Value(1)).current;
   const transitionTranslateY = useRef(new Animated.Value(0)).current;
   useEffect(() => { setInputText(''); setAttachments([]); setShowRenameDialog(false); setShowConversationMenu(false); }, [state.namespace]);
+  useEffect(() => {
+    if (routeParams.openHistory === '1') {
+      setIsSidebarOpen(true);
+      router.setParams({ openHistory: undefined });
+    }
+  }, [routeParams.openHistory, router]);
   useEffect(() => localModelManager.subscribe(setModelLoadingState), []);
 
   const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
@@ -478,7 +485,7 @@ export default function HomeScreen() {
                 onPress={() => router.push('/voice' as any)}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel="فتح الإملاء الصوتي"
+                accessibilityLabel="فتح المحادثة الصوتية"
               >
                 <LinearGradient
                   colors={['#4285F4', '#7C4DFF']}
