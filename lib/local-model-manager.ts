@@ -610,13 +610,18 @@ export class LocalModelManager {
     if (!this.generating) return;
     const context = this.generationContext;
     const settled = this.generationSettled;
-    try {
-      // Generation can be cancelled while attachment preparation/model
-      // dispatch is still in progress, before a native context is assigned.
-      if (context) await context.stopCompletion?.();
-    } finally {
-      if (settled) await settled;
+    // Generation can be cancelled while attachment preparation/model
+    // dispatch is still in progress, before a native context is assigned.
+    if (context) {
+      try {
+        await context.stopCompletion?.();
+      } catch (error) {
+        // A stop request can race a completion that has already settled.
+        // Wait for ownership release below; do not release a live context.
+        console.warn('Native GGUF stop request did not complete cleanly:', error);
+      }
     }
+    if (settled) await settled;
   }
 
   private async releaseContext(context: GgufContext): Promise<void> {
