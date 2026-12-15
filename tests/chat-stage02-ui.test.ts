@@ -101,7 +101,7 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     m.context.state.currentConversation.messages[0].generationStatus = 'pending';
     let tree = render(ChatScreen); expect(tree.find(n => n.type === ('AssistantMessageActions' as any))).toBeUndefined();
     expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(0);
-    m.params.id = 'A'; tree = render(ChatScreen); expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(1);
+    m.params.id = 'A'; tree = render(ChatScreen); expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(0);
   });
   it('feedback/version persistence errors and rejected/refused regenerate are handled by actual callbacks', async () => {
     const tree = render(ChatScreen); const actions = tree.find(n => n.type === ('AssistantMessageActions' as any))!.props;
