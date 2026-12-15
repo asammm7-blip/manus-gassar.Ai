@@ -69,13 +69,18 @@ function makeController() {
           return parts.length > 1 ? parts : text;
         };
         const history = [] as { role: 'user' | 'assistant'; content: string | import('@/src/ml/gguf-runtime').GgufContentPart[] }[];
-        for (const item of request.history) history.push({ ...item, content: await makeContent(item.content, item.attachments) });
+        for (const item of request.history) {
+          if (signal.aborted) throw new Error('cancelled');
+          history.push({ ...item, content: await makeContent(item.content, item.attachments) });
+        }
         try {
+          const userContent = await makeContent(promptWithWeb, request.attachments);
+          if (signal.aborted) throw new Error('cancelled');
           return await localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
             systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP,
             minP: s.minP, typicalP: s.typicalP, xtcThreshold: s.xtcThreshold, xtcProbability: s.xtcProbability,
             penaltyRepeat: s.penaltyRepeat, penaltyLastN: s.penaltyLastN, nPredict: s.nPredict,
-            userContent: await makeContent(promptWithWeb, request.attachments),
+            userContent,
             history,
             tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
             onToken: (token) => onDelta?.({ text: token }),

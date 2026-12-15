@@ -198,8 +198,9 @@ describe('production controller additional async ownership edges', () => {
     expect(assistant?.generationStatus).toBe('cancelled');
     expect(assistant?.content).toBe('جزء محفوظ');
     expect(c.getSnapshot().pending).toBeNull();
+    await expect(pending).resolves.toMatchObject({ status: 'cancelled' });
+    // The native/provider promise may remain unresolved even after cancellation.
     gate.resolve('نتيجة متأخرة لا يجب حفظها');
-    expect((await pending).status).toBe('cancelled');
   });
 
   it('A failure never puts its error onto B while A failed question remains retryable', async () => {
