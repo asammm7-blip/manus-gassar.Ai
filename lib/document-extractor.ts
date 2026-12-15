@@ -226,7 +226,7 @@ function xmlText(xml: string, textTag: 'w:t' | 'a:t'): string {
     .join(' ');
 }
 
-function unzipOfficeDocument(base64: string): Record<string, Uint8Array> {
+function validateOfficeArchiveExpansion(base64: string): Uint8Array {
   try {
     const bytes = base64ToBytes(base64);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -253,7 +253,15 @@ function unzipOfficeDocument(base64: string): Record<string, Uint8Array> {
       cursor += 46 + nameLength + extraLength + commentLength;
     }
     if (cursor > directoryEnd) throw new Error('Invalid ZIP entry lengths');
-    return unzipSync(bytes);
+    return bytes;
+  } catch {
+    throw new Error('تعذر فحص أرشيف Office؛ قد يكون تالفاً أو محمياً، أو يتجاوز حد التوسّع الآمن 64 MB.');
+  }
+}
+
+function unzipOfficeDocument(base64: string): Record<string, Uint8Array> {
+  try {
+    return unzipSync(validateOfficeArchiveExpansion(base64));
   } catch {
     throw new Error('تعذر فك ضغط ملف Office؛ قد يكون تالفاً أو محمياً، أو يتجاوز حد التوسّع الآمن 64 MB.');
   }
@@ -287,7 +295,12 @@ function extractPptx(base64: string): string {
   return cleanText(sections.join('\n\n'));
 }
 
-async function extractSpreadsheet(base64: string): Promise<string> {
+async function extractSpreadsheet(base64: string, input: { name: string; mimeType: string }): Promise<string> {
+  const bytes = base64ToBytes(base64);
+  const isZipArchive = bytes[0] === 0x50 && bytes[1] === 0x4b;
+  const expectsXlsx = input.mimeType.toLowerCase() === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || /\\.xlsx$/i.test(input.name);
+  if (expectsXlsx && !isZipArchive) throw new Error('ملف XLSX ليس أرشيفاً صالحاً؛ تعذر التحقق من حد فك الضغط.');
+  if (isZipArchive) validateOfficeArchiveExpansion(base64);
   const XLSX = await import('xlsx');
   const workbook = XLSX.read(base64, { type: 'base64', cellDates: true, dense: true });
   const sections = workbook.SheetNames.map((sheetName) => {
@@ -403,7 +416,7 @@ export async function extractDocumentText(input: { name: string; mimeType: strin
   if (mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || /\.docx$/i.test(input.name)) return extractDocx(input.base64);
   if (mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation' || /\.pptx$/i.test(input.name)) return extractPptx(input.base64);
   if (mime === 'application/vnd.ms-excel' || mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || /\.(xls|xlsx)$/i.test(input.name)) {
-    return extractSpreadsheet(input.base64);
+    return extractSpreadsheet(input.base64, input);
   }
   if (mime.startsWith('text/') || ['application/json', 'application/xml', 'application/rtf'].includes(mime)) {
     return cleanText(decodeUtf8(input.base64));

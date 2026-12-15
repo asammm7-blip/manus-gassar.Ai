@@ -139,4 +139,30 @@ endobj
     await expect(extractDocumentText({ name: 'bomb.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', base64 }))
       .rejects.toThrow('64 MB');
   });
+  it('rejects an XLSX archive whose central directory advertises unsafe expansion before parsing', async () => {
+    const archive = zipSync({ 'xl/workbook.xml': strToU8('<workbook/>') });
+    const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+    let centralDirectory = -1;
+    for (let offset = 0; offset <= archive.length - 4; offset += 1) {
+      if (view.getUint32(offset, true) === 0x02014b50) { centralDirectory = offset; break; }
+    }
+    expect(centralDirectory).toBeGreaterThanOrEqual(0);
+    view.setUint32(centralDirectory + 24, MAX_DOCUMENT_EXPANDED_BYTES + 1, true);
+    const base64 = Buffer.from(archive).toString('base64');
+    await expect(extractDocumentText({
+      name: 'oversized.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      base64,
+    })).rejects.toThrow('حد التوسّع الآمن 64 MB');
+  });
+
+  it('rejects a non-ZIP payload declared as XLSX', async () => {
+    const base64 = Buffer.from('not an xlsx archive').toString('base64');
+    await expect(extractDocumentText({
+      name: 'broken.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      base64,
+    })).rejects.toThrow('ملف XLSX ليس أرشيفاً صالحاً');
+  });
+
 });
