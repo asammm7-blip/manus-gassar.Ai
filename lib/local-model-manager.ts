@@ -110,6 +110,8 @@ export class LocalModelManager {
   private generationId = 0;
   private generationOwner: number | null = null;
   private generationContext: GgufContext | null = null;
+  private generationSettled: Promise<void> | null = null;
+  private resolveGenerationSettled: (() => void) | null = null;
   private readonly operationGate = new LocalModelOperationGate();
   private activationQueue: Promise<void> = Promise.resolve();
 
@@ -534,6 +536,7 @@ export class LocalModelManager {
     this.generating = true;
     const owner = ++this.generationId;
     this.generationOwner = owner;
+    this.generationSettled = new Promise<void>((resolve) => { this.resolveGenerationSettled = resolve; });
     try {
       if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
       const cached = this.modelCache.get(this.activeModel.id);
@@ -585,6 +588,9 @@ export class LocalModelManager {
         this.generationOwner = null;
         this.generationContext = null;
         this.generating = false;
+        this.resolveGenerationSettled?.();
+        this.resolveGenerationSettled = null;
+        this.generationSettled = null;
       }
       releaseOperation();
     }
@@ -597,7 +603,16 @@ export class LocalModelManager {
   isGenerating(): boolean { return this.generating; }
   async stopGeneration(): Promise<void> {
     if (!this.generating || !this.generationContext) return;
-    await this.generationContext.stopCompletion?.();
+    const context = this.generationContext;
+    const settled = this.generationSettled;
+    try {
+      await context.stopCompletion?.();
+    } finally {
+      // stopCompletion requests native cancellation; the completion promise
+      // owns the context until llama.rn actually returns. Do not report the
+      // model as available before that ownership is released.
+      if (settled) await settled;
+    }
   }
 
   private async releaseContext(context: GgufContext): Promise<void> {
