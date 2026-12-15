@@ -303,21 +303,33 @@ export class ChatController {
       this.set({ phase: 'thinking' });
       const hasImage = request.snapshot.inline.some((attachment) => attachment.type === 'image');
       const generationTimeoutMs = hasImage ? 180_000 : 90_000;
+      if (op.abort.signal.aborted) throw new Error('cancelled');
       let timeout: ReturnType<typeof setTimeout> | undefined;
+      let abortListener: (() => void) | undefined;
+      let abortError = new Error('cancelled');
+      const abortPromise = new Promise<never>((_, reject) => {
+        abortListener = () => reject(abortError);
+        op.abort.signal.addEventListener('abort', abortListener, { once: true });
+      });
       const generation = this.deps.generate(request, op.abort.signal, onDelta);
       const generated = await Promise.race([
         generation,
+        abortPromise,
         new Promise<never>((_, reject) => {
           timeout = setTimeout(() => {
             op.pacer?.flush();
+            abortError = new Error(hasImage
+              ? 'انتهت مهلة تحليل الصورة (3 دقائق). تأكد من تحميل ملف mmproj المتوافق مع النموذج ثم أعد المحاولة.'
+              : 'انتهت مهلة توليد الرد. أعد المحاولة أو اختر نموذجاً آخر.');
             op.abort.abort();
             if (op.route === 'local' && this.deps.cancelLocal) void this.deps.cancelLocal().catch(() => undefined);
-            reject(new Error(hasImage
-              ? 'انتهت مهلة تحليل الصورة (3 دقائق). تأكد من تحميل ملف mmproj المتوافق مع النموذج ثم أعد المحاولة.'
-              : 'انتهت مهلة توليد الرد. أعد المحاولة أو اختر نموذجاً آخر.'));
+            reject(abortError);
           }, generationTimeoutMs);
         }),
-      ]).finally(() => { if (timeout) clearTimeout(timeout); });
+      ]).finally(() => {
+        if (timeout) clearTimeout(timeout);
+        if (abortListener) op.abort.signal.removeEventListener('abort', abortListener);
+      });
       await pacer.drain();
       pacer.close();
       op.pacer = undefined;
