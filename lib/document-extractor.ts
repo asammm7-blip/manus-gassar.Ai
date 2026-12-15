@@ -395,7 +395,10 @@ function extractPdf(base64: string): string {
     try {
       if (stream.compressed) decoded = inflateBounded(stream.bytes, MAX_DOCUMENT_EXPANDED_BYTES - totalExpandedBytes);
     } catch (error) {
-      if (error instanceof Error && error.message.includes('64 MB')) {\n        if (totalExpandedBytes > 0) throw new Error('مجموع تدفقات PDF بعد فك الضغط يتجاوز الحد الآمن 64 MB.');\n        throw error;\n      }
+      if (error instanceof Error && error.message.includes('64 MB')) {
+        if (totalExpandedBytes > 0) throw new Error('مجموع تدفقات PDF بعد فك الضغط يتجاوز الحد الآمن 64 MB.');
+        throw error;
+      }
       continue; // Ignore non-text or malformed streams, but never suppress a resource-limit failure.
     }
     totalExpandedBytes += decoded.byteLength;
