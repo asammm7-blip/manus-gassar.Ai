@@ -61,10 +61,18 @@ export default function VoiceScreen() {
 
   const isDark = colors.background === '#0D0D1A';
 
-  const startNativeVoiceSession = useCallback(async (sessionId: string) => {
+  const startNativeVoiceSession = useCallback(async (sessionId: string, isCurrent: IsCurrentSession) => {
     if (Platform.OS !== 'android' || nativeVoiceServiceStartedRef.current) return;
     const native = await import('gassar-device-telemetry');
+    if (!isCurrent()) return;
     await native.startVoiceService(sessionId);
+    if (!isCurrent()) {
+      // The user may cancel while Android is starting the foreground service.
+      // Stop it here because the normal cancellation path may have run before
+      // nativeVoiceServiceStartedRef was set.
+      await native.stopVoiceService();
+      return;
+    }
     nativeVoiceServiceStartedRef.current = true;
   }, []);
 
@@ -259,7 +267,8 @@ export default function VoiceScreen() {
       if (!isCurrent()) return;
       const sessionId = liveSessionIdRef.current ?? `voice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       liveSessionIdRef.current = sessionId;
-      await startNativeVoiceSession(sessionId);
+      await startNativeVoiceSession(sessionId, isCurrent);
+      if (!isCurrent()) return;
       liveVoiceEngineRef.current.start(sessionId);
       recognitionSessionGuardRef.current = isCurrent;
       speechSessionRef.current = true;
@@ -279,10 +288,19 @@ export default function VoiceScreen() {
         } : {}),
       });
     } catch (error) {
-      if (!isCurrent()) return;
       recognitionSessionGuardRef.current = null;
-      setVoiceState('idle');
       speechSessionRef.current = false;
+      autoResumeRef.current = false;
+      const failedSessionId = liveSessionIdRef.current;
+      if (failedSessionId) {
+        try { liveVoiceEngineRef.current.end(failedSessionId); } catch { /* startup cleanup is idempotent */ }
+      }
+      liveSessionIdRef.current = null;
+      liveTurnIdRef.current = 0;
+      finalTranscriptPendingRef.current = false;
+      await stopNativeVoiceSession();
+      if (!isCurrent()) return;
+      setVoiceState('idle');
       Alert.alert('تعذر تشغيل الإدخال الصوتي', `تحقق من تثبيت محرك Google Speech وحزمة العربية المحلية.\n${String(error)}`);
     }
   }, [isMuted, startNativeVoiceSession, state.connectionMode, voiceState]);
