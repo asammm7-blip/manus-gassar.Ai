@@ -18,14 +18,14 @@ const EXTRACTION_TRUNCATION_NOTICE = '\n\n[تم اقتطاع النص المست
 export const MAX_DOCUMENT_INPUT_BYTES = 20 * 1024 * 1024;
 export const MAX_DOCUMENT_EXPANDED_BYTES = 64 * 1024 * 1024;
 
-function inflateBounded(bytes: Uint8Array): Uint8Array {
+function inflateBounded(bytes: Uint8Array, maxOutputBytes = MAX_DOCUMENT_EXPANDED_BYTES): Uint8Array {
   const inflater = new Inflate({ chunkSize: 64 * 1024 });
   const chunks: Uint8Array[] = [];
   let total = 0;
   let exceeded = false;
   inflater.onData = (chunk) => {
     total += chunk.byteLength;
-    if (total > MAX_DOCUMENT_EXPANDED_BYTES) {
+    if (total > maxOutputBytes) {
       exceeded = true;
       throw new Error('المحتوى بعد فك الضغط يتجاوز الحد الآمن 64 MB.');
     }
@@ -378,7 +378,7 @@ function extractPdf(base64: string): string {
   const bytes = base64ToBytes(base64);
   const source = decodeLatin1(bytes);
   const texts: string[] = [];
-  const streams: { bytes: Uint8Array<ArrayBufferLike>; compressed: boolean }[] = [];
+  const streams: { bytes: Uint8Array<ArrayBufferLike>; compressed: boolean; decoded?: Uint8Array<ArrayBufferLike> }[] = [];
   const unicodeMap = parsePdfToUnicodeMap(source);
   const streamPattern = /stream\r?\n([\s\S]*?)(?:\r?\n)?endstream/g;
   let match: RegExpExecArray | null;
@@ -389,17 +389,30 @@ function extractPdf(base64: string): string {
     if (/\/ASCII85Decode/.test(dictionary)) streamBytes = ascii85Decode(streamBytes);
     streams.push({ bytes: streamBytes, compressed: /\/FlateDecode/.test(dictionary) });
   }
+  let totalExpandedBytes = 0;
   for (const stream of streams) {
     let decoded = stream.bytes;
     try {
-      if (stream.compressed) decoded = inflateBounded(stream.bytes);
-      const cmap = parsePdfToUnicodeMap(decodeLatin1(decoded));
-      for (const [code, value] of cmap.values) unicodeMap.values.set(code, value);
-      for (const width of cmap.widths) unicodeMap.widths.add(width);
-    } catch { /* A non-text or malformed stream is handled by the normal extractor below. */ }
+      if (stream.compressed) decoded = inflateBounded(stream.bytes, MAX_DOCUMENT_EXPANDED_BYTES - totalExpandedBytes);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('64 MB')) {
+        if (totalExpandedBytes > 0) throw new Error('مجموع تدفقات PDF بعد فك الضغط يتجاوز الحد الآمن 64 MB.');
+        throw error;
+      }
+      continue; // Ignore non-text or malformed streams, but never suppress a resource-limit failure.
+    }
+    totalExpandedBytes += decoded.byteLength;
+    if (totalExpandedBytes > MAX_DOCUMENT_EXPANDED_BYTES) {
+      throw new Error('مجموع تدفقات PDF بعد فك الضغط يتجاوز الحد الآمن 64 MB.');
+    }
+    stream.decoded = decoded;
+    const cmap = parsePdfToUnicodeMap(decodeLatin1(decoded));
+    for (const [code, value] of cmap.values) unicodeMap.values.set(code, value);
+    for (const width of cmap.widths) unicodeMap.widths.add(width);
   }
   for (const stream of streams) {
-    const text = extractPdfStreamText(stream.bytes, stream.compressed, unicodeMap);
+    if (!stream.decoded) continue;
+    const text = extractPdfStreamText(stream.decoded, false, unicodeMap);
     if (text.trim()) texts.push(text);
   }
   if (!texts.length) texts.push(...readPdfLiteralStrings(source), ...readPdfHexStrings(source, unicodeMap));

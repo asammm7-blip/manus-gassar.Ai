@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, zipSync, zlibSync } from 'fflate';
 import { extractDocumentText, isDocumentExtractableMime, MAX_DOCUMENT_INPUT_BYTES, MAX_DOCUMENT_EXPANDED_BYTES } from '../lib/document-extractor';
 
 describe('document-extractor', () => {
@@ -78,6 +78,16 @@ endobj
     const pdf = '%PDF-1.4\n1 0 obj\n<< /Length 47 >>\nstream\nBT\n/F1 12 Tf\n(Local PDF text) Tj\nET\nendstream\nendobj\n%%EOF';
     const base64 = Buffer.from(pdf, 'binary').toString('base64');
     await expect(extractDocumentText({ name: 'report.pdf', mimeType: 'application/pdf', base64 })).resolves.toContain('Local PDF text');
+  });
+
+  it('rejects PDF streams whose combined decompressed size exceeds the aggregate safety budget', async () => {
+    const payload = zlibSync(new Uint8Array(33 * 1024 * 1024).fill(65));
+    const prefix = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n', 'binary');
+    const middle = Buffer.from('\nendstream\nendobj\n2 0 obj\n<< /Filter /FlateDecode >>\nstream\n', 'binary');
+    const suffix = Buffer.from('\nendstream\nendobj\n%%EOF', 'binary');
+    const base64 = Buffer.concat([prefix, payload, middle, payload, suffix]).toString('base64');
+    await expect(extractDocumentText({ name: 'expanded.pdf', mimeType: 'application/pdf', base64 }))
+      .rejects.toThrow('مجموع تدفقات PDF بعد فك الضغط يتجاوز الحد الآمن 64 MB');
   });
 
   it('extracts workbook sheets as deterministic tabular text', async () => {
