@@ -229,11 +229,9 @@ export default function VoiceScreen() {
     }
     if (voiceState === 'processing') return;
     if (voiceState === 'listening') {
-      asyncSessionGuardRef.current.invalidate();
-      recognitionSessionGuardRef.current = null;
-      speechSessionRef.current = false;
+      // stop() can emit the final recognition result before the end event.
+      // Keep the session guard alive until "end" so the last transcript is not lost.
       ExpoSpeechRecognitionModule.stop();
-      setVoiceState('idle');
       return;
     }
 
