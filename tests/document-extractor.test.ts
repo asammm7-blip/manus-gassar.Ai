@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
-import { deflateSync, strToU8, zipSync } from 'fflate';
+import { strToU8, zipSync, zlibSync } from 'fflate';
 import { extractDocumentText, isDocumentExtractableMime, MAX_DOCUMENT_INPUT_BYTES, MAX_DOCUMENT_EXPANDED_BYTES } from '../lib/document-extractor';
 
 describe('document-extractor', () => {
@@ -81,7 +81,7 @@ endobj
   });
 
   it('rejects PDF streams whose combined decompressed size exceeds the aggregate safety budget', async () => {
-    const payload = deflateSync(new Uint8Array(33 * 1024 * 1024).fill(65));
+    const payload = zlibSync(new Uint8Array(33 * 1024 * 1024).fill(65));
     const prefix = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode >>\nstream\n', 'binary');
     const middle = Buffer.from('\nendstream\nendobj\n2 0 obj\n<< /Filter /FlateDecode >>\nstream\n', 'binary');
     const suffix = Buffer.from('\nendstream\nendobj\n%%EOF', 'binary');
