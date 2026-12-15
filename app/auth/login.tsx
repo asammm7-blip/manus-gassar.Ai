@@ -176,28 +176,11 @@ export default function LoginScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Divider */}
-          <View style={[styles.divider, { borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}>
-            <View style={[styles.dividerLine, { backgroundColor: isDark ? '#2D2D44' : '#E8EAED' }]} />
-            <Text style={[styles.dividerText, { color: isDark ? '#5F6368' : '#BDBDBD' }]}>أو</Text>
-            <View style={[styles.dividerLine, { backgroundColor: isDark ? '#2D2D44' : '#E8EAED' }]} />
-          </View>
-
-          {/* Social Login */}
-          <View style={styles.socialContainer}>
-            <TouchableOpacity
-              style={[styles.socialButton, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}
-              disabled={isLoading}
-            >
-              <MaterialIcons name="language" size={24} color="#4285F4" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.socialButton, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF', borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}
-              disabled={isLoading}
-            >
-              <MaterialIcons name="apple" size={24} color={isDark ? '#E8EAED' : '#202124'} />
-            </TouchableOpacity>
-          </View>
+          {/* Social providers are intentionally not offered until their real OAuth
+              contracts and secure callback flows are implemented. */}
+          <Text style={[styles.socialUnavailableText, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
+            تسجيل الدخول عبر Google وApple غير متاح حالياً.
+          </Text>
 
           {/* Guest Login */}
           <TouchableOpacity
@@ -297,32 +280,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#4285F4',
   },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  socialUnavailableText: {
+    fontSize: 13,
+    textAlign: 'center',
     marginBottom: 24,
-    gap: 12,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-  },
-  dividerText: {
-    fontSize: 12,
-  },
-  socialContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    justifyContent: 'center',
-    marginBottom: 24,
-  },
-  socialButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
   },
   guestButton: {
     paddingVertical: 12,

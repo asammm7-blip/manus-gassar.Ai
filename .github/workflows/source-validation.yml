@@ -34,13 +34,7 @@ jobs:
           test "$(pnpm --version)" = "9.12.0"
       - name: Install locked JS graph (no native lifecycle, no secret environment)
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: TypeScript
-        run: pnpm check
-      - name: Production source tests
-        run: pnpm test
-      - name: Synchronization safety regressions (local repositories only)
-        run: pnpm test:sync
-      - name: Lint
-        run: pnpm lint
+      - name: Complete source verification (TypeScript, tests, sync, lint, server bundle, diff check)
+        run: pnpm verify
       - name: Assert source and lockfile unchanged
         run: git diff --exit-code

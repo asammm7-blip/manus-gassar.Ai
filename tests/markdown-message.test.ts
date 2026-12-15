@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseMarkdownParts } from '@/src/chat/markdown-parser';
 
 const ui = vi.hoisted(() => ({ alert: vi.fn(), copy: vi.fn().mockResolvedValue(undefined) }));
@@ -26,6 +26,11 @@ function text(node: any): string {
   if (Array.isArray(node)) return node.map(text).join('');
   return node?.props ? text(node.props.children) : '';
 }
+
+beforeEach(() => {
+  ui.alert.mockReset();
+  ui.copy.mockReset().mockResolvedValue(undefined);
+});
 
 describe('MarkdownMessage block parser', () => {
   it('keeps fenced code intact and captures the language', () => {
@@ -112,6 +117,25 @@ describe('MarkdownMessage code block UI contract', () => {
     expect(ui.alert).toHaveBeenCalledWith('تم النسخ', 'تم نسخ كتلة الشيفرة');
   });
 
+  it('shows a clear error when copying a code block is rejected', async () => {
+    ui.copy.mockRejectedValueOnce(new Error('clipboard unavailable'));
+    const tree = MarkdownMessage({
+      content: '```ts\nconst value = 42;\n```',
+      isDark: false,
+      color: '#202124',
+      fontSize: 14,
+      lineHeight: 20,
+    });
+    const copy = nodes(tree).find((node) => node.props?.accessibilityLabel === 'نسخ كتلة الشيفرة');
+    expect(copy).toBeDefined();
+
+    await copy.props.onPress();
+
+    expect(ui.copy).toHaveBeenCalledWith('const value = 42;');
+    expect(ui.alert).toHaveBeenCalledTimes(1);
+    expect(ui.alert).toHaveBeenCalledWith('خطأ', 'تعذر نسخ كتلة الشيفرة');
+    expect(ui.alert).not.toHaveBeenCalledWith('تم النسخ', 'تم نسخ كتلة الشيفرة');
+  });
   it('keeps mixed Arabic prose RTL while code remains LTR beside an Arabic table', () => {
     const tree = MarkdownMessage({
       content: 'قبل API_v2\n| الاسم | القيمة |\n| --- | ---: |\n| عنصر | ٢٠٢٤ |\nبعد HTTP 200\n```js\nconst total = 42;\n```',

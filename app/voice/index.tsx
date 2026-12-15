@@ -121,7 +121,13 @@ export default function VoiceScreen() {
     void import('gassar-device-telemetry').then((native) => {
       if (disposed) return;
       unsubscribe = native.subscribeVoiceActions(({ action }) => {
-        if (action !== 'audioFocusLost' && action !== 'destroyed' && action !== 'stopped') return;
+        if (action !== 'audioFocusUnavailable' && action !== 'audioFocusLost' && action !== 'destroyed' && action !== 'stopped') return;
+        if (action === 'audioFocusUnavailable') {
+          Alert.alert(
+            'تعذر بدء المحادثة الصوتية',
+            'رفض Android طلب التركيز الصوتي أو تعذر منحه. أنهِ أي مكالمة أو جلسة صوتية أخرى ثم حاول مجدداً.',
+          );
+        }
         asyncSessionGuardRef.current.invalidate();
         recognitionSessionGuardRef.current = null;
         speechSessionRef.current = false;
