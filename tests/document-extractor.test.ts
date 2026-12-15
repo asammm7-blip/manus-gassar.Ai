@@ -74,6 +74,31 @@ endobj
     await expect(extractDocumentText({ name: 'arabic-cmap.pdf', mimeType: 'application/pdf', base64 })).resolves.toContain('مرز');
   });
 
+  it('bounds malicious PDF ToUnicode ranges before expanding glyph maps', async () => {
+    const pdf = `%PDF-1.4
+1 0 obj
+<< >>
+stream
+begincmap
+1 beginbfrange
+<00000000> <ffffffff> <00000000>
+endbfrange
+endcmap
+endstream
+endobj
+2 0 obj
+<< >>
+stream
+BT
+<00000001> Tj
+ET
+endstream
+endobj
+%%EOF`;
+    const base64 = Buffer.from(pdf, 'binary').toString('base64');
+    await expect(extractDocumentText({ name: 'cmap-range.pdf', mimeType: 'application/pdf', base64 })).resolves.toContain('نص PDF المستخرج');
+  });
+
   it('extracts text from a PDF content stream without a native PDF runtime', async () => {
     const pdf = '%PDF-1.4\n1 0 obj\n<< /Length 47 >>\nstream\nBT\n/F1 12 Tf\n(Local PDF text) Tj\nET\nendstream\nendobj\n%%EOF';
     const base64 = Buffer.from(pdf, 'binary').toString('base64');
