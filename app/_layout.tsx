@@ -42,8 +42,10 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Android's system back key returns to the app home instead of walking
+      // through stale nested routes. Exit confirmation is reserved for home.
       if (router.canGoBack()) {
-        router.back();
+        router.replace('/(tabs)' as any);
       } else {
         Alert.alert('الخروج من Gassar.AI', 'هل تريد إغلاق التطبيق؟', [
           { text: 'إلغاء', style: 'cancel' },
