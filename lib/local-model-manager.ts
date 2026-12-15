@@ -607,15 +607,14 @@ export class LocalModelManager {
 
   isGenerating(): boolean { return this.generating; }
   async stopGeneration(): Promise<void> {
-    if (!this.generating || !this.generationContext) return;
+    if (!this.generating) return;
     const context = this.generationContext;
     const settled = this.generationSettled;
     try {
-      await context.stopCompletion?.();
+      // Generation can be cancelled while attachment preparation/model
+      // dispatch is still in progress, before a native context is assigned.
+      if (context) await context.stopCompletion?.();
     } finally {
-      // stopCompletion requests native cancellation; the completion promise
-      // owns the context until llama.rn actually returns. Do not report the
-      // model as available before that ownership is released.
       if (settled) await settled;
     }
   }
@@ -657,6 +656,10 @@ export class LocalModelManager {
   getActiveSessionInfo(): GgufModelInfo | null { return this.activeModel ? this.modelCache.get(this.activeModel.id)?.info ?? null : null; }
 
   async deactivateModel(): Promise<void> {
+    // The active-model cancel/unload action also stops an in-flight generation.
+    // Wait for llama.rn completion to release its native context before trying
+    // to acquire the model-change gate and free CPU/GPU resources.
+    if (this.generating) await this.stopGeneration();
     const operation = this.activationQueue.then(() => this.deactivateModelInternal());
     this.activationQueue = operation.catch(() => undefined);
     return operation;
