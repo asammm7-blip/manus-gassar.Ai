@@ -59,9 +59,16 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
   const materialize = async (m: Message): Promise<AttachmentSnapshot> => {
     const snapshotNeedsRebuild = Boolean(m.attachmentSnapshot?.inline.some(a => !a.base64));
     if (m.attachmentSnapshot && !snapshotNeedsRebuild) {
-      if (route === 'local' && m.attachmentSnapshot.inline.some(a => a.type === 'file')) throw new Error('المستند الأصلي يحتاج مزوداً سحابياً داعماً أو استخراج نص محلياً.');
-      if (route === 'cloud' && m.attachmentSnapshot.inline.some(a => a.type === 'file' && model.provider !== 'gemini')) throw new Error('المزود لا يدعم مصدر الملف الأصلي؛ اختر مزوداً داعماً.');
-      if (m.attachmentSnapshot.inline.some(a => a.type === 'image') && (!model.capabilities?.vision || (route === 'local' && !(model.multimodalProjector || model.capabilities.multimodalProjector)))) throw new Error('النموذج لا يدعم مصدر الصورة الأصلي؛ سيتم إسقاطه؛ اربط mmproj أولاً.');
+      const inline = m.attachmentSnapshot.inline;
+      if (route === 'local' && inline.some(a => a.type === 'file')) throw new Error('المستند الأصلي يحتاج مزوداً سحابياً داعماً أو استخراج نص محلياً.');
+      if (route === 'cloud' && inline.some(a => a.type === 'file' && model.provider !== 'gemini')) throw new Error('المزود لا يدعم مصدر الملف الأصلي؛ اختر مزوداً داعماً.');
+      if (inline.some(a => a.type === 'image') && (!model.capabilities?.vision || (route === 'local' && !(model.multimodalProjector || model.capabilities.multimodalProjector)))) throw new Error('النموذج لا يدعم مصدر الصورة الأصلي؛ سيتم إسقاطه؛ اربط mmproj أولاً.');
+      if (route === 'local' && inline.some(a => a.type === 'audio') && !model.capabilities?.audioInput)
+        throw new Error('النموذج المحلي الحالي لا يدعم إدخال الصوت؛ أعد اختيار المرفق أو استخدم نموذجاً يدعم الصوت.');
+      if (route === 'local' && inline.some(a => a.type === 'video'))
+        throw new Error('إرسال الفيديو المباشر غير مدعوم في المسار المحلي حالياً؛ أعد اختيار المرفق أو استخدم مزوداً يدعم الفيديو.');
+      if (route === 'cloud' && inline.some(a => (a.type === 'audio' || a.type === 'video') && model.provider !== 'gemini'))
+        throw new Error('المزود السحابي الحالي لا يدعم مصدر الصوت/الفيديو المحفوظ؛ استخدم Gemini أو أعد اختيار المرفق.');
       return m.attachmentSnapshot;
     }
     return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress);
