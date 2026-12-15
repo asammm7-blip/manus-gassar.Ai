@@ -34,7 +34,7 @@ export function MarkdownMessage({ content, isDark, color, fontSize, lineHeight, 
               accessibilityRole="button"
               accessibilityLabel="نسخ كتلة الشيفرة"
               accessibilityHint="ينسخ النص البرمجي كما يظهر"
-              onPress={() => void Clipboard.setStringAsync(part.value).then(() => Alert.alert('تم النسخ', 'تم نسخ كتلة الشيفرة')).catch(() => Alert.alert('خطأ', 'تعذر نسخ كتلة الشيفرة'))}
+              onPress={() => Clipboard.setStringAsync(part.value).then(() => Alert.alert('تم النسخ', 'تم نسخ كتلة الشيفرة')).catch(() => Alert.alert('خطأ', 'تعذر نسخ كتلة الشيفرة'))}
             >
               <MaterialIcons name="content-copy" size={15} color="#4285F4" />
               <Text style={styles.copyText}>نسخ</Text>
