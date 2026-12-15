@@ -68,12 +68,14 @@ function makeController() {
           }
           return parts.length > 1 ? parts : text;
         };
-        const history = [] as { role: 'user' | 'assistant'; content: string | import('@/src/ml/gguf-runtime').GgufContentPart[] }[];
-        for (const item of request.history) {
-          if (signal.aborted) throw new Error('cancelled');
-          history.push({ ...item, content: await makeContent(item.content, item.attachments) });
-        }
         try {
+          // Keep history preparation inside the cleanup scope: a later item may
+          // fail validation or cancellation after earlier media files were written.
+          const history = [] as { role: 'user' | 'assistant'; content: string | import('@/src/ml/gguf-runtime').GgufContentPart[] }[];
+          for (const item of request.history) {
+            if (signal.aborted) throw new Error('cancelled');
+            history.push({ ...item, content: await makeContent(item.content, item.attachments) });
+          }
           const userContent = await makeContent(promptWithWeb, request.attachments);
           if (signal.aborted) throw new Error('cancelled');
           return await localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
