@@ -94,4 +94,12 @@ describe("native voice service contract", () => {
     expect(screen).toContain("finalTranscriptPendingRef.current = false;");
   });
 
+  it("rolls back native service startup when the bridge rejects before marking it active", () => {
+    const screen = read("app/voice/index.tsx");
+    const start = screen.slice(screen.indexOf("const startNativeVoiceSession"), screen.indexOf("const stopNativeVoiceSession"));
+    expect(start).toContain("catch (error)");
+    expect(start).toContain("await native.stopVoiceService()");
+    expect(start).toContain("throw error;");
+  });
+
 });
