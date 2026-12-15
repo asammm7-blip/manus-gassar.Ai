@@ -302,7 +302,7 @@ export class ChatController {
       await this.save();
       this.set({ phase: 'thinking' });
       const hasImage = request.snapshot.inline.some((attachment) => attachment.type === 'image');
-      const generationTimeoutMs = hasImage ? 180_000 : 90_000;
+      const generationTimeoutMs = hasImage ? 300_000 : 90_000;
       if (op.abort.signal.aborted) throw new Error('cancelled');
       let timeout: ReturnType<typeof setTimeout> | undefined;
       let abortListener: (() => void) | undefined;
@@ -319,7 +319,7 @@ export class ChatController {
           timeout = setTimeout(() => {
             op.pacer?.flush();
             abortError = new Error(hasImage
-              ? 'انتهت مهلة تحليل الصورة (3 دقائق). تأكد من تحميل ملف mmproj المتوافق مع النموذج ثم أعد المحاولة.'
+              ? 'انتهت مهلة تحليل الصورة (5 دقائق). تحقق من توافق النموذج وملف mmproj ثم أعد المحاولة.'
               : 'انتهت مهلة توليد الرد. أعد المحاولة أو اختر نموذجاً آخر.');
             op.abort.abort();
             if (op.route === 'local' && this.deps.cancelLocal) void this.deps.cancelLocal().catch(() => undefined);
