@@ -378,7 +378,7 @@ function extractPdf(base64: string): string {
   const bytes = base64ToBytes(base64);
   const source = decodeLatin1(bytes);
   const texts: string[] = [];
-  const streams: { bytes: Uint8Array<ArrayBufferLike>; compressed: boolean }[] = [];
+  const streams: { bytes: Uint8Array<ArrayBufferLike>; compressed: boolean; decoded?: Uint8Array<ArrayBufferLike> }[] = [];
   const unicodeMap = parsePdfToUnicodeMap(source);
   const streamPattern = /stream\r?\n([\s\S]*?)(?:\r?\n)?endstream/g;
   let match: RegExpExecArray | null;
@@ -389,17 +389,27 @@ function extractPdf(base64: string): string {
     if (/\/ASCII85Decode/.test(dictionary)) streamBytes = ascii85Decode(streamBytes);
     streams.push({ bytes: streamBytes, compressed: /\/FlateDecode/.test(dictionary) });
   }
+  let totalExpandedBytes = 0;
   for (const stream of streams) {
     let decoded = stream.bytes;
     try {
       if (stream.compressed) decoded = inflateBounded(stream.bytes);
-      const cmap = parsePdfToUnicodeMap(decodeLatin1(decoded));
-      for (const [code, value] of cmap.values) unicodeMap.values.set(code, value);
-      for (const width of cmap.widths) unicodeMap.widths.add(width);
-    } catch { /* A non-text or malformed stream is handled by the normal extractor below. */ }
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('64 MB')) throw error;
+      continue; // Ignore non-text or malformed streams, but never suppress a resource-limit failure.
+    }
+    totalExpandedBytes += decoded.byteLength;
+    if (totalExpandedBytes > MAX_DOCUMENT_EXPANDED_BYTES) {
+      throw new Error('مجموع تدفقات PDF بعد فك الضغط يتجاوز الحد الآمن 64 MB.');
+    }
+    stream.decoded = decoded;
+    const cmap = parsePdfToUnicodeMap(decodeLatin1(decoded));
+    for (const [code, value] of cmap.values) unicodeMap.values.set(code, value);
+    for (const width of cmap.widths) unicodeMap.widths.add(width);
   }
   for (const stream of streams) {
-    const text = extractPdfStreamText(stream.bytes, stream.compressed, unicodeMap);
+    if (!stream.decoded) continue;
+    const text = extractPdfStreamText(stream.decoded, false, unicodeMap);
     if (text.trim()) texts.push(text);
   }
   if (!texts.length) texts.push(...readPdfLiteralStrings(source), ...readPdfHexStrings(source, unicodeMap));
