@@ -78,7 +78,7 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     expect(tree.some((node) => node.props?.accessibilityLabel === 'فتح النماذج لإضافة نموذج أو تنزيله')).toBe(true);
     expect(tree.some((node) => node.props?.accessibilityLabel === 'فتح القائمة الجانبية')).toBe(true);
     expect(tree.some((node) => node.props?.accessibilityLabel === 'إرفاق صورة أو ملف أو وسائط')).toBe(true);
-    expect(tree.some((node) => node.props?.accessibilityLabel === 'فتح الإملاء الصوتي')).toBe(true);
+    expect(tree.some((node) => node.props?.accessibilityLabel === 'فتح المحادثة الصوتية')).toBe(true);
     expect(tree.some((node) => node.props?.accessibilityLabel?.startsWith('اختيار النموذج. الحالي:'))).toBe(true);
     expect(tree.some((node) => node.props?.accessibilityLabel?.startsWith('وضع الاتصال:'))).toBe(true);
     expect(tree.find((node) => node.props?.accessibilityLabel === 'فتح القائمة الجانبية')?.props.style.width).toBe(44);
