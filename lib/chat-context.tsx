@@ -84,6 +84,7 @@ function makeController() {
             penaltyRepeat: s.penaltyRepeat, penaltyLastN: s.penaltyLastN, nPredict: s.nPredict,
             userContent,
             history,
+            signal,
             tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
             onToken: (token) => onDelta?.({ text: token }),
             onReasoning: (reasoning) => onDelta?.({ reasoning }),
