@@ -4,6 +4,8 @@ import VoiceScreen from '@/app/voice';
 const voiceTest = vi.hoisted(() => ({
   slots: [] as any[],
   index: 0,
+  refs: [] as any[],
+  refIndex: 0,
   events: {} as Record<string, (event?: any) => void>,
   alert: vi.fn(),
   startRecognition: vi.fn(),
@@ -24,7 +26,7 @@ vi.mock('react', async (importOriginal) => {
       };
       return [voiceTest.slots[index], setState];
     },
-    useRef: (initial: any) => ({ current: initial }),
+    useRef: (initial: any) => { const index = voiceTest.refIndex++; if (!(index in voiceTest.refs)) voiceTest.refs[index] = { current: initial }; return voiceTest.refs[index]; },
     useEffect: () => undefined,
     useCallback: (callback: any) => callback,
   };
@@ -86,6 +88,8 @@ function nodes(tree: any): any[] {
 beforeEach(() => {
   voiceTest.slots = [];
   voiceTest.index = 0;
+  voiceTest.refs = [];
+  voiceTest.refIndex = 0;
   voiceTest.events = {};
   voiceTest.alert.mockReset();
   voiceTest.startRecognition.mockReset();
@@ -111,6 +115,7 @@ describe('VoiceScreen recognition event ownership', () => {
     expect(voiceTest.startRecognition).toHaveBeenCalledTimes(1);
 
     voiceTest.index = 0;
+    voiceTest.refIndex = 0;
     const listeningTree = nodes(VoiceScreen());
     const stopButton = listeningTree.find(node => node.type === 'TouchableOpacity'
       && nodes(node.props.children).some(child => child.type === 'MaterialIcons' && child.props.name === 'stop'));
