@@ -182,8 +182,12 @@ export default function ChatScreen() {
   }, [conversationId, state.namespace]);
 
   useEffect(() => {
-    if (!thinkingSupported && thinkingEnabled) setThinkingEnabled(false);
-  }, [thinkingEnabled, thinkingSupported]);
+    let cancelled = false;
+    void AsyncStorage.getItem('gassar_thinking_default').then((value) => {
+      if (!cancelled) setThinkingEnabled(value === 'true' && thinkingSupported);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [thinkingSupported]);
 
   useEffect(() => localModelManager.subscribe(setModelLoadingState), []);
 
@@ -571,6 +575,9 @@ export default function ChatScreen() {
           <TouchableOpacity style={styles.headerIconButton} onPress={handleNewConversation} accessibilityLabel="محادثة جديدة">
             <MaterialIcons name="add-comment" size={20} color="#4285F4" />
           </TouchableOpacity>
+          <TouchableOpacity style={styles.headerIconButton} onPress={() => router.push('/voice' as any)} accessibilityRole="button" accessibilityLabel="فتح المحادثة الصوتية">
+            <MaterialIcons name="graphic-eq" size={21} color="#E91E63" />
+          </TouchableOpacity>
           <TouchableOpacity style={styles.headerIconButton} onPress={() => setShowConversationMenu(true)} disabled={missingConversation} accessibilityLabel="خيارات المحادثة">
             <MaterialIcons name="more-vert" size={22} color={isDark ? '#E8EAED' : '#202124'} />
           </TouchableOpacity>
@@ -691,7 +698,14 @@ export default function ChatScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.iconToolButton, thinkingEnabled && styles.featureButtonActive, !thinkingSupported && styles.featureButtonDisabled]}
-              onPress={() => { if (thinkingSupported) setThinkingEnabled((value) => !value); }}
+              onPress={() => {
+                if (!thinkingSupported) return;
+                const next = !thinkingEnabled;
+                setThinkingEnabled(next);
+                void AsyncStorage.setItem('gassar_thinking_default', String(next)).catch(() => {
+                  Alert.alert('تعذر حفظ الإعداد', 'تم تغيير وضع التفكير لهذه المحادثة فقط، لكن تعذر حفظ الاختيار الافتراضي.');
+                });
+              }}
               disabled={state.isLoading || !thinkingSupported}
               accessibilityLabel={!thinkingSupported ? 'التفكير غير مدعوم في النموذج النشط' : thinkingEnabled ? 'إيقاف وضع التفكير' : 'تفعيل وضع التفكير'}
               accessibilityState={{ disabled: state.isLoading || !thinkingSupported, selected: thinkingEnabled }}

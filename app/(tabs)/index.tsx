@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   View,
   Text,
+  Image,
   TextInput,
   TouchableOpacity,
   FlatList,
@@ -15,10 +16,11 @@ import {
   Alert,
   Share,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -46,6 +48,7 @@ const SUGGESTIONS = [
 
 export default function HomeScreen() {
   const router = useRouter();
+  const routeParams = useLocalSearchParams<{ openHistory?: string }>();
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const colorScheme = useColorScheme();
@@ -60,6 +63,8 @@ export default function HomeScreen() {
     listConversations,
   } = useChatContext();
   const [inputText, setInputText] = useState('');
+  const [profileName, setProfileName] = useState('المستخدم');
+  const [profileAvatarUri, setProfileAvatarUri] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMediaMenuOpen, setIsMediaMenuOpen] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
@@ -78,7 +83,22 @@ export default function HomeScreen() {
   const transitionOpacity = useRef(new Animated.Value(1)).current;
   const transitionTranslateY = useRef(new Animated.Value(0)).current;
   useEffect(() => { setInputText(''); setAttachments([]); setShowRenameDialog(false); setShowConversationMenu(false); }, [state.namespace]);
+  useEffect(() => {
+    if (routeParams.openHistory === '1') {
+      setIsSidebarOpen(true);
+      router.setParams({ openHistory: undefined });
+    }
+  }, [routeParams.openHistory, router]);
   useEffect(() => localModelManager.subscribe(setModelLoadingState), []);
+  useFocusEffect(useCallback(() => {
+    let cancelled = false;
+    void Promise.all([AsyncStorage.getItem('gassar_profile_name'), AsyncStorage.getItem('gassar_profile_avatar')]).then(([name, avatar]) => {
+      if (cancelled) return;
+      setProfileName(name?.trim() || 'المستخدم');
+      setProfileAvatarUri(avatar || null);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []));
 
   const handleSendMessage = useCallback(async (text: string, selectedAttachments = attachments) => {
     if ((!text.trim() && !selectedAttachments.length) || navigationLock.current) return;
@@ -238,10 +258,20 @@ export default function HomeScreen() {
             end={{ x: 1, y: 0 }}
             style={styles.logoGradient}
           >
-            <Text style={styles.logoText}>G</Text>
+            {profileAvatarUri ? <Image source={{ uri: profileAvatarUri }} style={styles.homeAvatarImage} /> : <Text style={styles.logoText}>{profileName.charAt(0).toUpperCase() || 'G'}</Text>}
           </LinearGradient>
           <Text style={[styles.headerTitle, { color: colors.foreground }]}>Gassar.AI</Text>
         </View>
+
+        <TouchableOpacity
+          style={[styles.newChatButton, { backgroundColor: isDark ? '#2E1A2A' : '#FCE4EC', marginRight: 8 }]}
+          onPress={() => router.push('/voice' as any)}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="فتح المحادثة الصوتية من الشاشة الرئيسية"
+        >
+          <MaterialIcons name="graphic-eq" size={22} color="#E91E63" />
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={[styles.newChatButton, { backgroundColor: isDark ? '#1C355B' : '#EEF4FF' }]}
@@ -277,7 +307,7 @@ export default function HomeScreen() {
                   style={styles.welcomeGradientText}
                 >
                   <Text style={styles.welcomeTitle}>
-                    مرحباً، {"المستخدم"}
+                    مرحباً، {profileName}
                   </Text>
                 </LinearGradient>
                 <Text style={[styles.welcomeSubtitle, { color: colors.muted }]}>
@@ -478,7 +508,7 @@ export default function HomeScreen() {
                 onPress={() => router.push('/voice' as any)}
                 activeOpacity={0.7}
                 accessibilityRole="button"
-                accessibilityLabel="فتح الإملاء الصوتي"
+                accessibilityLabel="فتح المحادثة الصوتية"
               >
                 <LinearGradient
                   colors={['#4285F4', '#7C4DFF']}
@@ -628,6 +658,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  homeAvatarImage: { width: 36, height: 36, borderRadius: 18 },
   logoText: {
     color: '#FFFFFF',
     fontSize: 18,

@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    # Enables an operator-triggered recovery run when an event is not processed.
 
 permissions:
   contents: read

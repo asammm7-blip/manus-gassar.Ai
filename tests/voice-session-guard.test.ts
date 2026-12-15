@@ -4,6 +4,8 @@ import VoiceScreen from '@/app/voice';
 const voiceTest = vi.hoisted(() => ({
   slots: [] as any[],
   index: 0,
+  refs: [] as any[],
+  refIndex: 0,
   events: {} as Record<string, (event?: any) => void>,
   alert: vi.fn(),
   startRecognition: vi.fn(),
@@ -24,7 +26,7 @@ vi.mock('react', async (importOriginal) => {
       };
       return [voiceTest.slots[index], setState];
     },
-    useRef: (initial: any) => ({ current: initial }),
+    useRef: (initial: any) => { const index = voiceTest.refIndex++; if (!(index in voiceTest.refs)) voiceTest.refs[index] = { current: initial }; return voiceTest.refs[index]; },
     useEffect: () => undefined,
     useCallback: (callback: any) => callback,
   };
@@ -86,6 +88,8 @@ function nodes(tree: any): any[] {
 beforeEach(() => {
   voiceTest.slots = [];
   voiceTest.index = 0;
+  voiceTest.refs = [];
+  voiceTest.refIndex = 0;
   voiceTest.events = {};
   voiceTest.alert.mockReset();
   voiceTest.startRecognition.mockReset();
@@ -101,6 +105,31 @@ beforeEach(() => {
 });
 
 describe('VoiceScreen recognition event ownership', () => {
+  it('keeps the recognition session alive until the final result arrives after stop is requested', async () => {
+    const initialTree = nodes(VoiceScreen());
+    const initialMainButton = initialTree.find(node => node.type === 'TouchableOpacity'
+      && nodes(node.props.children).some(child => child.type === 'MaterialIcons' && child.props.name === 'mic'));
+    expect(initialMainButton).toBeDefined();
+
+    await initialMainButton.props.onPress();
+    expect(voiceTest.startRecognition).toHaveBeenCalledTimes(1);
+
+    voiceTest.index = 0;
+    voiceTest.refIndex = 0;
+    const listeningTree = nodes(VoiceScreen());
+    const stopButton = listeningTree.find(node => node.type === 'TouchableOpacity'
+      && nodes(node.props.children).some(child => child.type === 'MaterialIcons' && child.props.name === 'stop'));
+    expect(stopButton).toBeDefined();
+    stopButton.props.onPress();
+
+    expect(voiceTest.stopRecognition).toHaveBeenCalledTimes(1);
+    voiceTest.events.result?.({ isFinal: true, results: [{ transcript: 'النص النهائي بعد الإيقاف' }] });
+    expect(voiceTest.slots[1]).toBe('النص النهائي بعد الإيقاف');
+
+    voiceTest.events.end?.();
+    expect(voiceTest.slots[0]).toBe('idle');
+  });
+
   it('ignores late STT start and transcript callbacks after the voice session ends', async () => {
     const tree = nodes(VoiceScreen());
     const mainButton = tree.find(node => node.type === 'TouchableOpacity'
