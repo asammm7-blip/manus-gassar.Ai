@@ -17,6 +17,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { localModelManager, LocalModel, ModelLoadingState } from '@/lib/local-model-manager';
 import { useColors } from '@/hooks/use-colors';
 import { cloudModelService } from '@/lib/cloud-model-service';
+import { useChatContext } from '@/lib/chat-context';
 
 interface ModelSelectorModalProps {
   visible: boolean;
@@ -26,6 +27,7 @@ interface ModelSelectorModalProps {
 
 export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelSelectorModalProps) {
   const colors = useColors();
+  const { cancelGeneration, state: chatState } = useChatContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isDark = colors.background === '#0D0D1A';
@@ -172,6 +174,11 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
           style: 'destructive',
           onPress: async () => {
             try {
+              // Abort the chat-controller operation as well as the native
+              // llama context, so a stopped generation is not saved as success.
+              if (chatState.isLoading && chatState.activeModel?.source !== 'cloud') {
+                await cancelGeneration();
+              }
               await localModelManager.deactivateModel();
               setSelectedModelId(null);
               loadAvailableModels();
