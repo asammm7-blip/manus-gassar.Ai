@@ -33,7 +33,7 @@ export function decodeBase64String(value: string): Uint8Array {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
   }
-  const buffer = (globalThis as typeof globalThis & { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
+  const buffer = (globalThis as object & { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
   if (buffer) return Uint8Array.from(buffer.from(value, 'base64'));
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
@@ -43,7 +43,7 @@ export function encodeBase64Bytes(bytes: Uint8Array): string {
     for (let offset = 0; offset < bytes.length; offset += chunkSize) result += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
     return btoa(result);
   }
-  const buffer = (globalThis as typeof globalThis & { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
+  const buffer = (globalThis as object & { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
   if (buffer) return buffer.from(bytes).toString('base64');
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
