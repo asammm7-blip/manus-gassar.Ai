@@ -1,4 +1,4 @@
-import { buildAttachmentContext, createAttachmentPreparationBudget, extractTextAttachments, prepareInlineAttachments, reserveCachedAttachmentSources, validateAttachments, type AttachmentPreparationBudget, type AttachmentProgressCallback, MAX_TOTAL_ATTACHMENT_BYTES, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
+import { buildAttachmentContext, createAttachmentPreparationBudget, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentPreparationBudget, type AttachmentProgressCallback, MAX_TOTAL_ATTACHMENT_BYTES, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
 import { isDocumentExtractableMime } from '../../lib/document-extractor';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
@@ -12,15 +12,19 @@ export interface AttachmentReader {
 }
 export const defaultAttachmentReader: AttachmentReader = { extract: extractTextAttachments, inline: prepareInlineAttachments };
 
-function reserveCachedInlineSnapshot(snapshot: AttachmentSnapshot, budget: AttachmentPreparationBudget): void {
+function reserveCachedSnapshotPayload(snapshot: AttachmentSnapshot, budget: AttachmentPreparationBudget): void {
+  // Cached snapshots no longer need their source files to be reopened. Budget the
+  // materialized payload actually retained for this request: UTF-16 text plus decoded inline bytes.
+  let cachedBytes = snapshot.context.length * 2;
   for (const attachment of snapshot.inline) {
     const padding = attachment.base64.endsWith('==') ? 2 : attachment.base64.endsWith('=') ? 1 : 0;
     const actualBytes = Math.max(0, Math.floor(attachment.base64.length * 3 / 4) - padding);
-    if (budget.totalBytes + actualBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
-      throw new Error('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB). أرسل المرفقات على دفعات.');
-    }
-    budget.totalBytes += actualBytes;
+    cachedBytes += actualBytes;
   }
+  if (budget.totalBytes + cachedBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+    throw new Error('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB). أرسل المرفقات على دفعات.');
+  }
+  budget.totalBytes += cachedBytes;
 }
 export function resolveRoute(mode: ConnectionMode, model: LocalModel | null): 'local' | 'cloud' {
   if (!model) throw new Error('يرجى اختيار نموذج أولاً؛ المسودة محفوظة.');
@@ -91,8 +95,7 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
         throw new Error('إرسال الفيديو المباشر غير مدعوم في المسار المحلي حالياً؛ أعد اختيار المرفق أو استخدم مزوداً يدعم الفيديو.');
       if (route === 'cloud' && inline.some(a => (a.type === 'audio' || a.type === 'video') && model.provider !== 'gemini'))
         throw new Error('المزود السحابي الحالي لا يدعم مصدر الصوت/الفيديو المحفوظ؛ استخدم Gemini أو أعد اختيار المرفق.');
-      if (m.attachments?.length) await reserveCachedAttachmentSources(m.attachments, attachmentBudget, options.signal);
-      else reserveCachedInlineSnapshot(m.attachmentSnapshot, attachmentBudget);
+      reserveCachedSnapshotPayload(m.attachmentSnapshot, attachmentBudget);
       return m.attachmentSnapshot;
     }
     return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal, attachmentBudget);
