@@ -377,6 +377,17 @@ describe('production unified builder and backup', () => {
     const later = await buildRequest({ mode: 'auto', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: user('2', 'next'), before: [image] }); expect(later.history[0].attachments?.[0].base64).toBe('sentinel-bytes');
     await expect(buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: image, before: [] })).rejects.toThrow('إسقاطه');
   });
+  it('rebuilds stripped text-only extraction context from the durable attachment after reload', async () => {
+    const reader = { extract: vi.fn(async () => [{ name: 'notes.txt', text: 'restored-document-text' }]), inline: vi.fn(async () => []) };
+    const target: Message = { ...user(), attachments: [{ type: 'file', name: 'notes.txt', data: { uri: 'file:///notes.txt', mimeType: 'text/plain', size: 12 } }] };
+    const first = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader });
+    expect(first.prompt).toContain('restored-document-text');
+    // ChatRepository strips extracted context before persisting to AsyncStorage.
+    const restoredTarget: Message = { ...target, attachmentSnapshot: { ...first.snapshot, context: '', inline: [] } };
+    const restored = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: restoredTarget, before: [], reader });
+    expect(restored.prompt).toContain('restored-document-text');
+    expect(reader.extract).toHaveBeenCalledTimes(2);
+  });
   it('rebuilds a binary snapshot stripped by persistence from the original attachment', async () => {
     const reader = { extract: vi.fn(async () => []), inline: vi.fn(async () => [{ type: 'image' as const, name: 'img', mimeType: 'image/png', base64: 'rebuilt' }]) };
     const target: Message = { ...user(), attachments: [{ type: 'image', name: 'img', data: { uri: 'file:///img', mimeType: 'image/png', size: 1 } }], attachmentSnapshot: { version: 1, context: '', inline: [{ type: 'image', name: 'img', mimeType: 'image/png', base64: '' }] } };
