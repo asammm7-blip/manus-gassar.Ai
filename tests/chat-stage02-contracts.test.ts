@@ -191,7 +191,7 @@ describe('production controller additional async ownership edges', () => {
       generate: () => gate.promise,
     });
     await c.switchIdentity({ kind: 'guest' });
-    c.restoreModel(model, 'local');
+    c.restoreModel(model, 'auto');
     const conversationId = c.createNewConversation();
     const pending = c.sendMessage('اشرح بالتفصيل');
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
