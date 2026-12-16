@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanupOrphanedAttachmentFiles, persistAttachmentFiles, type AttachmentFileSystem } from '../lib/attachment-storage';
 import { MAX_ATTACHMENTS_PER_MESSAGE, type ChatAttachment } from '../lib/attachment-service';
+import { ChatRepository, dataKey } from '../src/chat/chat-repository';
 
 function createFileSystem() {
   const files = new Map<string, number>([
@@ -131,6 +132,38 @@ describe('persistent attachment storage', () => {
     expect(files.has(branchPath)).toBe(true);
     expect(files.has(currentPath)).toBe(true);
     expect(files.has(orphanPath)).toBe(false);
+  });
+
+  it('removes only the deleted conversation attachment after repository persistence updates', async () => {
+    const { fileSystem, files } = createFileSystem();
+    const removedPath = 'file:///documents/gassar-attachments/attachment-deleted.png';
+    const keptPath = 'file:///documents/gassar-attachments/attachment-kept.png';
+    files.set(removedPath, 10);
+    files.set(keptPath, 10);
+    const key = dataKey('guest');
+    const stored = new Map<string, string>([[key, JSON.stringify({
+      version: 2,
+      modelSettings: {},
+      conversations: [
+        { id: 'deleted', title: 'deleted', model: null, createdAt: 1, updatedAt: 1, retention: 'saved',
+          messages: [{ id: 'u1', role: 'user', content: 'file', timestamp: 1, attachments: [{ type: 'image', data: { uri: removedPath, mimeType: 'image/png' } }] }] },
+        { id: 'kept', title: 'kept', model: null, createdAt: 1, updatedAt: 1, retention: 'saved',
+          messages: [{ id: 'u2', role: 'user', content: 'file', timestamp: 1, attachments: [{ type: 'image', data: { uri: keptPath, mimeType: 'image/png' } }] }] },
+      ],
+    })]]);
+    const storage = {
+      getItem: vi.fn(async (keyName: string) => stored.get(keyName) ?? null),
+      setItem: vi.fn(async (keyName: string, value: string) => { stored.set(keyName, value); }),
+      removeItem: vi.fn(async (keyName: string) => { stored.delete(keyName); }),
+      getAllKeys: vi.fn(async () => [...stored.keys()]),
+    };
+    const repository = new ChatRepository(storage);
+    await repository.hydrate('guest');
+    await repository.deleteConversation('guest', 'deleted');
+    await cleanupOrphanedAttachmentFiles({ fileSystem, storage });
+    expect(files.has(removedPath)).toBe(false);
+    expect(files.has(keptPath)).toBe(true);
+    expect(JSON.parse(stored.get(key)!).conversations.map((item: { id: string }) => item.id)).toEqual(['kept']);
   });
 
   it('keeps all files when a persisted owner record cannot be parsed safely', async () => {
