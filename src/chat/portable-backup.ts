@@ -2,6 +2,10 @@ import { sha256 } from '@noble/hashes/sha2';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
 import { envelopeSchema } from './chat-repository';
+import { gcm } from '@noble/ciphers/aes';
+import { pbkdf2 } from '@noble/hashes/pbkdf2';
+import { sha256 as sha256Hash } from '@noble/hashes/sha2';
+import { getRandomBytes } from 'expo-crypto';
 type DataEnvelope = any;
 type PortableManifest = {
   format: string;
@@ -199,10 +203,6 @@ export function resolvePortableAttachmentUris(data: DataEnvelope, idToUri: Map<s
   };
 }
 
-import { gcm } from '@noble/ciphers/aes';
-import { pbkdf2 } from '@noble/hashes/pbkdf2';
-import { sha256 as sha256Hash } from '@noble/hashes/sha2';
-import { getRandomBytes } from 'expo-crypto';
 
 export const PORTABLE_ENCRYPTED_FORMAT = 'gassar-chat-portable-backup-encrypted' as const;
 const PORTABLE_KDF_ITERATIONS = 150_000;
