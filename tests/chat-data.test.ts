@@ -166,6 +166,29 @@ describe('production repository hydration and retention', () => {
   });
 });
 describe('production controller request ownership and branch semantics', () => {
+  it('cancels attachment preparation before generation and rejects the late prepared payload', async () => {
+    const gate = deferred<PreparedInlineAttachment[]>();
+    const inline = vi.fn((_items: ChatAttachment[], _progress?: any, _signal?: AbortSignal) => gate.promise);
+    const generate = vi.fn(async () => 'must not run');
+    const m = memory();
+    const repository = new ChatRepository(m.storage);
+    const c = new ChatController({ repository, uuid: () => 'attachment-cancel', generate, reader: {
+      extract: vi.fn(async () => []), inline,
+    } });
+    await c.switchIdentity({ kind: 'guest' });
+    c.restoreModel(cloud, 'online');
+    c.createNewConversation();
+    const pending = c.sendMessage('describe image', [{ type: 'image', name: 'photo.png', data: { uri: 'file:///photo.png', mimeType: 'image/png', size: 10 } }]);
+    await vi.waitFor(() => expect(inline).toHaveBeenCalledTimes(1));
+    const signal = inline.mock.calls[0][2];
+    expect(signal).toBeInstanceOf(AbortSignal);
+    await c.cancelGeneration();
+    expect(signal.aborted).toBe(true);
+    gate.resolve([{ type: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'late-payload' }]);
+    expect((await pending).status).toBe('cancelled');
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it('persists a normalized attachment instead of failing on null duration', async () => {
     const m = memory(); const repo = new ChatRepository(m.storage); let n = 0;
     const c = new ChatController({ repository: repo, uuid: () => `attachment-${++n}`, generate: async () => 'answer', reader: {
