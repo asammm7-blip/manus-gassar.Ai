@@ -1,5 +1,5 @@
-import { MAX_PORTABLE_BACKUP_BYTES, type PortableBackupFile, type RestoredPortableBackup, resolvePortableAttachmentUris } from '@/src/chat/portable-backup';
-import type { DataEnvelope } from '@/src/chat/chat-repository';
+import { MAX_PORTABLE_BACKUP_BYTES, PortableBackupFile, RestoredPortableBackup, resolvePortableAttachmentUris } from '@/src/chat/portable-backup';
+import { DataEnvelope } from '@/src/chat/chat-repository';
 
 export type PortableBackupFileSystem = {
   documentDirectory: string | null;
