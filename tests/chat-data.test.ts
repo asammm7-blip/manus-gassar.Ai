@@ -109,6 +109,20 @@ describe('production normalized reducer and selectors', () => {
     expect(conversationSchema.safeParse({ ...conversation(), updatedAt: NaN }).success).toBe(false);
   });
 });
+describe('production controller hydration recovery', () => {
+  it('marks interrupted assistant generations failed in the active transcript and every saved branch', async () => {
+    const interrupted = { ...assistant('interrupted'), generationStatus: 'pending' as const };
+    const active = conversation('restored', [user(), interrupted]);
+    const withBranch = { ...active, branches: [{ id: 'branch-1', label: 'saved branch', createdAt: 3,
+      messages: [user('branch-user'), { ...assistant('branch-interrupted'), generationStatus: 'pending' as const }] }] };
+    const initial = { [dataKey('guest')]: JSON.stringify({ version: 2, conversations: [withBranch], modelSettings: {} }) };
+    const { c } = await setup(undefined, initial);
+    const restored = c.getSnapshot().store.byId.restored;
+    expect(restored.messages[1].generationStatus).toBe('failed');
+    expect(restored.branches?.[0].messages[1].generationStatus).toBe('failed');
+  });
+});
+
 describe('production repository hydration and retention', () => {
   it('does not write empty data before deferred hydration; salvages without deleting old entries', async () => {
     const m = memory({ conversations: JSON.stringify([conversation(), { id: 'broken' }]) }); const gate = deferred<string | null>();
