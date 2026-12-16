@@ -619,6 +619,7 @@ export default function LocalServerScreen() {
             <Text style={[styles.label, { color: colors.muted }]}>
               منفذ الاستماع (1024–65535)
             </Text>
+            <Text style={[styles.settingHint, { color: colors.muted }]}>المنفذ الذي تستقبل عليه التطبيقات طلبات API. تغييره يتطلب إعادة تشغيل الخادم، ويجب أن يختلف عن منفذ لوحة التحكم.</Text>
             <TextInput
               value={settingsPort}
               onChangeText={setSettingsPort}
@@ -638,6 +639,7 @@ export default function LocalServerScreen() {
               <Text style={[styles.settingTitle, { color: colors.foreground }]}>
                 الوصول عبر الشبكة المحلية
               </Text>
+              <Text style={[styles.settingHint, { color: colors.muted }]}>يسمح للأجهزة الأخرى على الشبكة بالاتصال بالهاتف. يزيد سطح التعرض؛ استخدم شبكة موثوقة واترك مصادقة Bearer مفعلة.</Text>
               <Switch
                 value={draft.bindHost === "0.0.0.0"}
                 onValueChange={(enabled) => {
