@@ -101,4 +101,54 @@ describe('chat attachment persistence', () => {
     expect(controller.getSnapshot().store.byId[conversationId].messages[0].attachments?.[0].data.uri).toBe('file:///cache/photo.png');
     expect(cleanupAttachments).toHaveBeenCalledTimes(1);
   });
+  it('settles the chat operation when attachment persistence is cancelled and rejects its late commit', async () => {
+    const { storage } = memoryStorage();
+    const repository = new ChatRepository(storage);
+    let id = 0;
+    const copyGate = deferred<void>();
+    const generate = vi.fn(async () => 'should not run');
+    const attachment: ChatAttachment = {
+      type: 'image', name: 'photo.png',
+      data: { uri: 'file:///cache/photo.png', mimeType: 'image/png', size: 120 },
+    };
+    const persistAttachments = vi.fn(async (items: ChatAttachment[], shouldCommit?: () => boolean) => {
+      await copyGate.promise;
+      // Mirrors persistAttachmentFiles: a copy that finishes after cancellation
+      // must be rolled back rather than returned as a durable message URI.
+      if (!shouldCommit?.()) return items;
+      return items.map(item => ({
+        ...item, data: { ...item.data, uri: 'file:///documents/gassar-attachments/late-copy.png' },
+      }));
+    });
+    const controller = new ChatController({
+      repository,
+      uuid: () => `cancel-copy-${++id}`,
+      generate,
+      reader: {
+        extract: async () => [],
+        inline: async items => items.map(item => ({
+          type: 'image' as const, name: item.name || 'image',
+          mimeType: item.data.mimeType || 'image/png', base64: 'image-base64',
+        })),
+      },
+      persistAttachments,
+    });
+    await controller.switchIdentity({ kind: 'guest' });
+    await controller.selectModel(cloudModel);
+    const conversationId = controller.createNewConversation();
+    const pending = controller.sendMessage('حلّل الصورة', [attachment]);
+    await vi.waitFor(() => expect(persistAttachments).toHaveBeenCalledTimes(1));
+
+    await controller.cancelGeneration();
+    const result = await pending;
+    expect(result.status).toBe('cancelled');
+    expect(generate).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().phase).toBe('idle');
+
+    copyGate.resolve();
+    await vi.waitFor(() => expect(persistAttachments.mock.results[0]?.type).toBe('return'));
+    expect(controller.getSnapshot().store.byId[conversationId].messages[0].attachments?.[0].data.uri)
+      .toBe('file:///cache/photo.png');
+  });
+
 });
