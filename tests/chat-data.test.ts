@@ -240,6 +240,40 @@ describe('production controller request ownership and branch semantics', () => {
     await c.cancelGeneration();
     expect((await second).status).toBe('cancelled');
   });
+  it('stops native local inference before admitting work in a newly selected identity', async () => {
+    const m = memory();
+    const repository = new ChatRepository(m.storage);
+    const nativeStop = deferred<void>();
+    const generate = vi.fn()
+      .mockImplementationOnce(async () => await new Promise<string>(() => undefined))
+      .mockResolvedValue('new-identity-answer');
+    let n = 0;
+    const cancelLocal = vi.fn(() => nativeStop.promise);
+    const c = new ChatController({
+      repository,
+      uuid: () => `identity-stop-${++n}`,
+      generate: generate as any,
+      cancelLocal,
+    });
+    await c.switchIdentity({ kind: 'guest' });
+    c.restoreModel(model, 'auto');
+    c.createNewConversation();
+    const oldRequest = c.sendMessage('old identity request');
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+
+    await c.switchIdentity({ kind: 'local', id: 'B' });
+    expect(cancelLocal).toHaveBeenCalledTimes(1);
+    expect(c.getSnapshot().namespace).toBe('local:B');
+    c.createNewConversation();
+    expect((await c.sendMessage('must wait for native stop')).status).toBe('refused');
+
+    nativeStop.resolve();
+    expect((await oldRequest).status).toBe('cancelled');
+    await vi.waitFor(() => expect(c.getSnapshot().phase).toBe('idle'));
+    expect((await c.sendMessage('new identity request')).status).toBe('complete');
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
   it('namespace switch rejects a late response and never shares an old draft/result', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); s.c.createNewConversation(); const pending = s.c.sendMessage('secret-A');
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.switchIdentity({ kind: 'local', id: 'B' }); gate.resolve('late-A'); await pending;
