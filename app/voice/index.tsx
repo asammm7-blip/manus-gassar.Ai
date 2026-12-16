@@ -458,7 +458,7 @@ export default function VoiceScreen() {
     <View style={[styles.container, { backgroundColor: isDark ? '#0D0D1A' : '#F8F9FA' }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <TouchableOpacity style={styles.closeButton} onPress={endSession} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.closeButton} onPress={endSession} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="إغلاق المحادثة الصوتية">
           <MaterialIcons name="keyboard-arrow-down" size={28} color={isDark ? '#E8EAED' : '#202124'} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>
@@ -469,6 +469,9 @@ export default function VoiceScreen() {
           onPress={handleSendToChat}
           disabled={!transcript}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="إرسال الرد إلى المحادثة النصية"
+          accessibilityState={{ disabled: !transcript }}
         >
           <MaterialIcons name="chat" size={22} color={transcript ? '#4285F4' : (isDark ? '#2D2D44' : '#DADCE0')} />
         </TouchableOpacity>
@@ -496,6 +499,9 @@ export default function VoiceScreen() {
               style={styles.mainButtonInner}
               onPress={toggleRecording}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={voiceState === 'listening' ? 'إيقاف التسجيل' : voiceState === 'processing' ? 'معالجة التسجيل' : voiceState === 'speaking' ? 'إيقاف الرد الصوتي' : 'بدء التسجيل'}
+              accessibilityState={{ busy: voiceState === 'processing', disabled: voiceState === 'processing' }}
             >
               <MaterialIcons
                 name={voiceState === 'listening' ? 'stop' : voiceState === 'processing' ? 'hourglass-empty' : voiceState === 'speaking' ? 'volume-up' : 'mic'}
@@ -527,14 +533,14 @@ export default function VoiceScreen() {
         )}
 
         <View style={styles.voiceControls}>
-          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={toggleMute} accessibilityLabel={isMuted ? 'إلغاء كتم الميكروفون' : 'كتم الميكروفون'}>
+          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={toggleMute} accessibilityRole="button" accessibilityLabel={isMuted ? 'إلغاء كتم الميكروفون' : 'كتم الميكروفون'} accessibilityState={{ selected: isMuted }}>
             <MaterialIcons name={isMuted ? 'mic-off' : 'mic'} size={22} color={isMuted ? '#EA4335' : '#4285F4'} />
             <Text style={[styles.voiceControlText, { color: isDark ? '#E8EAED' : '#202124' }]}>{isMuted ? 'مكتوم' : 'كتم'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.endControl} onPress={endSession} accessibilityLabel="إنهاء المحادثة الصوتية">
+          <TouchableOpacity style={styles.endControl} onPress={endSession} accessibilityRole="button" accessibilityLabel="إنهاء المحادثة الصوتية">
             <MaterialIcons name="call-end" size={22} color="#FFFFFF" />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => void replayResponse()} accessibilityLabel="إعادة تشغيل الرد الصوتي">
+          <TouchableOpacity style={[styles.voiceControl, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]} onPress={() => void replayResponse()} accessibilityRole="button" accessibilityLabel="إعادة تشغيل الرد الصوتي">
             <MaterialIcons name="volume-up" size={22} color="#7C4DFF" />
             <Text style={[styles.voiceControlText, { color: isDark ? '#E8EAED' : '#202124' }]}>إعادة الرد</Text>
           </TouchableOpacity>
@@ -553,7 +559,7 @@ export default function VoiceScreen() {
             {interimTranscript ? (
               <Text style={[styles.transcriptInterim, { color: isDark ? '#A7B0C0' : '#687076' }]}>جاري التعرف: {interimTranscript}</Text>
             ) : (
-              <TouchableOpacity disabled={state.isLoading} onPress={() => void handleSendVoiceMessage()} style={{ padding: 12 }} accessibilityLabel="إرسال النص المراجع"><Text style={{ color: '#4285F4' }}>إرسال السؤال المراجع</Text></TouchableOpacity>
+              <TouchableOpacity disabled={state.isLoading} onPress={() => void handleSendVoiceMessage()} style={{ padding: 12 }} accessibilityRole="button" accessibilityLabel="إرسال النص المراجع" accessibilityState={{ disabled: state.isLoading }}><Text style={{ color: '#4285F4' }}>إرسال السؤال المراجع</Text></TouchableOpacity>
             )}
           </View>
         ) : null}
@@ -577,13 +583,13 @@ export default function VoiceScreen() {
               {aiResponse}
             </Text>
             <View style={styles.responseActions}>
-              <TouchableOpacity style={styles.responseAction} onPress={() => void replayResponse()}>
+              <TouchableOpacity style={styles.responseAction} onPress={() => void replayResponse()} accessibilityRole="button" accessibilityLabel="إعادة تشغيل الرد الصوتي">
                 <MaterialIcons name="volume-up" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
               </TouchableOpacity>
-              <TouchableOpacity style={styles.responseAction} onPress={handleSendToChat}>
+              <TouchableOpacity style={styles.responseAction} onPress={handleSendToChat} accessibilityRole="button" accessibilityLabel="فتح الرد في المحادثة النصية">
                 <MaterialIcons name="open-in-new" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
               </TouchableOpacity>
-              <TouchableOpacity style={styles.responseAction} onPress={handleSendVoiceMessage}>
+              <TouchableOpacity style={styles.responseAction} onPress={handleSendVoiceMessage} accessibilityRole="button" accessibilityLabel="إرسال الرد الصوتي إلى المحادثة">
                 <MaterialIcons name="send" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
               </TouchableOpacity>
             </View>

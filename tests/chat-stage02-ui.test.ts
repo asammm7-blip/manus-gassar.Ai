@@ -132,6 +132,19 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && node.props.accessibilityLabel === 'اختيار النموذج النشط')).toBe(true);
     expect(tree.some((node) => node.type === ('TouchableOpacity' as any) && node.props.accessibilityLabel === 'اختيار وضع الاتصال')).toBe(true);
   });
+  it('exposes roles and state for interactive response controls', () => {
+    const tree = render(ChatScreen);
+    const model = tree.find((node) => node.props?.accessibilityLabel === 'اختيار النموذج النشط');
+    const connection = tree.find((node) => node.props?.accessibilityLabel === 'اختيار وضع الاتصال');
+    const thinking = tree.find((node) => node.props?.accessibilityLabel === 'التفكير غير مدعوم في النموذج النشط');
+    const web = tree.find((node) => node.props?.accessibilityLabel === 'تفعيل البحث في الويب');
+    expect(model?.props.accessibilityRole).toBe('button');
+    expect(model?.props.accessibilityState).toEqual({ disabled: true });
+    expect(connection?.props.accessibilityRole).toBe('button');
+    expect(thinking?.props.accessibilityRole).toBe('button');
+    expect(web?.props.accessibilityRole).toBe('button');
+    expect(web?.props.accessibilityState).toEqual({ disabled: true, selected: false });
+  });
   it('keeps response icon, model, connection, thinking, and web controls in one non-wrapping row', () => {
     const tree = render(ChatScreen);
     const toolsRow = tree.find((node) => node.type === ('View' as any) && node.props.accessibilityLabel === 'أدوات الرد في صف واحد');

@@ -613,8 +613,8 @@ export default function ChatScreen() {
                 <MaterialIcons name="error-outline" size={48} color="#EA4335" />
                 <Text style={[styles.emptyText, { color: isDark ? '#E8EAED' : '#202124', fontSize: styles.emptyText.fontSize * fontScaleFactor }]}>هذه المحادثة غير موجودة</Text>
                 <Text style={[styles.emptySubtext, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.emptySubtext.fontSize * fontScaleFactor }]}>قد تكون حُذفت أو أن الرابط لم يعد صالحاً.</Text>
-                <TouchableOpacity onPress={handleNewConversation} style={styles.selectModelPrompt}><Text style={styles.selectModelText}>بدء محادثة جديدة</Text></TouchableOpacity>
-                <TouchableOpacity onPress={handleBackToHome} style={styles.selectModelPrompt}><Text style={styles.selectModelText}>العودة إلى الرئيسية</Text></TouchableOpacity>
+                <TouchableOpacity onPress={handleNewConversation} style={styles.selectModelPrompt} accessibilityRole="button" accessibilityLabel="بدء محادثة جديدة"><Text style={styles.selectModelText}>بدء محادثة جديدة</Text></TouchableOpacity>
+                <TouchableOpacity onPress={handleBackToHome} style={styles.selectModelPrompt} accessibilityRole="button" accessibilityLabel="العودة إلى الرئيسية"><Text style={styles.selectModelText}>العودة إلى الرئيسية</Text></TouchableOpacity>
               </View>
             ) : (
               <View style={styles.emptyState}>
@@ -672,7 +672,7 @@ export default function ChatScreen() {
               <Text style={styles.noticeText}>{state.notice}</Text>
             </View>
           )}
-          {editingMessageId && <TouchableOpacity onPress={() => { setEditingMessageId(null); setInputText(''); setAttachments([]); }}><Text style={{ color: '#7C4DFF', padding: 8 }}>تعديل في فرع جديد — إلغاء التعديل</Text></TouchableOpacity>}
+          {editingMessageId && <TouchableOpacity accessibilityRole="button" accessibilityLabel="إلغاء تعديل الرسالة والعودة إلى الفرع" onPress={() => { setEditingMessageId(null); setInputText(''); setAttachments([]); }}><Text style={{ color: '#7C4DFF', padding: 8 }}>تعديل في فرع جديد — إلغاء التعديل</Text></TouchableOpacity>}
 
           <View style={styles.toolsRow} accessibilityLabel="أدوات الرد في صف واحد">
             <View style={styles.toolsLabelWrap} accessibilityLabel="أيقونة أدوات الرد">
@@ -682,7 +682,9 @@ export default function ChatScreen() {
               style={[styles.iconToolButton, { backgroundColor: isDark ? '#1A2945' : '#EEF4FF', borderColor: isDark ? '#35517F' : '#C9DBFF' }]}
               onPress={() => setShowModelSelector(true)}
               disabled={state.isLoading}
+              accessibilityRole="button"
               accessibilityLabel="اختيار النموذج النشط"
+              accessibilityState={{ disabled: state.isLoading }}
             >
               <MaterialIcons name="memory" size={17} color="#4285F4" />
               <Text style={[styles.toolLabel, { color: isDark ? '#D9E5FF' : '#244A82' }]}>النموذج</Text>
@@ -691,7 +693,9 @@ export default function ChatScreen() {
               style={[styles.iconToolButton, { backgroundColor: isDark ? '#1A2945' : '#F3F0FF', borderColor: isDark ? '#4B3D80' : '#D9D0FF' }]}
               onPress={() => setShowConnectionDropdown(true)}
               disabled={state.isLoading}
+              accessibilityRole="button"
               accessibilityLabel="اختيار وضع الاتصال"
+              accessibilityState={{ disabled: state.isLoading }}
             >
               <MaterialIcons name={state.connectionMode === 'auto' ? 'auto-awesome' : state.connectionMode === 'offline' ? 'cloud-off' : 'cloud'} size={17} color={state.connectionMode === 'offline' ? '#F59E0B' : '#7C4DFF'} />
               <Text style={[styles.toolLabel, { color: isDark ? '#E4DFFF' : '#4F3B91' }]}>الاتصال</Text>
@@ -708,6 +712,7 @@ export default function ChatScreen() {
               }}
               disabled={state.isLoading || !thinkingSupported}
               accessibilityLabel={!thinkingSupported ? 'التفكير غير مدعوم في النموذج النشط' : thinkingEnabled ? 'إيقاف وضع التفكير' : 'تفعيل وضع التفكير'}
+              accessibilityRole="button"
               accessibilityState={{ disabled: state.isLoading || !thinkingSupported, selected: thinkingEnabled }}
             >
               <MaterialIcons name="psychology" size={18} color={thinkingEnabled ? '#FFFFFF' : !thinkingSupported ? '#98A2B3' : '#7C4DFF'} />
@@ -717,7 +722,9 @@ export default function ChatScreen() {
               style={[styles.iconToolButton, webEnabled && styles.webButtonActive]}
               onPress={() => setWebEnabled((value) => !value)}
               disabled={state.isLoading}
+              accessibilityRole="button"
               accessibilityLabel={webEnabled ? 'إيقاف البحث في الويب' : 'تفعيل البحث في الويب'}
+              accessibilityState={{ disabled: state.isLoading, selected: webEnabled }}
             >
               <MaterialIcons name="language" size={18} color={webEnabled ? '#FFFFFF' : '#0F9D8A'} />
               <Text style={[styles.toolLabel, { color: webEnabled ? '#FFFFFF' : (isDark ? '#B9F1E8' : '#087A6B') }]}>الويب</Text>
@@ -738,7 +745,9 @@ export default function ChatScreen() {
                 style={styles.mediaButton}
                 onPress={() => setIsMediaMenuOpen(true)}
                 disabled={state.isLoading}
+                accessibilityRole="button"
                 accessibilityLabel="إرفاق صورة أو ملف أو وسائط"
+                accessibilityState={{ disabled: state.isLoading }}
               >
                 <MaterialIcons name="add" size={22} color="#4285F4" />
               </TouchableOpacity>
@@ -747,7 +756,9 @@ export default function ChatScreen() {
               style={[styles.mediaButton, isListening && styles.listeningButton]}
               onPress={() => void handleVoiceInput()}
               disabled={state.isLoading}
+              accessibilityRole="button"
               accessibilityLabel={isListening ? 'إيقاف الإدخال الصوتي' : 'الإدخال الصوتي'}
+              accessibilityState={{ disabled: state.isLoading, selected: isListening }}
             >
               <MaterialIcons name={isListening ? 'mic-off' : 'mic'} size={20} color={isListening ? '#EA4335' : '#4285F4'} />
             </TouchableOpacity>
@@ -781,7 +792,9 @@ export default function ChatScreen() {
               ]}
               onPress={() => { if (routeLoading) void cancelGeneration().catch(() => Alert.alert('خطأ', 'تعذر إيقاف المحرك؛ ستُهمل النتيجة')); else void handleSendMessage(); }}
               disabled={!routeLoading && !canSendMessage(state.connectionMode, !!state.activeModel)}
+              accessibilityRole="button"
               accessibilityLabel={routeLoading ? 'إيقاف التوليد' : 'إرسال الرسالة'}
+              accessibilityState={{ disabled: !routeLoading && !canSendMessage(state.connectionMode, !!state.activeModel), busy: routeLoading }}
             >
               {routeLoading ? (
                 <MaterialIcons name="stop" size={20} color="#FFFFFF" />
@@ -795,6 +808,8 @@ export default function ChatScreen() {
             <TouchableOpacity
               style={styles.selectModelPrompt}
               onPress={() => setShowModelSelector(true)}
+              accessibilityRole="button"
+              accessibilityLabel="اختيار نموذج للبدء"
             >
               <MaterialIcons name="add-circle" size={16} color="#4285F4" />
               <Text style={styles.selectModelText}>اختر نموذجاً للبدء</Text>
@@ -833,7 +848,7 @@ export default function ChatScreen() {
       />
       <Modal visible={showConversationMenu} transparent animationType="fade" onRequestClose={() => setShowConversationMenu(false)}>
         <View style={styles.menuBackdrop}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowConversationMenu(false)} />
+          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowConversationMenu(false)} accessibilityRole="button" accessibilityLabel="إغلاق قائمة المحادثة" />
           <View style={[styles.conversationMenu, { top: insets.top + 58, backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
             <TouchableOpacity style={styles.conversationMenuItem} onPress={() => void handleShareConversation()}>
               <MaterialIcons name="share" size={19} color="#4285F4" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>مشاركة المحادثة بالكامل</Text>
@@ -860,7 +875,7 @@ export default function ChatScreen() {
       </Modal>
       <Modal visible={showExportMenu} transparent animationType="fade" onRequestClose={() => setShowExportMenu(false)}>
         <View style={styles.menuBackdrop}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowExportMenu(false)} />
+          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowExportMenu(false)} accessibilityRole="button" accessibilityLabel="إغلاق قائمة التصدير" />
           <View style={[styles.renameCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
             <Text style={[styles.renameTitle, { color: isDark ? '#F1F5FF' : '#17233B' }]}>تصدير المحادثة</Text>
             <Text style={[styles.exportHint, { color: isDark ? '#A7B0C0' : '#687076' }]}>سيتم إنشاء الملف باللغة الأصلية للمحادثة، مع الحفاظ على النص العربي والتفكير والاستدلال إن وُجد.</Text>
@@ -870,11 +885,11 @@ export default function ChatScreen() {
               ['pdf', 'PDF منسق', 'picture-as-pdf'],
               ['docx', 'Word (DOCX)', 'article'],
             ] as const).map(([format, label, icon]) => (
-              <TouchableOpacity key={format} style={styles.exportOption} onPress={() => void handleExportConversation(format)}>
+              <TouchableOpacity key={format} style={styles.exportOption} onPress={() => void handleExportConversation(format)} accessibilityRole="button" accessibilityLabel={`تصدير المحادثة بصيغة ${label}`}>
                 <MaterialIcons name={icon as any} size={21} color="#4285F4" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{label}</Text>
               </TouchableOpacity>
             ))}
-            <TouchableOpacity style={styles.cancelButton} onPress={() => setShowExportMenu(false)}><Text style={styles.cancelButtonText}>إلغاء</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.cancelButton} onPress={() => setShowExportMenu(false)} accessibilityRole="button" accessibilityLabel="إلغاء التصدير"><Text style={styles.cancelButtonText}>إلغاء</Text></TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -892,8 +907,8 @@ export default function ChatScreen() {
               placeholderTextColor={isDark ? '#A7B0C0' : '#687076'}
             />
             <View style={styles.renameActions}>
-              <TouchableOpacity style={styles.cancelButton} onPress={() => setShowRenameDialog(false)}><Text style={styles.cancelButtonText}>إلغاء</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.confirmButton} onPress={() => void handleRename()}><Text style={styles.confirmButtonText}>حفظ</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.cancelButton} onPress={() => setShowRenameDialog(false)} accessibilityRole="button" accessibilityLabel="إلغاء إعادة التسمية"><Text style={styles.cancelButtonText}>إلغاء</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.confirmButton} onPress={() => void handleRename()} accessibilityRole="button" accessibilityLabel="حفظ اسم المحادثة"><Text style={styles.confirmButtonText}>حفظ</Text></TouchableOpacity>
             </View>
           </View>
         </View>
@@ -901,8 +916,8 @@ export default function ChatScreen() {
       <Modal visible={showBranches} transparent onRequestClose={() => setShowBranches(false)}>
         <View style={styles.menuBackdrop}><View style={[styles.renameCard, { backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
           <Text style={{ color: colors.foreground }}>الفروع المحفوظة — الاستعادة تحفظ الفرع الحالي أيضاً</Text>
-          <ScrollView style={{ maxHeight: 300 }}>{state.currentConversation?.branches?.map(b => <TouchableOpacity key={b.id} style={styles.conversationMenuItem} onPress={() => void restoreBranch(b.id).then(() => setShowBranches(false)).catch(() => Alert.alert('خطأ', 'لا يمكن استعادة الفرع الآن'))}><Text style={{ color: colors.foreground }}>{b.label} · {b.messages.length} رسالة</Text></TouchableOpacity>)}</ScrollView>
-          <TouchableOpacity style={styles.cancelButton} onPress={() => setShowBranches(false)}><Text>إغلاق</Text></TouchableOpacity>
+          <ScrollView style={{ maxHeight: 300 }}>{state.currentConversation?.branches?.map(b => <TouchableOpacity key={b.id} style={styles.conversationMenuItem} onPress={() => void restoreBranch(b.id).then(() => setShowBranches(false)).catch(() => Alert.alert('خطأ', 'لا يمكن استعادة الفرع الآن'))} accessibilityRole="button" accessibilityLabel={`استعادة الفرع ${b.label}`}><Text style={{ color: colors.foreground }}>{b.label} · {b.messages.length} رسالة</Text></TouchableOpacity>)}</ScrollView>
+          <TouchableOpacity style={styles.cancelButton} onPress={() => setShowBranches(false)} accessibilityRole="button" accessibilityLabel="إغلاق الفروع المحفوظة"><Text>إغلاق</Text></TouchableOpacity>
         </View></View>
       </Modal>
       </KeyboardAvoidingView>
