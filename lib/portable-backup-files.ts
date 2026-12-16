@@ -28,22 +28,24 @@ function attachmentUris(data: DataEnvelope): Map<string, { name: string; mimeTyp
   return found;
 }
 export function decodeBase64String(value: string): Uint8Array {
-  if (typeof atob === 'function') {
-    const binary = atob(value); const bytes = new Uint8Array(binary.length);
+  const atobFn = (globalThis as unknown as { atob?: (value: string) => string }).atob;
+  if (atobFn) {
+    const binary = atobFn(value); const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
   }
-  const buffer = (globalThis as object & { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
+  const buffer = (globalThis as unknown as { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
   if (buffer) return Uint8Array.from(buffer.from(value, 'base64'));
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
 export function encodeBase64Bytes(bytes: Uint8Array): string {
-  if (typeof btoa === 'function') {
+  const btoaFn = (globalThis as unknown as { btoa?: (value: string) => string }).btoa;
+  if (btoaFn) {
     let result = ''; const chunkSize = 0x8000;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) result += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
     return btoa(result);
   }
-  const buffer = (globalThis as object & { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
+  const buffer = (globalThis as unknown as { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
   if (buffer) return buffer.from(bytes).toString('base64');
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
@@ -60,14 +62,15 @@ export async function collectPortableBackupFiles(data: DataEnvelope, fileSystem:
   for (const [uri, metadata] of references) {
     const info = await fileSystem.getInfoAsync(uri);
     if (!info.exists || info.isDirectory) throw new Error(`المرفق «${metadata.name}» غير متاح؛ أعد اختياره قبل إنشاء النسخة المحمولة.`);
-    if (typeof info.size !== 'number' || !Number.isFinite(info.size) || info.size < 0) {
+    const sourceSize = info.size;
+    if (sourceSize == null || !Number.isFinite(sourceSize) || sourceSize < 0) {
       throw new Error(`تعذر التحقق من حجم المرفق «${metadata.name}».`);
     }
-    total += info.size;
+    total += sourceSize;
     if (total > MAX_PORTABLE_BACKUP_BYTES) throw new Error('إجمالي أحجام المرفقات يتجاوز 64 MB.');
     const encoded = await fileSystem.readAsStringAsync(uri, { encoding: 'base64' });
     const bytes = decodeBase64String(encoded);
-    if (bytes.byteLength !== info.size) throw new Error(`تعذر التحقق من اكتمال قراءة المرفق «${metadata.name}».`);
+    if (bytes.byteLength !== sourceSize) throw new Error(`تعذر التحقق من اكتمال قراءة المرفق «${metadata.name}».`);
     files.push({ uri, name: metadata.name, mimeType: metadata.mimeType, bytes });
   }
   return files;
