@@ -141,7 +141,7 @@ function useChatValue(controller: ChatController) {
   }), [controller]);
   return { ...api, state: { ...snapshot, conversationsById: snapshot.store.byId, currentId: snapshot.store.currentId,
     conversations: Object.values(snapshot.store.byId), currentConversation: snapshot.store.currentId ? snapshot.store.byId[snapshot.store.currentId] : null,
-    isLoading: snapshot.pending !== null || snapshot.phase === 'stopping',
+    isLoading: snapshot.pending !== null,
   }, listConversations: (options: Parameters<typeof selectConversations>[1] = {}) => selectConversations(snapshot.store, options) };
 }
 const ChatContext = createContext<ReturnType<typeof useChatValue> | null>(null);

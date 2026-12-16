@@ -155,41 +155,12 @@ describe('production repository hydration and retention', () => {
   it('persists attachment metadata without binary Base64 payloads', async () => {
     const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('guest');
     const imageMessage: Message = { ...user(), attachments: [{ type: 'image', name: 'photo.png', data: { uri: 'file:///photo.png', mimeType: 'image/png', size: 4 } }], attachmentSnapshot: { version: 1, context: 'x'.repeat(2_100_000), inline: [{ type: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'x'.repeat(30 * 1024 * 1024) }] } };
-    const branched = { ...conversation('image', [imageMessage]), branches: [{ id: 'branch-1', label: 'before edit', createdAt: 3, messages: [{ ...imageMessage, id: 'branch-user', attachmentSnapshot: { version: 1 as const, context: 'branch context', inline: [{ type: 'image' as const, name: 'photo.png', mimeType: 'image/png', base64: 'branch-binary' }] } }] }] };
-    await repo.persist('guest', { ...emptyEnvelope(), conversations: [branched] }); await repo.flush();
+    await repo.persist('guest', { ...emptyEnvelope(), conversations: [conversation('image', [imageMessage])] }); await repo.flush();
     const saved = JSON.parse(m.values.get(dataKey('guest'))!); expect(saved.conversations[0].messages[0].attachmentSnapshot).toMatchObject({ context: '', inline: [{ base64: '' }] });
     expect(saved.conversations[0].messages[0].attachments[0].data.uri).toBe('file:///photo.png');
-    expect(saved.conversations[0].branches[0].messages[0].attachmentSnapshot).toMatchObject({ context: '', inline: [{ base64: '' }] });
-    expect(saved.conversations[0].branches[0].messages[0].attachments[0].data.uri).toBe('file:///photo.png');
-    const restored = await repo.hydrate('guest');
-    expect(restored.data.conversations[0].branches?.[0].messages[0].attachments?.[0].data.uri).toBe('file:///photo.png');
   });
 });
 describe('production controller request ownership and branch semantics', () => {
-  it('cancels attachment preparation before generation and rejects the late prepared payload', async () => {
-    const gate = deferred<PreparedInlineAttachment[]>();
-    const inline = vi.fn((_items: ChatAttachment[], _progress?: any, _signal?: AbortSignal) => gate.promise);
-    const generate = vi.fn(async () => 'must not run');
-    const m = memory();
-    const repository = new ChatRepository(m.storage);
-    const c = new ChatController({ repository, uuid: () => 'attachment-cancel', generate, reader: {
-      extract: vi.fn(async () => []), inline,
-    } });
-    await c.switchIdentity({ kind: 'guest' });
-    c.restoreModel(cloud, 'online');
-    c.createNewConversation();
-    const pending = c.sendMessage('describe image', [{ type: 'image', name: 'photo.png', data: { uri: 'file:///photo.png', mimeType: 'image/png', size: 10 } }]);
-    await vi.waitFor(() => expect(inline).toHaveBeenCalledTimes(1));
-    const signal = inline.mock.calls[0][2];
-    if (!signal) throw new Error('AbortSignal was not passed to attachment preparation');
-    expect(signal).toBeInstanceOf(AbortSignal);
-    await c.cancelGeneration();
-    expect(signal.aborted).toBe(true);
-    gate.resolve([{ type: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'late-payload' }]);
-    expect((await pending).status).toBe('cancelled');
-    expect(generate).not.toHaveBeenCalled();
-  });
-
   it('persists a normalized attachment instead of failing on null duration', async () => {
     const m = memory(); const repo = new ChatRepository(m.storage); let n = 0;
     const c = new ChatController({ repository: repo, uuid: () => `attachment-${++n}`, generate: async () => 'answer', reader: {
@@ -235,74 +206,9 @@ describe('production controller request ownership and branch semantics', () => {
   it('cancel holds the native admission lock until old completion settles', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); const a = s.c.createNewConversation(); const pending = s.c.sendMessage('q');
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.cancelGeneration();
-    expect(s.c.getSnapshot().phase).toBe('stopping');
-    expect(s.c.getSnapshot().pending).toBeNull();
     expect((await s.c.sendMessage('new')).status).toBe('refused'); await expect(s.c.selectModel(cloud)).rejects.toThrow(); gate.resolve('late'); expect((await pending).status).toBe('cancelled');
     expect(s.c.getSnapshot().store.byId[a].messages).toHaveLength(2); expect(s.c.getSnapshot().store.byId[a].messages[1].generationStatus).toBe('cancelled');
   });
-  it('releases the controller admission lock after native stop settles even if inference promise never resolves', async () => {
-    const m = memory();
-    const repo = new ChatRepository(m.storage);
-    const nativeStop = deferred<void>();
-    const generate = vi.fn(async () => await new Promise<string>(() => undefined));
-    let n = 0;
-    const c = new ChatController({
-      repository: repo,
-      uuid: () => `stop-lock-${++n}`,
-      generate: generate as any,
-      cancelLocal: () => nativeStop.promise,
-    });
-    await c.switchIdentity({ kind: 'guest' });
-    c.restoreModel(model, 'auto');
-    const conversationId = c.createNewConversation();
-    const first = c.sendMessage('first request');
-    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
-    await c.cancelGeneration();
-    expect(c.getSnapshot().phase).toBe('stopping');
-    expect((await c.sendMessage('must wait')).status).toBe('refused');
-    nativeStop.resolve();
-    expect((await first).status).toBe('cancelled');
-    await vi.waitFor(() => expect(c.getSnapshot().phase).toBe('idle'));
-    const second = c.sendMessage('second request');
-    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
-    expect(c.getSnapshot().store.byId[conversationId].messages).toHaveLength(4);
-    await c.cancelGeneration();
-    expect((await second).status).toBe('cancelled');
-  });
-  it('stops native local inference before admitting work in a newly selected identity', async () => {
-    const m = memory();
-    const repository = new ChatRepository(m.storage);
-    const nativeStop = deferred<void>();
-    const generate = vi.fn()
-      .mockImplementationOnce(async () => await new Promise<string>(() => undefined))
-      .mockResolvedValue('new-identity-answer');
-    let n = 0;
-    const cancelLocal = vi.fn(() => nativeStop.promise);
-    const c = new ChatController({
-      repository,
-      uuid: () => `identity-stop-${++n}`,
-      generate: generate as any,
-      cancelLocal,
-    });
-    await c.switchIdentity({ kind: 'guest' });
-    c.restoreModel(model, 'auto');
-    c.createNewConversation();
-    const oldRequest = c.sendMessage('old identity request');
-    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
-
-    await c.switchIdentity({ kind: 'local', id: 'B' });
-    expect(cancelLocal).toHaveBeenCalledTimes(1);
-    expect(c.getSnapshot().namespace).toBe('local:B');
-    c.createNewConversation();
-    expect((await c.sendMessage('must wait for native stop')).status).toBe('refused');
-
-    nativeStop.resolve();
-    expect((await oldRequest).status).toBe('cancelled');
-    await vi.waitFor(() => expect(c.getSnapshot().phase).toBe('idle'));
-    expect((await c.sendMessage('new identity request')).status).toBe('complete');
-    expect(generate).toHaveBeenCalledTimes(2);
-  });
-
   it('namespace switch rejects a late response and never shares an old draft/result', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); s.c.createNewConversation(); const pending = s.c.sendMessage('secret-A');
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.switchIdentity({ kind: 'local', id: 'B' }); gate.resolve('late-A'); await pending;

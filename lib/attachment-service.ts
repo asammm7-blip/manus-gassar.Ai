@@ -31,7 +31,6 @@ import { extractDocumentText, isDocumentExtractableMime } from './document-extra
 
 export type AttachmentProgressCallback = (progress: { current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' | 'cancelled' }) => void;
 
-export const MAX_ATTACHMENTS_PER_MESSAGE = 16;
 export const MAX_ATTACHMENT_BYTES = 512 * 1024 * 1024;
 export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
@@ -95,9 +94,6 @@ export function createAttachmentId(type: ChatAttachmentType, name: string, uri: 
 }
 
 export function validateAttachments(attachments: ChatAttachment[]): ChatAttachment[] {
-  if (attachments.length > MAX_ATTACHMENTS_PER_MESSAGE) {
-    throw new Error(`الحد الأقصى للمرفقات في الرسالة الواحدة هو ${MAX_ATTACHMENTS_PER_MESSAGE} ملفاً. أزل بعض الملفات أو أرسلها على دفعات.`);
-  }
   const normalized = attachments.map(normalizeAttachment);
   let totalBytes = 0;
   for (const attachment of normalized) {
@@ -207,19 +203,10 @@ async function resolveReadableAttachmentSize(uri: string, declaredSize?: number)
   return undefined;
 }
 
-function throwIfAttachmentAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) {
-    const error = new Error('تم إلغاء تجهيز المرفقات.');
-    error.name = 'AbortError';
-    throw error;
-  }
-}
-
-export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal): Promise<PreparedInlineAttachment[]> {
+export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<PreparedInlineAttachment[]> {
   const prepared: PreparedInlineAttachment[] = [];
   let totalInlineBytes = 0;
   for (const [index, attachment] of attachments.entries()) {
-    throwIfAttachmentAborted(signal);
     const name = attachment.name || attachment.data.name || 'مرفق';
     onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'reading' });
     if (attachment.type === 'link' || !attachment.data.uri) continue;
@@ -244,9 +231,7 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
       continue;
     }
-    throwIfAttachmentAborted(signal);
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
-    throwIfAttachmentAborted(signal);
     const actualBytes = readableSize;
     if (totalInlineBytes + actualBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
@@ -266,11 +251,10 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
   return prepared;
 }
 
-export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal): Promise<ExtractedAttachmentText[]> {
+export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback): Promise<ExtractedAttachmentText[]> {
   const extracted: ExtractedAttachmentText[] = [];
   const textAttachments = attachments.filter((attachment) => isDocumentExtractableMime(attachment.data.mimeType || '', attachment.name || attachment.data.name || ''));
   for (const [index, attachment] of textAttachments.entries()) {
-    throwIfAttachmentAborted(signal);
     const name = attachment.name || attachment.data.name || 'مرفق';
     onProgress?.({ current: index, total: textAttachments.length, name, stage: 'reading' });
     const size = attachment.data.size;
@@ -289,11 +273,8 @@ export async function extractTextAttachments(attachments: ChatAttachment[], onPr
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
       continue;
     }
-    throwIfAttachmentAborted(signal);
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
-    throwIfAttachmentAborted(signal);
     const text = await extractDocumentText({ name, mimeType: attachment.data.mimeType || 'text/plain', base64 });
-    throwIfAttachmentAborted(signal);
     extracted.push({ name, text });
     onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'ready' });
   }

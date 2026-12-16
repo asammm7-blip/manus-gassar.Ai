@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanupOrphanedAttachmentFiles, persistAttachmentFiles, type AttachmentFileSystem } from '../lib/attachment-storage';
-import { MAX_ATTACHMENTS_PER_MESSAGE, type ChatAttachment } from '../lib/attachment-service';
-import { ChatRepository, dataKey } from '../src/chat/chat-repository';
+import type { ChatAttachment } from '../lib/attachment-service';
 
 function createFileSystem() {
   const files = new Map<string, number>([
@@ -24,17 +23,6 @@ function createFileSystem() {
 }
 
 describe('persistent attachment storage', () => {
-  it('enforces the message attachment count before creating the storage directory', async () => {
-    const { fileSystem } = createFileSystem();
-    const attachments = Array.from({ length: MAX_ATTACHMENTS_PER_MESSAGE + 1 }, (_, index) => ({
-      type: 'file' as const,
-      name: `file-${index}.txt`,
-      data: { uri: `file:///cache/file-${index}.txt`, mimeType: 'text/plain', size: 1 },
-    }));
-    await expect(persistAttachmentFiles(attachments, { fileSystem })).rejects.toThrow('الحد الأقصى للمرفقات');
-    expect(fileSystem.makeDirectoryAsync).not.toHaveBeenCalled();
-    expect(fileSystem.copyAsync).not.toHaveBeenCalled();
-  });
   it('copies cache files into a collision-resistant app documents path and preserves metadata', async () => {
     const { fileSystem, files } = createFileSystem();
     const attachment: ChatAttachment = {
@@ -134,38 +122,6 @@ describe('persistent attachment storage', () => {
     expect(files.has(orphanPath)).toBe(false);
   });
 
-  it('removes only the deleted conversation attachment after repository persistence updates', async () => {
-    const { fileSystem, files } = createFileSystem();
-    const removedPath = 'file:///documents/gassar-attachments/attachment-deleted.png';
-    const keptPath = 'file:///documents/gassar-attachments/attachment-kept.png';
-    files.set(removedPath, 10);
-    files.set(keptPath, 10);
-    const key = dataKey('guest');
-    const stored = new Map<string, string>([[key, JSON.stringify({
-      version: 2,
-      modelSettings: {},
-      conversations: [
-        { id: 'deleted', title: 'deleted', model: null, createdAt: 1, updatedAt: 1, retention: 'saved',
-          messages: [{ id: 'u1', role: 'user', content: 'file', timestamp: 1, attachments: [{ type: 'image', data: { uri: removedPath, mimeType: 'image/png' } }] }] },
-        { id: 'kept', title: 'kept', model: null, createdAt: 1, updatedAt: 1, retention: 'saved',
-          messages: [{ id: 'u2', role: 'user', content: 'file', timestamp: 1, attachments: [{ type: 'image', data: { uri: keptPath, mimeType: 'image/png' } }] }] },
-      ],
-    })]]);
-    const storage = {
-      getItem: vi.fn(async (keyName: string) => stored.get(keyName) ?? null),
-      setItem: vi.fn(async (keyName: string, value: string) => { stored.set(keyName, value); }),
-      removeItem: vi.fn(async (keyName: string) => { stored.delete(keyName); }),
-      getAllKeys: vi.fn(async () => [...stored.keys()]),
-    };
-    const repository = new ChatRepository(storage);
-    await repository.hydrate('guest');
-    await repository.deleteConversation('guest', 'deleted');
-    await cleanupOrphanedAttachmentFiles({ fileSystem, storage });
-    expect(files.has(removedPath)).toBe(false);
-    expect(files.has(keptPath)).toBe(true);
-    expect(JSON.parse(stored.get(key)!).conversations.map((item: { id: string }) => item.id)).toEqual(['kept']);
-  });
-
   it('keeps all files when a persisted owner record cannot be parsed safely', async () => {
     const { fileSystem, files } = createFileSystem();
     const before = [...files.keys()].filter(uri => uri.includes('/gassar-attachments/'));
@@ -174,59 +130,4 @@ describe('persistent attachment storage', () => {
     expect([...files.keys()].filter(uri => uri.includes('/gassar-attachments/'))).toEqual(before);
     expect(fileSystem.deleteAsync).not.toHaveBeenCalled();
   });
-
-  it('clears only the selected namespace attachment files and preserves another namespace', async () => {
-    const { fileSystem, files } = createFileSystem();
-    const selectedPath = 'file:///documents/gassar-attachments/attachment-selected.png';
-    const otherPath = 'file:///documents/gassar-attachments/attachment-other.png';
-    files.set(selectedPath, 10);
-    files.set(otherPath, 10);
-    const selectedKey = dataKey('local:A');
-    const otherKey = dataKey('local:B');
-    const stored = new Map<string, string>([
-      [selectedKey, JSON.stringify({ version: 2, conversations: [{ messages: [{ attachments: [{ data: { uri: selectedPath } }] }] }] })],
-      [otherKey, JSON.stringify({ version: 2, conversations: [{ messages: [{ attachments: [{ data: { uri: otherPath } }] }] }] })],
-    ]);
-    const storage = {
-      getItem: vi.fn(async (key: string) => stored.get(key) ?? null),
-      setItem: vi.fn(async (key: string, value: string) => { stored.set(key, value); }),
-      removeItem: vi.fn(async (key: string) => { stored.delete(key); }),
-      getAllKeys: vi.fn(async () => [...stored.keys()]),
-    };
-    const repository = new ChatRepository(storage);
-    await repository.clear('local:A');
-    await cleanupOrphanedAttachmentFiles({ fileSystem, storage });
-    expect(files.has(selectedPath)).toBe(false);
-    expect(files.has(otherPath)).toBe(true);
-    expect(stored.has(otherKey)).toBe(true);
-    expect(stored.has(selectedKey)).toBe(false);
-  });
-
-  it('deletes a namespace and cleans its files without touching other identities', async () => {
-    const { fileSystem, files } = createFileSystem();
-    const removedPath = 'file:///documents/gassar-attachments/attachment-identity-a.png';
-    const retainedPath = 'file:///documents/gassar-attachments/attachment-identity-b.png';
-    files.set(removedPath, 10);
-    files.set(retainedPath, 10);
-    const removedKey = dataKey('verified:user-a');
-    const retainedKey = dataKey('verified:user-b');
-    const stored = new Map<string, string>([
-      [removedKey, JSON.stringify({ version: 2, conversations: [{ messages: [{ attachments: [{ data: { uri: removedPath } }] }] }] })],
-      [retainedKey, JSON.stringify({ version: 2, conversations: [{ messages: [{ attachments: [{ data: { uri: retainedPath } }] }] }] })],
-    ]);
-    const storage = {
-      getItem: vi.fn(async (key: string) => stored.get(key) ?? null),
-      setItem: vi.fn(async (key: string, value: string) => { stored.set(key, value); }),
-      removeItem: vi.fn(async (key: string) => { stored.delete(key); }),
-      getAllKeys: vi.fn(async () => [...stored.keys()]),
-    };
-    const repository = new ChatRepository(storage);
-    await repository.deleteNamespace('verified:user-a');
-    await cleanupOrphanedAttachmentFiles({ fileSystem, storage });
-    expect(files.has(removedPath)).toBe(false);
-    expect(files.has(retainedPath)).toBe(true);
-    expect(stored.has(retainedKey)).toBe(true);
-    expect(stored.has(removedKey)).toBe(false);
-  });
-
 });

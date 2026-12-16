@@ -90,7 +90,7 @@ export default function ChatScreen() {
   const [showBranches, setShowBranches] = useState(false);
   const params = useLocalSearchParams<{ id: string; draftId?: string }>();
   const conversationId = Array.isArray(params.id) ? params.id[0] : params.id;
-  const routeLoading = state.pending?.conversationId === conversationId || state.phase === 'stopping';
+  const routeLoading = state.pending?.conversationId === conversationId;
   const thinkingSupported = Boolean(state.activeModel?.capabilities?.thinking);
   const screenOwner = useRef({ conversationId, namespace: state.namespace });
   screenOwner.current = { conversationId, namespace: state.namespace };
