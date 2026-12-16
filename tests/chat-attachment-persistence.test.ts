@@ -106,6 +106,7 @@ describe('chat attachment persistence', () => {
     const repository = new ChatRepository(storage);
     let id = 0;
     const copyGate = deferred<void>();
+    const latePersistenceSettled = deferred<void>();
     const generate = vi.fn(async () => 'should not run');
     const attachment: ChatAttachment = {
       type: 'image', name: 'photo.png',
@@ -115,10 +116,11 @@ describe('chat attachment persistence', () => {
       await copyGate.promise;
       // Mirrors persistAttachmentFiles: a copy that finishes after cancellation
       // must be rolled back rather than returned as a durable message URI.
-      if (!shouldCommit?.()) return items;
-      return items.map(item => ({
+      const result = !shouldCommit?.() ? items : items.map(item => ({
         ...item, data: { ...item.data, uri: 'file:///documents/gassar-attachments/late-copy.png' },
       }));
+      latePersistenceSettled.resolve();
+      return result;
     });
     const controller = new ChatController({
       repository,
@@ -146,7 +148,7 @@ describe('chat attachment persistence', () => {
     expect(controller.getSnapshot().phase).toBe('idle');
 
     copyGate.resolve();
-    await vi.waitFor(() => expect(persistAttachments.mock.results[0]?.type).toBe('return'));
+    await latePersistenceSettled.promise;
     expect(controller.getSnapshot().store.byId[conversationId].messages[0].attachments?.[0].data.uri)
       .toBe('file:///cache/photo.png');
   });
