@@ -84,6 +84,7 @@ function makeController() {
             penaltyRepeat: s.penaltyRepeat, penaltyLastN: s.penaltyLastN, nPredict: s.nPredict,
             userContent,
             history,
+            signal,
             tools: request.features.web ? [{ type: 'web_search', description: 'استخدم البحث الويب المهيأ فقط إن كان متاحاً' }] : undefined,
             onToken: (token) => onDelta?.({ text: token }),
             onReasoning: (reasoning) => onDelta?.({ reasoning }),
@@ -104,6 +105,11 @@ function useChatValue(controller: ChatController) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const api = useMemo(() => ({
     selectModel: async (model: LocalModel) => { await controller.selectModel(model); await AsyncStorage.setItem('activeModel', JSON.stringify(model)); },
+    clearActiveModel: async () => {
+      const mode = controller.getSnapshot().connectionMode;
+      controller.restoreModel(null, mode);
+      await AsyncStorage.removeItem('activeModel');
+    },
     sendMessage: controller.sendMessage.bind(controller),
     createNewConversation: controller.createNewConversation.bind(controller), selectConversation: controller.selectConversation.bind(controller),
     deleteConversation: controller.deleteConversation.bind(controller), clearConversations: controller.clearConversations.bind(controller),

@@ -66,6 +66,7 @@ export interface LocalGenerationOptions {
   penaltyRepeat?: number;
   penaltyLastN?: number;
   nPredict?: number;
+  signal?: AbortSignal;
   history?: { role: 'user' | 'assistant'; content: string | GgufContentPart[] }[];
   userContent?: string | GgufContentPart[];
   tools?: object;
@@ -110,6 +111,8 @@ export class LocalModelManager {
   private generationId = 0;
   private generationOwner: number | null = null;
   private generationContext: GgufContext | null = null;
+  private generationSettled: Promise<void> | null = null;
+  private resolveGenerationSettled: (() => void) | null = null;
   private readonly operationGate = new LocalModelOperationGate();
   private activationQueue: Promise<void> = Promise.resolve();
 
@@ -528,22 +531,44 @@ export class LocalModelManager {
   }
 
   async generateResponseWithModelDetailed(userMessage: string, options: LocalGenerationOptions = {}): Promise<LocalGenerationResult> {
+    if (options.signal?.aborted) throw new Error('تم إلغاء الطلب قبل بدء تشغيل النموذج المحلي.');
     await this.ready;
+    if (options.signal?.aborted) throw new Error('تم إلغاء الطلب أثناء انتظار جاهزية النموذج المحلي.');
     const releaseOperation = this.operationGate.tryBeginGeneration();
     if (!releaseOperation) throw new Error('يجري تفعيل النموذج أو توليد طلب آخر؛ أعد المحاولة بعد انتهائه.');
     this.generating = true;
     const owner = ++this.generationId;
     this.generationOwner = owner;
+    this.generationSettled = new Promise<void>((resolve) => { this.resolveGenerationSettled = resolve; });
     try {
+      if (options.signal?.aborted) throw new Error('تم إلغاء الطلب قبل بدء الاستدلال المحلي.');
       if (!this.activeModel) throw new Error('لا يوجد نموذج GGUF نشط');
       const cached = this.modelCache.get(this.activeModel.id);
       if (!cached) throw new Error('جلسة GGUF غير محمّلة في الذاكرة');
       this.generationContext = cached.context;
+      if (options.signal?.aborted) throw new Error('تم إلغاء الطلب قبل إرسال الوسائط إلى محرك النموذج.');
       const messages = [
         ...(options.systemInstructions ? [{ role: 'system' as const, content: options.systemInstructions }] : []),
         ...(options.history ?? []),
         { role: 'user' as const, content: options.userContent ?? userMessage },
       ];
+      const hasImageInput = messages.some((message) =>
+        Array.isArray(message.content) && message.content.some((part) => part.type === 'image_url'),
+      );
+      if (hasImageInput) {
+        // Fail early with a useful diagnostic instead of entering native
+        // completion when the projector did not actually initialize vision.
+        const multimodalEnabled = await cached.context.isMultimodalEnabled?.();
+        if (options.signal?.aborted) throw new Error('تم إلغاء الطلب أثناء التحقق من جاهزية الرؤية.');
+        if (multimodalEnabled !== true) {
+          throw new Error('لم يتم تفعيل معالجة الصور في جلسة النموذج. تحقق من ربط ملف mmproj المطابق ثم أعد تفعيل النموذج.');
+        }
+        const multimodalSupport = await cached.context.getMultimodalSupport?.();
+        if (options.signal?.aborted) throw new Error('تم إلغاء الطلب أثناء التحقق من دعم الصور.');
+        if (multimodalSupport && !multimodalSupport.vision) {
+          throw new Error('جلسة النموذج النشطة لا تعلن دعم الصور رغم تفعيل الوسائط المتعددة. تحقق من توافق ملف mmproj مع GGUF.');
+        }
+      }
       const result = await cached.context.completion({
         messages,
         n_predict: Math.trunc(clampFinite(options.nPredict, 1024, 1, 4096)),
@@ -585,6 +610,9 @@ export class LocalModelManager {
         this.generationOwner = null;
         this.generationContext = null;
         this.generating = false;
+        this.resolveGenerationSettled?.();
+        this.resolveGenerationSettled = null;
+        this.generationSettled = null;
       }
       releaseOperation();
     }
@@ -596,13 +624,28 @@ export class LocalModelManager {
 
   isGenerating(): boolean { return this.generating; }
   async stopGeneration(): Promise<void> {
-    if (!this.generating || !this.generationContext) return;
-    await this.generationContext.stopCompletion?.();
+    if (!this.generating) return;
+    const context = this.generationContext;
+    const settled = this.generationSettled;
+    // Generation can be cancelled while attachment preparation/model
+    // dispatch is still in progress, before a native context is assigned.
+    if (context) {
+      try {
+        await context.stopCompletion?.();
+      } catch (error) {
+        // A stop request can race a completion that has already settled.
+        // Wait for ownership release below; do not release a live context.
+        console.warn('Native GGUF stop request did not complete cleanly:', error);
+      }
+    }
+    if (settled) await settled;
   }
 
   private async releaseContext(context: GgufContext): Promise<void> {
-    await context.releaseMultimodal?.().catch(() => undefined);
-    await context.release().catch(() => undefined);
+    // Do not report the model as unloaded when native resource release fails.
+    // Preserve the active/cache references so the user can retry safely.
+    await context.releaseMultimodal?.();
+    await context.release();
   }
 
   private detectModelType(modelName: string): LocalModel['type'] {
@@ -637,6 +680,10 @@ export class LocalModelManager {
   getActiveSessionInfo(): GgufModelInfo | null { return this.activeModel ? this.modelCache.get(this.activeModel.id)?.info ?? null : null; }
 
   async deactivateModel(): Promise<void> {
+    // The active-model cancel/unload action also stops an in-flight generation.
+    // Wait for llama.rn completion to release its native context before trying
+    // to acquire the model-change gate and free CPU/GPU resources.
+    if (this.generating) await this.stopGeneration();
     const operation = this.activationQueue.then(() => this.deactivateModelInternal());
     this.activationQueue = operation.catch(() => undefined);
     return operation;

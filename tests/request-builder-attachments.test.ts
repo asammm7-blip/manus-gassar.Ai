@@ -59,4 +59,30 @@ describe('request-builder Arabic attachment integration', () => {
       .rejects.toThrow(/المرفقات المضمنة تتجاوز/);
     expect(target.attachments?.[0].name).toBe('كبيرة.png');
   });
+
+  it('stops attachment preparation before inline materialization when the request is cancelled', async () => {
+    const attachment: ChatAttachment = {
+      type: 'image', name: 'صورة.png',
+      data: { uri: 'file:///image.png', name: 'صورة.png', mimeType: 'image/png', size: 128 },
+    };
+    const target: Message = { id: 'user-cancelled', role: 'user', content: 'حلل الصورة', timestamp: 1, attachments: [attachment] };
+    const abort = new AbortController();
+    let inlineCalled = false;
+    const reader: AttachmentReader = {
+      extract: async () => {
+        abort.abort();
+        return [];
+      },
+      inline: async () => {
+        inlineCalled = true;
+        return [{ type: 'image', name: 'صورة.png', mimeType: 'image/png', base64: 'aGVsbG8=' }];
+      },
+    };
+
+    await expect(buildRequest({
+      mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader, signal: abort.signal,
+    })).rejects.toThrow('cancelled');
+    expect(inlineCalled).toBe(false);
+  });
+
 });

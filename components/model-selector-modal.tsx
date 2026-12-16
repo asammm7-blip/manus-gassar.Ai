@@ -17,6 +17,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { localModelManager, LocalModel, ModelLoadingState } from '@/lib/local-model-manager';
 import { useColors } from '@/hooks/use-colors';
 import { cloudModelService } from '@/lib/cloud-model-service';
+import { useChatContext } from '@/lib/chat-context';
 
 interface ModelSelectorModalProps {
   visible: boolean;
@@ -26,6 +27,7 @@ interface ModelSelectorModalProps {
 
 export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelSelectorModalProps) {
   const colors = useColors();
+  const { cancelGeneration, clearActiveModel, state: chatState } = useChatContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isDark = colors.background === '#0D0D1A';
@@ -162,12 +164,32 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
   };
 
   const handleDeactivateModel = async () => {
-    try {
-      await localModelManager.deactivateModel();
-      loadAvailableModels();
-    } catch (error) {
-      Alert.alert('تعذر تعطيل النموذج', String(error));
-    }
+    Alert.alert(
+      'إلغاء تحميل النموذج النشط',
+      'سيتم إيقاف أي توليد جارٍ ثم تحرير سياق النموذج وموارده من ذاكرة RAM وذاكرة GPU إن كانت مستخدمة. لن يتم حذف ملف النموذج.',
+      [
+        { text: 'تراجع', style: 'cancel' },
+        {
+          text: 'إلغاء التحميل',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              // Abort the chat-controller operation as well as the native
+              // llama context, so a stopped generation is not saved as success.
+              if (chatState.isLoading && chatState.activeModel?.source !== 'cloud') {
+                await cancelGeneration();
+              }
+              await localModelManager.deactivateModel();
+              await clearActiveModel();
+              setSelectedModelId(null);
+              loadAvailableModels();
+            } catch (error) {
+              Alert.alert('تعذر إلغاء تحميل النموذج', String(error));
+            }
+          },
+        },
+      ],
+    );
   };
 
   const renderStatusMessage = () => {
@@ -310,9 +332,20 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
                         {model.name}
                       </Text>
                       {model.isActive && (
-                        <View style={styles.activeBadge}>
-                          <MaterialIcons name="check" size={12} color="#FFFFFF" />
-                          <Text style={styles.activeBadgeText}>نشط</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View style={styles.activeBadge}>
+                            <MaterialIcons name="check" size={12} color="#FFFFFF" />
+                            <Text style={styles.activeBadgeText}>نشط</Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={handleDeactivateModel}
+                            disabled={loadingState.status === 'initializing'}
+                            accessibilityRole="button"
+                            accessibilityLabel={`إلغاء تحميل النموذج النشط ${model.name} من الذاكرة`}
+                            style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? '#44232B' : '#FCE8E6', opacity: loadingState.status === 'initializing' ? 0.5 : 1 }}
+                          >
+                            <MaterialIcons name="close" size={18} color="#EA4335" />
+                          </TouchableOpacity>
                         </View>
                       )}
                     </View>

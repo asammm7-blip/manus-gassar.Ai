@@ -602,10 +602,10 @@ export default function ChatScreen() {
             onContentSizeChange={() => {
               if (shouldStickToBottomRef.current) scrollViewRef.current?.scrollToEnd({ animated: true });
             }}
-            ListHeaderComponent={isAutoSendingDraft || routeLoading ? (
+            ListHeaderComponent={isAutoSendingDraft ? (
               <View style={[styles.autoSendStatus, { backgroundColor: isDark ? '#18233A' : '#EEF4FF', borderColor: isDark ? '#2D4774' : '#C9DBFF' }]}>
                 <ActivityIndicator size="small" color="#4285F4" />
-                <Text style={[styles.autoSendStatusText, { color: isDark ? '#D7E5FF' : '#2457A6' }]}>{routeLoading ? 'جاري توليد الرد…' : 'جاري إرسال السؤال إلى النموذج…'}</Text>
+                <Text style={[styles.autoSendStatusText, { color: isDark ? '#D7E5FF' : '#2457A6' }]}>جاري إرسال السؤال إلى النموذج…</Text>
               </View>
             ) : null}
             ListEmptyComponent={missingConversation ? (
@@ -733,14 +733,16 @@ export default function ChatScreen() {
             </View>
           )}
           <View style={styles.inputContainer}>
-            <TouchableOpacity
-              style={styles.mediaButton}
-              onPress={() => setIsMediaMenuOpen(true)}
-              disabled={state.isLoading}
-              accessibilityLabel="إرفاق صورة أو ملف أو وسائط"
-            >
-              <MaterialIcons name="add" size={22} color="#4285F4" />
-            </TouchableOpacity>
+            {!routeLoading && (
+              <TouchableOpacity
+                style={styles.mediaButton}
+                onPress={() => setIsMediaMenuOpen(true)}
+                disabled={state.isLoading}
+                accessibilityLabel="إرفاق صورة أو ملف أو وسائط"
+              >
+                <MaterialIcons name="add" size={22} color="#4285F4" />
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={[styles.mediaButton, isListening && styles.listeningButton]}
               onPress={() => void handleVoiceInput()}
