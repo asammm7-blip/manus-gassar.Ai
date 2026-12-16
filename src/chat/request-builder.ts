@@ -44,14 +44,14 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   }
   let skipped = false;
   const onProgress: AttachmentProgressCallback = p => { if (p.stage === 'skipped') skipped = true; progress?.(p); };
-  const extracted = await reader.extract(validated, onProgress);
+  const extracted = await reader.extract(validated, onProgress, signal);
   if (signal?.aborted) throw new Error('cancelled');
   const documentSources = validated.filter(a => a.type !== 'link' && isDocumentExtractableMime(a.data.mimeType ?? '', a.name || a.data.name || ''));
   const binary = validated.filter(a => a.type !== 'link' && !documentSources.includes(a));
   const inlineCandidates = route === 'local'
     ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/') || ((a.data.mimeType ?? '').startsWith('audio/') && model.capabilities?.audioInput))
     : [...binary, ...documentSources.filter(a => a.data.mimeType === 'application/pdf')];
-  const inline = await reader.inline(inlineCandidates, onProgress);
+  const inline = await reader.inline(inlineCandidates, onProgress, signal);
   if (signal?.aborted) throw new Error('cancelled');
   if (skipped || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length)
     throw new Error('تعذر تجهيز جميع مصادر الرسالة؛ أعد اختيار المرفق.');
