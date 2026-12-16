@@ -377,7 +377,7 @@ export class ChatController {
           const assistant = current?.messages.find(message => message.role === 'assistant' && message.requestId === op.requestId);
           if (assistant) this.reduce({ type: 'patchMessage', id: c.id, messageId: assistant.id, patch: { generationStatus: cancelled ? 'cancelled' : 'failed' } });
         }
-        if (this.state.store.currentId === c.id) this.set({ phase: cancelled ? 'cancelled' : 'error', error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
+        if (this.state.store.currentId === c.id) this.set({ phase: cancelled && op.route === 'local' && op.stopPromise ? 'stopping' : cancelled ? 'cancelled' : 'error', error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
         if (accepted) await this.save().catch(() => undefined);
       }
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };
