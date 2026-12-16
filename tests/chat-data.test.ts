@@ -391,6 +391,63 @@ describe('production unified builder and backup', () => {
     const later = await buildRequest({ mode: 'auto', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: user('2', 'next'), before: [image] }); expect(later.history[0].attachments?.[0].base64).toBe('sentinel-bytes');
     await expect(buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: image, before: [] })).rejects.toThrow('إسقاطه');
   });
+  it('rebuilds stripped text-only extraction context from the durable attachment after repository reload', async () => {
+    const reader = { extract: vi.fn(async () => [{ name: 'notes.txt', text: 'restored-document-text' }]), inline: vi.fn(async () => []) };
+    const target: Message = { ...user(), attachments: [{ type: 'file', name: 'notes.txt', data: { uri: 'file:///notes.txt', mimeType: 'text/plain', size: 12 } }] };
+    const first = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader });
+    expect(first.prompt).toContain('restored-document-text');
+    const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('guest');
+    const savedMessage = { ...target, attachmentSnapshot: first.snapshot };
+    await repo.persist('guest', { ...emptyEnvelope(), conversations: [{
+      ...conversation('A', [savedMessage]),
+      branches: [{ id: 'branch-1', label: 'saved branch', createdAt: 3, messages: [savedMessage] }],
+    }] });
+    const restoredEnvelope = await repo.hydrate('guest');
+    const restoredConversation = restoredEnvelope.data.conversations[0];
+    const restoredTarget = restoredConversation.messages[0];
+    const restoredBranchMessage = restoredConversation.branches?.[0].messages[0];
+    expect(restoredTarget.attachmentSnapshot).toMatchObject({ context: '', inline: [] });
+    expect(restoredBranchMessage?.attachmentSnapshot).toMatchObject({ context: '', inline: [] });
+    const restored = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: restoredTarget, before: [], reader });
+    expect(restored.prompt).toContain('restored-document-text');
+    const historical = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: user('next', 'follow-up'), before: [restoredTarget], reader });
+    expect(historical.history[0].content).toContain('restored-document-text');
+    const branched = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: user('branch-next', 'follow-up'), before: [restoredBranchMessage!], reader });
+    expect(branched.history[0].content).toContain('restored-document-text');
+    expect(reader.extract).toHaveBeenCalledTimes(4);
+  });
+  it('rehydrates image, PDF, audio and video payloads from durable files after repository reload', async () => {
+    const cases: Array<{ type: ChatAttachment['type']; name: string; mimeType: string }> = [
+      { type: 'image', name: 'photo.png', mimeType: 'image/png' },
+      { type: 'file', name: 'report.pdf', mimeType: 'application/pdf' },
+      { type: 'audio', name: 'voice.mp3', mimeType: 'audio/mpeg' },
+      { type: 'video', name: 'clip.mp4', mimeType: 'video/mp4' },
+    ];
+    for (const item of cases) {
+      const attachment: ChatAttachment = { type: item.type, name: item.name, data: { uri: `file:///${item.name}`, mimeType: item.mimeType, size: 4 } };
+      const reader = {
+        extract: vi.fn(async () => item.type === 'file' ? [{ name: item.name, text: 'pdf-extracted-text' }] : []),
+        inline: vi.fn(async (items: ChatAttachment[]) => items.map(value => ({
+          type: value.type === 'image' || value.type === 'camera' ? 'image' as const
+            : value.type === 'audio' ? 'audio' as const
+              : value.type === 'video' ? 'video' as const : 'file' as const,
+          name: value.name || item.name, mimeType: value.data.mimeType || item.mimeType, base64: `rebuilt-${item.type}`,
+        }))),
+      };
+      const target: Message = { ...user(item.type), attachments: [attachment] };
+      const first = await buildRequest({ mode: 'online', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader });
+      expect(first.attachments[0].base64).toBe(`rebuilt-${item.type}`);
+      const m = memory(); const repository = new ChatRepository(m.storage); await repository.hydrate('guest');
+      await repository.persist('guest', { ...emptyEnvelope(), conversations: [conversation(item.type, [{ ...target, attachmentSnapshot: first.snapshot }])] });
+      const restored = (await repository.hydrate('guest')).data.conversations[0].messages[0];
+      expect(restored.attachments?.[0].data.uri).toBe(`file:///${item.name}`);
+      expect(restored.attachmentSnapshot?.inline[0].base64).toBe('');
+      const rebuilt = await buildRequest({ mode: 'online', model: cloud, settings: DEFAULT_MODEL_SETTINGS, target: restored, before: [], reader });
+      expect(rebuilt.attachments[0].base64).toBe(`rebuilt-${item.type}`);
+      expect(reader.inline).toHaveBeenCalledTimes(2);
+      if (item.type === 'file') expect(rebuilt.prompt).toContain('pdf-extracted-text');
+    }
+  });
   it('rebuilds a binary snapshot stripped by persistence from the original attachment', async () => {
     const reader = { extract: vi.fn(async () => []), inline: vi.fn(async () => [{ type: 'image' as const, name: 'img', mimeType: 'image/png', base64: 'rebuilt' }]) };
     const target: Message = { ...user(), attachments: [{ type: 'image', name: 'img', data: { uri: 'file:///img', mimeType: 'image/png', size: 1 } }], attachmentSnapshot: { version: 1, context: '', inline: [{ type: 'image', name: 'img', mimeType: 'image/png', base64: '' }] } };
