@@ -339,7 +339,14 @@ export class LocalModelManager {
 
       if (this.modelCache.has(model.id) && runtime && (runtime.n_ctx != null || runtime.n_gpu_layers != null)) {
         const cached = this.modelCache.get(model.id);
-        if (cached) { await this.releaseContext(cached.context); this.modelCache.delete(model.id); }
+        if (cached) {
+          await this.releaseContext(cached.context);
+          this.modelCache.delete(model.id);
+          model.isActive = false;
+          model.isLoaded = false;
+          this.activeModel = null;
+          this.updateState({ status: 'initializing', message: 'تم تحرير جلسة النموذج لإعادة تطبيق إعدادات السياق وGPU…', progress: 0, selectedModel: model });
+        }
       }
       if (!this.modelCache.has(model.id)) await this.initializeModel(model, runtime);
       this.activeModel = model;
