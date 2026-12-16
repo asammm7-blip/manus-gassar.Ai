@@ -64,11 +64,13 @@ function makeController() {
           if (unsupportedMedia) throw new Error('المرفق المحلي غير مدعوم مباشرة؛ أرسل صورة أو تفريغاً نصياً للمستند.');
           const parts: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } } | { type: 'input_audio'; input_audio: { format: 'wav' | 'mp3'; url: string } }> = [{ type: 'text', text }];
           for (const image of images) {
-            parts.push({ type: 'image_url', image_url: { url: asFileUri(await localMediaPath(image)) } });\n            if (deadline) assertDeadline(deadline.startedAt, deadline.timeoutMs, deadline.label);
+            parts.push({ type: 'image_url', image_url: { url: asFileUri(await localMediaPath(image)) } });
+            if (deadline) assertDeadline(deadline.startedAt, deadline.timeoutMs, deadline.label);
           }
           for (const item of audio) {
             const format = resolveLocalAudioFormat(item);
-            parts.push({ type: 'input_audio', input_audio: { format, url: asFileUri(await localMediaPath(item)) } });\n            if (deadline) assertDeadline(deadline.startedAt, deadline.timeoutMs, deadline.label);
+            parts.push({ type: 'input_audio', input_audio: { format, url: asFileUri(await localMediaPath(item)) } });
+            if (deadline) assertDeadline(deadline.startedAt, deadline.timeoutMs, deadline.label);
           }
           return parts.length > 1 ? parts : text;
         };
