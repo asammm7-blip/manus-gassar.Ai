@@ -81,7 +81,7 @@ function makeController() {
           return await localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
             systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP,
             minP: s.minP, typicalP: s.typicalP, xtcThreshold: s.xtcThreshold, xtcProbability: s.xtcProbability,
-            penaltyRepeat: s.penaltyRepeat, penaltyLastN: s.penaltyLastN, nPredict: s.nPredict, timeoutMs: s.localGenerationTimeoutSeconds * 1000,
+            penaltyRepeat: s.penaltyRepeat, penaltyLastN: s.penaltyLastN, nPredict: s.nPredict,
             userContent,
             history,
             signal,
