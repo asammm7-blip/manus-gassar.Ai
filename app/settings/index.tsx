@@ -371,6 +371,30 @@ export default function SettingsScreen() {
     }
   };
 
+  const settingHelp: Record<string, string> = {
+    'إدارة النماذج': 'إضافة النماذج المحلية والسحابية وتفعيلها أو تفريغها. حجم النموذج وقدراته يحددان متطلبات الذاكرة والوظائف المتاحة.',
+    'ضبط النموذج': 'يضبط أسلوب التوليد وعدد الرموز وموارد تشغيل النموذج المحلي. القيم المرتفعة قد تزيد استهلاك الذاكرة والوقت.',
+    'وضع الاتصال': 'أوفلاين يستخدم النموذج المحلي فقط، أونلاين يستخدم المسار الشبكي، وتلقائي يختار المسار وفق النموذج والقدرات. الأونلاين قد يرسل محتوى الطلب إلى مزود الخدمة.',
+    'شخصية المساعد وتعليماته': 'تضيف تعليمات نظام تؤثر في نبرة الإجابة وسلوكها. التعليمات الطويلة تستهلك جزءاً من سياق النموذج.',
+    'المظهر': 'يحدد الثيم الفاتح أو الداكن أو اتباع إعداد الجهاز؛ لا يغير أداء النموذج أو بياناتك.',
+    'اللغة': 'يغير لغة واجهة التطبيق فقط؛ لغة رد النموذج تعتمد أيضاً على تعليماتك وقدرات النموذج.',
+    'سجل المحادثات': 'يفتح المحادثات المحفوظة على هذا الجهاز. راجع إعداد الحفظ إذا كنت لا تريد الاحتفاظ بالمحادثات الجديدة.',
+    'حفظ المحادثات على الجهاز': 'عند التفعيل تحفظ المحادثات محلياً لتعود إليها لاحقاً. عند التعطيل تعامل المحادثات الجديدة كجلسات مؤقتة؛ لا تعتبره بديلاً عن حذف النسخ الاحتياطية السابقة.',
+    'مسح سجل المحادثات': 'يحذف المحادثات المحفوظة من مساحة التطبيق. لا تحذف ملفات النماذج أو النسخ الاحتياطية التي صدّرتها خارج التطبيق.',
+    'نسخ احتياطي مشفر واستيراد': 'النسخة المشفرة تتطلب كلمة مرور قوية تحفظها خارج التطبيق؛ فقدانها يمنع فك النسخة. JSON غير المشفر أسهل توافقاً لكنه يكشف محتوى المحادثات لمن يحصل على الملف.',
+    'المحادثة الصوتية': 'يفتح تجربة التحدث والاستماع. جودة التعرف والنطق تعتمد على محركات Android واللغة المثبتة والأذونات.',
+    'فحص التعرف المحلي دون اتصال': 'يتحقق من توفر محرك التعرف والحزمة اللغوية على الجهاز. نتيجة الجاهزية لا تضمن جودة التعرف في كل بيئة.',
+    'تحويل النص إلى صوت': 'يفعل قراءة الردود عبر محرك TTS المثبت. قد يستهلك بطارية ويصدر صوتاً مسموعاً؛ راجع مستوى الصوت.',
+    'سرعة ونوع الصوت': 'يختار محرك النطق واللغة والصوت والسرعة والمستوى. بعض الخيارات لا تظهر إلا إذا كان محرك Android يدعمها.',
+    'قراءة الردود تلقائياً': 'ينطق الردود الجديدة دون ضغط زر الصوت. قد يصدر صوتاً فجأة ويستهلك البطارية والموارد.',
+    'السقوط الاحتياطي للإدخال الصوتي': 'يسمح بتغيير مسار التعرف عند تعذر المسار الأساسي. قد يؤدي fallback الشبكي إلى إرسال الصوت أو النص إلى خدمة خارجية.',
+    'إرسال النص المفرغ مباشرة': 'يرسل النص بعد التعرف عليه دون مراجعتك. عطّله إذا أردت تصحيح النص قبل الإرسال.',
+    'حجم الخط': 'يكبر أو يصغر النص لتحسين القراءة؛ قد يؤدي الحجم الكبير إلى زيادة التمرير أو التفاف النص.',
+    'نوع الخط': 'يغير شكل الحروف فقط. بعض الخطوط قد لا تعرض كل المحارف أو الرموز بنفس الجودة.',
+    'Gassar.AI': 'معلومات إصدار التطبيق.',
+    'تقييم التطبيق': 'يفتح صفحة المتجر إذا كانت متاحة.'
+  };
+
   const SettingRow = ({
     icon,
     title,
@@ -406,6 +430,11 @@ export default function SettingsScreen() {
         {subtitle && (
           <Text style={[styles.settingSubtitle, { color: isDark ? '#9AA0A6' : '#5F6368', fontSize: styles.settingSubtitle.fontSize * fontScaleFactor }]}>
             {subtitle}
+          </Text>
+        )}
+        {settingHelp[title] && (
+          <Text style={[styles.settingSubtitle, { color: isDark ? '#858D9D' : '#737B86', fontSize: 10 * fontScaleFactor, lineHeight: 15, marginTop: 3 }]}>
+            {settingHelp[title]}
           </Text>
         )}
       </View>
@@ -810,6 +839,7 @@ export default function SettingsScreen() {
             >
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إعدادات الصوت</Text>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>محرك الصوت</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يحدد خدمة Android المستخدمة للنطق. قد تختلف اللغات والأصوات والميزات حسب المحرك المثبت؛ اختيار محرك غير جاهز قد يمنع النطق.</Text>
             <TouchableOpacity
               style={[styles.engineOption, { borderColor: showTtsEngineOptions ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: isDark ? '#222238' : '#F7F8FA' }]}
               onPress={() => setShowTtsEngineOptions((value) => !value)}
@@ -840,6 +870,7 @@ export default function SettingsScreen() {
               <Text style={styles.secondaryModalButtonText}>فتح إعدادات محركات Android</Text>
             </TouchableOpacity>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>لغة الصوت</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تختار اللغة/اللهجة المطلوبة للنطق. إذا لم تكن بيانات اللغة مثبتة في محرك Android فقد يستخدم صوتاً بديلاً أو يفشل.</Text>
             <View style={styles.choiceRow}>
               {[
                 { id: 'ar-SA', label: 'العربية' },
@@ -884,12 +915,14 @@ export default function SettingsScreen() {
               </View>
             )}
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>السرعة: {ttsRate.toFixed(2)}x</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تزيد أو تخفض سرعة النطق فقط؛ السرعة العالية قد تقلل وضوح الكلمات، والمنخفضة تطيل مدة الاستماع.</Text>
             <View style={styles.rateRow}>
               <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.max(0.5, Number((ttsRate - 0.1).toFixed(2))), ttsVoice, ttsVolume)}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
               <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${((ttsRate - 0.5) / 1) * 100}%` }]} /></View>
               <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.min(1.5, Number((ttsRate + 0.1).toFixed(2))), ttsVoice, ttsVolume)}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
             </View>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>مستوى الصوت: {Math.round(ttsVolume * 100)}%</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يضبط مستوى صوت TTS ضمن ما يسمح به المحرك. لا يتجاوز إعداد مستوى صوت الجهاز وقد يكون الصوت مسموعاً لمن حولك.</Text>
             <View style={styles.rateRow}>
               <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.max(0, Number((ttsVolume - 0.1).toFixed(2))))}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
               <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${ttsVolume * 100}%` }]} /></View>

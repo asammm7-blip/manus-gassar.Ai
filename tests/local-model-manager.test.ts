@@ -28,6 +28,16 @@ describe('adaptive GGUF runtime profiles', () => {
     expect(profiles).toHaveLength(1);
   });
 
+  it('honors explicit context and GPU offload selections without silently changing them', () => {
+    const resources = { modelBytes: 2 * 1024 * 1024 * 1024, totalMemoryBytes: 12 * 1024 * 1024 * 1024, usedMemoryBytes: 2 * 1024 * 1024 * 1024 };
+    expect(buildLocalRuntimeProfiles(resources, { n_ctx: 8192, n_gpu_layers: 16 })).toEqual([
+      { n_ctx: 8192, n_batch: 384, n_ubatch: 128, n_parallel: 1, n_gpu_layers: 16 },
+    ]);
+    expect(buildLocalRuntimeProfiles(resources, { n_ctx: 4096, n_gpu_layers: 0 })).toEqual([
+      { n_ctx: 4096, n_batch: 128, n_ubatch: 64, n_parallel: 1, n_gpu_layers: 0 },
+    ]);
+  });
+
   it('uses a conservative fallback when native memory telemetry is unavailable', () => {
     const profiles = buildLocalRuntimeProfiles({ modelBytes: 2 * 1024 * 1024 * 1024 });
 

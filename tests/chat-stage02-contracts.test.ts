@@ -38,6 +38,12 @@ describe('production per-model settings storage', () => {
     await store.resetModelSettings('one'); expect(await store.getModelSettings('one')).toEqual(DEFAULT_MODEL_SETTINGS);
     await store.deleteModelSettings('one'); expect(await store.getModelSettings('one')).toEqual(DEFAULT_MODEL_SETTINGS);
   });
+  it('fills new runtime controls when reading legacy per-model settings', async () => {
+    const store = await import('@/lib/model-settings-storage');
+    mocked.values.set('gassar_model_settings_v2:guest:legacy-runtime', JSON.stringify({ temperature: 0.3, nPredict: 3072 }));
+    const settings = await store.getModelSettings('legacy-runtime');
+    expect(settings).toMatchObject({ temperature: 0.3, nPredict: 3072, nCtx: 2048, nGpuLayers: -1, localGenerationTimeoutSeconds: 900, attachmentTimeoutSeconds: 300, contextPreparationTimeoutSeconds: 180 });
+  });
   it('A/B/guest are isolated and guest-only legacy reads never delete originals', async () => {
     const store = await import('@/lib/model-settings-storage');
     mocked.values.set('modelSettings', JSON.stringify({ temperature: 0.2 }));
@@ -95,13 +101,16 @@ describe('production per-model settings storage', () => {
     await expect(store.getModelSettings('m', 'local:A')).rejects.toThrow('محذوف');
   });
   it('activation cannot read a later namespace; late settings read/save never mutates B', async () => {
-    const activation = deferred<void>(); const reading = deferred<typeof DEFAULT_MODEL_SETTINGS>(); const saving = deferred<void>();
+    const reading = deferred<typeof DEFAULT_MODEL_SETTINGS>(); const saving = deferred<void>();
     const readSettings = vi.fn(async (_id: string, namespace: string) => namespace === 'local:A' ? reading.promise : { ...DEFAULT_MODEL_SETTINGS });
     const saveSettings = vi.fn(async () => saving.promise);
+    const activate = vi.fn(async () => undefined);
     const c = new ChatController({ repository: new ChatRepository(mocked.storage), uuid: () => 'id', generate: async () => '',
-      activate: () => activation.promise, readSettings, saveSettings });
+      activate, readSettings, saveSettings });
     await c.switchIdentity({ kind: 'local', id: 'A' }); const selecting = c.selectModel(model);
-    await c.switchIdentity({ kind: 'local', id: 'B' }); activation.resolve(); await selecting; expect(readSettings).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(readSettings).toHaveBeenCalledWith('m', 'local:A'));
+    await c.switchIdentity({ kind: 'local', id: 'B' }); reading.resolve({ ...DEFAULT_MODEL_SETTINGS }); await selecting;
+    expect(activate).not.toHaveBeenCalled();
     c.restoreModel(model, 'auto'); const switching = c.switchIdentity({ kind: 'local', id: 'A' });
     await vi.waitFor(() => expect(readSettings).toHaveBeenCalledWith('m', 'local:A'));
     await c.switchIdentity({ kind: 'local', id: 'B' }); reading.resolve({ ...DEFAULT_MODEL_SETTINGS, temperature: 0.1 }); await switching;

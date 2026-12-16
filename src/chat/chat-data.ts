@@ -10,12 +10,16 @@ export const modelSettingsSchema = z.object({
   topP: z.number().finite().min(0).max(1), minP: z.number().finite().min(0).max(1),
   xtcThreshold: z.number().finite().min(0).max(1), xtcProbability: z.number().finite().min(0).max(1), typicalP: z.number().finite().min(0).max(1),
   penaltyRepeat: z.number().finite().min(0).max(2), penaltyLastN: z.number().int().min(0).max(4096),
-  nPredict: z.number().int().min(1).max(32768), systemInstructions: z.string().max(64000),
+  nPredict: z.number().int().min(1).max(32768), nCtx: z.number().int().min(512).max(32768).default(2048),
+  nGpuLayers: z.number().int().min(-1).max(99).default(-1), localGenerationTimeoutSeconds: z.number().int().min(30).max(3600).default(900),
+  attachmentTimeoutSeconds: z.number().int().min(30).max(1800).default(300), contextPreparationTimeoutSeconds: z.number().int().min(30).max(1800).default(180),
+  systemInstructions: z.string().max(64000),
 });
 export type ModelSettings = z.infer<typeof modelSettingsSchema>;
 export const DEFAULT_MODEL_SETTINGS: ModelSettings = { temperature: 0.7, topK: 40, topP: 0.95,
   minP: 0.05, xtcThreshold: 0.1, xtcProbability: 0, typicalP: 0.97, penaltyRepeat: 1, penaltyLastN: 64,
-  nPredict: 2048, systemInstructions: 'أنت مساعد ذكي مفيد وودود.' };
+  nPredict: 2048, nCtx: 2048, nGpuLayers: -1, localGenerationTimeoutSeconds: 900,
+  attachmentTimeoutSeconds: 300, contextPreparationTimeoutSeconds: 180, systemInstructions: 'أنت مساعد ذكي مفيد وودود.' };
 const attachmentSchema = z.object({ id: id.optional(), type: z.enum(['camera', 'image', 'file', 'audio', 'video', 'link']),
   name: z.string().max(1024).optional(), data: z.object({ uri: z.string().max(8192).optional(),
     url: z.string().max(8192).optional(), name: z.string().max(1024).optional(),

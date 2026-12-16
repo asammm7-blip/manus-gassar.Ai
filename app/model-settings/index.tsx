@@ -39,6 +39,12 @@ export default function ModelSettingsScreen() {
   const [penaltyRepeat, setPenaltyRepeat] = useState(DEFAULT_MODEL_SETTINGS.penaltyRepeat);
   const [penaltyLastN, setPenaltyLastN] = useState(DEFAULT_MODEL_SETTINGS.penaltyLastN);
   const [nPredict, setNPredict] = useState(DEFAULT_MODEL_SETTINGS.nPredict);
+  const [nCtx, setNCtx] = useState(DEFAULT_MODEL_SETTINGS.nCtx);
+  const [nGpuLayers, setNGpuLayers] = useState(DEFAULT_MODEL_SETTINGS.nGpuLayers);
+  const [localGenerationTimeoutSeconds, setLocalGenerationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.localGenerationTimeoutSeconds);
+  const [attachmentTimeoutSeconds, setAttachmentTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.attachmentTimeoutSeconds);
+  const [contextPreparationTimeoutSeconds, setContextPreparationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.contextPreparationTimeoutSeconds);
+  const [deviceMemory, setDeviceMemory] = useState<{ totalBytes?: number; usedBytes?: number; cpuUsage?: number | null; temperatureC?: number | null } | null>(null);
 
   // تحميل إعدادات النموذج عند فتح الشاشة
   useEffect(() => {
@@ -56,11 +62,22 @@ export default function ModelSettingsScreen() {
         setPenaltyRepeat(settings.penaltyRepeat);
         setPenaltyLastN(settings.penaltyLastN);
         setNPredict(settings.nPredict);
+        setNCtx(settings.nCtx); setNGpuLayers(settings.nGpuLayers);
+        setLocalGenerationTimeoutSeconds(settings.localGenerationTimeoutSeconds);
+        setAttachmentTimeoutSeconds(settings.attachmentTimeoutSeconds);
+        setContextPreparationTimeoutSeconds(settings.contextPreparationTimeoutSeconds);
       }
       setIsLoading(false);
     };
     loadSettings();
   }, [state.activeModel?.id, state.modelSettings]);
+
+  useEffect(() => {
+    let alive = true;
+    const read = async () => { try { const telemetry = await (await import('gassar-device-telemetry')).getDeviceTelemetry(); if (alive) setDeviceMemory({ totalBytes: telemetry?.memory?.totalBytes ?? undefined, usedBytes: telemetry?.memory?.usedBytes ?? undefined, cpuUsage: telemetry?.cpuUsage ?? null, temperatureC: telemetry?.temperatureC ?? null }); } catch { if (alive) setDeviceMemory(null); } };
+    void read(); const timer = setInterval(() => { void read(); }, 5000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
 
   const handleSave = useCallback(async () => {
     if (!state.activeModel?.id) return;
@@ -76,7 +93,7 @@ export default function ModelSettingsScreen() {
       typicalP,
       penaltyRepeat,
       penaltyLastN,
-      nPredict,
+      nPredict, nCtx, nGpuLayers, localGenerationTimeoutSeconds, attachmentTimeoutSeconds, contextPreparationTimeoutSeconds,
     };
 
     try {
@@ -85,7 +102,7 @@ export default function ModelSettingsScreen() {
     } catch {
       Alert.alert('خطأ', 'فشل في حفظ الإعدادات');
     }
-  }, [updateModelSettings, state.activeModel?.id, systemInstructions, temperature, topK, topP, minP, xtcThreshold, xtcProbability, typicalP, penaltyRepeat, penaltyLastN, nPredict]);
+  }, [updateModelSettings, state.activeModel?.id, systemInstructions, temperature, topK, topP, minP, xtcThreshold, xtcProbability, typicalP, penaltyRepeat, penaltyLastN, nPredict, nCtx, nGpuLayers, localGenerationTimeoutSeconds, attachmentTimeoutSeconds, contextPreparationTimeoutSeconds]);
 
   const handleReset = useCallback(async () => {
     Alert.alert(
@@ -245,6 +262,29 @@ export default function ModelSettingsScreen() {
       </LinearGradient>
 
       <ScrollView showsVerticalScrollIndicator={false}>
+        {Boolean(activeModel && activeModel.source !== 'cloud' && activeModel.source !== 'mock') && (
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: colors.muted }]}>مراقبة موارد الجهاز الحية</Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>
+              {deviceMemory?.totalBytes && deviceMemory.usedBytes != null ? `RAM الجهاز: ${(deviceMemory.usedBytes / 1073741824).toFixed(2)} / ${(deviceMemory.totalBytes / 1073741824).toFixed(2)} GB مستخدمة (${Math.round(deviceMemory.usedBytes / deviceMemory.totalBytes * 100)}%)، والمتاح تقريباً ${((deviceMemory.totalBytes - deviceMemory.usedBytes) / 1073741824).toFixed(2)} GB (${Math.round((deviceMemory.totalBytes - deviceMemory.usedBytes) / deviceMemory.totalBytes * 100)}%). هذه قراءة للجهاز ككل وليست ذاكرة التطبيق وحده.` : 'قياس RAM الحي غير متاح حالياً من Android أو من إصدار التطبيق الحالي.'}
+            </Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>GPU: لا توفر واجهة Android الحالية قياساً موحداً موثوقاً للذاكرة المتاحة لكل معالجات الرسوميات؛ لذلك لن نعرض نسبة GPU مختلقة. توافق الطبقات سيُتحقق منه عند تهيئة llama.cpp.</Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>استخدام CPU الحالي: {deviceMemory?.cpuUsage == null ? 'غير متاح' : `${Math.round(deviceMemory.cpuUsage * 100)}%`} · حرارة المعالج: {deviceMemory?.temperatureC == null ? 'غير متاحة' : `${deviceMemory.temperatureC}°C`}. قد يحجب Android هذه القياسات أو يحدّثها على مستوى الجهاز كله.</Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>النموذج: {(activeModel?.size ?? 0) / 1073741824 > 0 ? ((activeModel?.size ?? 0) / 1073741824).toFixed(2) + ' GB على التخزين' : 'الحجم غير متاح'}. لا يكفي حجم الملف وحده لحساب احتياج KV Cache أو نسبة الذاكرة المطلوبة بدقة؛ تعتمد النتيجة على بنية النموذج ونوع KV. لذلك توافق القيم اليدوية يظل غير مؤكد حتى نجاح تهيئة المحرك.</Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>الإعداد الحالي: سياق {nCtx} رمز · طبقات GPU {nGpuLayers < 0 ? 'تلقائي' : nGpuLayers === 0 ? 'CPU فقط' : nGpuLayers} · سقف الرد {nPredict} رمز. ستُطبق تغييرات السياق والطبقات بعد إعادة التهيئة.</Text>
+          </View>
+        )}
+        {Boolean(activeModel && activeModel.source !== 'cloud' && activeModel.source !== 'mock') && (
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: colors.muted }]}>موارد التشغيل المحلي</Text>
+          <Text style={[styles.sectionDescription, { color: colors.muted }]}>هذه القيم تُطبق عند تفعيل النموذج أو إعادة تهيئته. زيادة السياق والطبقات والرموز قد ترفع استهلاك الذاكرة والحرارة وتبطئ الجهاز أو تسبب فشل التحميل.</Text>
+          <IntegerInput label="حجم سياق المحادثة (n_ctx)" description="عدد الرموز التي يستطيع النموذج الاحتفاظ بها في الطلب. السياق الأكبر يستوعب تاريخاً أطول لكنه يزيد ذاكرة KV وقد يفشل على الأجهزة محدودة RAM." value={nCtx} onValueChange={setNCtx} min={512} max={32768} />
+          <IntegerInput label="طبقات GPU (-1 تلقائي، 0 CPU فقط)" description="عدد طبقات النموذج المراد نقلها إلى GPU. الزيادة قد تسرّع التوليد لكنها تستهلك ذاكرة GPU وقد تسبب فشل التهيئة؛ القيمة -1 تترك الاختيار التلقائي المحافظ." value={nGpuLayers} onValueChange={setNGpuLayers} min={-1} max={99} />
+          <IntegerInput label="مهلة التوليد المحلي بالثواني" description="أقصى مدة انتظار للتوليد قبل إلغاء الطلب تلقائياً. رفعها يمنع قطع التفكير البطيء لكنه قد يترك طلباً متعثراً مدة أطول؛ الإيقاف اليدوي يبقى متاحاً." value={localGenerationTimeoutSeconds} onValueChange={setLocalGenerationTimeoutSeconds} min={30} max={3600} />
+          <IntegerInput label="مهلة تجهيز المرفقات بالثواني" description="الحد الأقصى المخصص لقراءة المرفقات وتحويلها قبل الاستدلال. القيمة الأعلى تناسب الملفات الكبيرة لكنها تطيل انتظار المستخدم." value={attachmentTimeoutSeconds} onValueChange={setAttachmentTimeoutSeconds} min={30} max={1800} />
+          <IntegerInput label="مهلة تجهيز سياق المحادثة بالثواني" description="الوقت المسموح لبناء الرسائل والتاريخ قبل إرسالها إلى النموذج. الزيادة تساعد السجلات الطويلة لكنها قد تخفي بطء تجهيز السياق." value={contextPreparationTimeoutSeconds} onValueChange={setContextPreparationTimeoutSeconds} min={30} max={1800} />
+        </View>
+        )}
         {/* System Instructions */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
@@ -263,7 +303,7 @@ export default function ModelSettingsScreen() {
             />
           </View>
           <Text style={[styles.sectionDescription, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
-            هذه التعليمات تحدد سلوك النموذج وطريقة استجابته للأسئلة
+            تحدد شخصية النموذج وأسلوب الإجابة والقيود المطلوبة. التعليمات الطويلة تستهلك جزءاً من سياق المحادثة المتاح وقد تقلل مساحة تاريخ الحوار.
           </Text>
         </View>
 
@@ -275,7 +315,7 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="TEMPERATURE"
-            description="التحكم في عشوائية الإجابات (0=حتمي، 1=عشوائي)"
+            description="يتحكم في تنوع اختيار الكلمات. القيم المنخفضة أكثر ثباتاً، والمرتفعة أكثر تنوعاً وقد تزيد التشتت أو الأخطاء؛ ليس مقياساً لجودة النموذج."
             value={temperature}
             onValueChange={setTemperature}
             min={0}
@@ -285,7 +325,7 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="TOP P"
-            description="اختيار من أعلى الاحتمالات المتراكمة"
+            description="يحصر الاختيار في مجموعة احتمالات تراكمية. خفضه يجعل الإجابات أكثر تحفظاً، ورفعه يسمح بتنوع أكبر؛ التغيير الشديد قد يضعف الدقة."
             value={topP}
             onValueChange={setTopP}
             min={0}
@@ -296,7 +336,7 @@ export default function ModelSettingsScreen() {
           <IntegerInput
             label="TOP K"
             disabled={activeModel?.source === 'cloud'}
-            description="عدد الخيارات الأفضل المراعاة"
+            description="يحدد عدد الرموز المرشحة قبل الاختيار. قيمة صغيرة تقلل التنوع، والكبيرة قد تزيد التنوع وكلفة المعالجة؛ يعتمد دعمه على محرك النموذج."
             value={topK}
             onValueChange={setTopK}
             min={1}
@@ -306,7 +346,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="MIN P"
             disabled={activeModel?.source === 'cloud'}
-            description="الحد الأدنى لاحتمال الرمز بالنسبة للأعلى"
+            description="يستبعد الرموز ذات الاحتمال المنخفض مقارنة بأفضل رمز. القيم العالية قد تقطع خيارات مفيدة وتسبب إجابات جامدة."
             value={minP}
             onValueChange={setMinP}
             min={0}
@@ -325,7 +365,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="TYPICAL P"
             disabled={activeModel?.source === 'cloud'}
-            description="التنوع النموذجي للإجابات"
+            description="مرشح بديل لتشكيل توزيع الاحتمالات. قد يتعارض أثره مع مرشحات أخرى؛ اتركه قريباً من الافتراضي إذا لم تكن تختبر سلوكاً محدداً."
             value={typicalP}
             onValueChange={setTypicalP}
             min={0}
@@ -336,7 +376,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="XTC THRESHOLD"
             disabled={activeModel?.source === 'cloud'}
-            description="حد التنويع المتقاطع"
+            description="عتبة مرشح XTC لاستبعاد بعض الرموز المتكررة/المهيمنة. تغييره قد يجعل النص غير متوقع؛ لا يعمل وحده دون احتمال XTC أكبر من صفر."
             value={xtcThreshold}
             onValueChange={setXtcThreshold}
             min={0}
@@ -347,7 +387,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="XTC PROBABILITY"
             disabled={activeModel?.source === 'cloud'}
-            description="احتمال تطبيق مرشح XTC؛ صفر يعطله"
+            description="احتمال تشغيل مرشح XTC في كل خطوة. الصفر يعطله؛ رفعه يزيد تدخل المرشح وقد يضر اتساق الإجابة."
             value={xtcProbability}
             onValueChange={setXtcProbability}
             min={0}
@@ -358,7 +398,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="PENALTY REPEAT"
             disabled={activeModel?.source === 'cloud'}
-            description="عقوبة تكرار الكلمات"
+            description="تقلل تكرار الرموز السابقة. القيمة العالية جداً قد تمنع تكرار كلمات ضرورية أو تضعف المصطلحات المتخصصة."
             value={penaltyRepeat}
             onValueChange={setPenaltyRepeat}
             min={0}
@@ -369,7 +409,7 @@ export default function ModelSettingsScreen() {
           <IntegerInput
             label="PENALTY LAST_N"
             disabled={activeModel?.source === 'cloud'}
-            description="عدد الرموز الأخيرة المراعاة للعقوبة"
+            description="حجم نافذة التكرار. النافذة الكبيرة تقلل التكرار بعيد المدى لكنها تزيد الحساب وقد تؤثر في الصياغة."
             value={penaltyLastN}
             onValueChange={setPenaltyLastN}
             min={1}
@@ -378,7 +418,7 @@ export default function ModelSettingsScreen() {
 
           <IntegerInput
             label="N PREDICT"
-            description="عدد الرموز المتنبأ بها"
+            description="الحد الأعلى لطول الإجابة، وليس ضماناً لعدد الرموز الفعلي. زيادته تطيل الرد وتزيد وقت التوليد واستهلاك الذاكرة المؤقتة؛ اختر قيمة تناسب ذاكرة الجهاز."
             value={nPredict}
             onValueChange={setNPredict}
             min={1}

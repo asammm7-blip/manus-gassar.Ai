@@ -619,6 +619,7 @@ export default function LocalServerScreen() {
             <Text style={[styles.label, { color: colors.muted }]}>
               منفذ الاستماع (1024–65535)
             </Text>
+            <Text style={[styles.settingHint, { color: colors.muted }]}>المنفذ الذي تستقبل عليه التطبيقات طلبات API. تغييره يتطلب إعادة تشغيل الخادم، ويجب أن يختلف عن منفذ لوحة التحكم.</Text>
             <TextInput
               value={settingsPort}
               onChangeText={setSettingsPort}
@@ -630,14 +631,18 @@ export default function LocalServerScreen() {
             />
             <SettingNumber
               label="منفذ لوحة التحكم"
+              description="منفذ HTTP منفصل لواجهة إدارة الخادم. يجب ألا يطابق منفذ API؛ تغييره يتطلب إيقاف الخادم ثم تشغيله مجدداً."
               value={draft.dashboardPort}
               onChange={(value) => setDraft({ ...draft, dashboardPort: value })}
               colors={colors}
             />
             <View style={styles.settingRow}>
-              <Text style={[styles.settingTitle, { color: colors.foreground }]}>
-                الوصول عبر الشبكة المحلية
-              </Text>
+              <View style={styles.settingCopy}>
+                <Text style={[styles.settingTitle, { color: colors.foreground }]}>
+                  الوصول عبر الشبكة المحلية
+                </Text>
+                <Text style={[styles.settingHint, { color: colors.muted }]}>يسمح للأجهزة الأخرى على الشبكة بالاتصال بالهاتف. يزيد سطح التعرض؛ استخدم شبكة موثوقة واترك مصادقة Bearer مفعلة.</Text>
+              </View>
               <Switch
                 value={draft.bindHost === "0.0.0.0"}
                 onValueChange={(enabled) => {
@@ -657,7 +662,7 @@ export default function LocalServerScreen() {
                   مصادقة Bearer
                 </Text>
                 <Text style={[styles.settingHint, { color: colors.muted }]}>
-                  يطلب رمز API لكل طلب شبكي
+                  يطلب رمز API لكل طلب شبكي. لا تعطل المصادقة عند إتاحة الخادم عبر الشبكة؛ الرمز سرّ وصول ويجب عدم مشاركته علناً.
                 </Text>
               </View>
               <Switch
@@ -669,6 +674,7 @@ export default function LocalServerScreen() {
             </View>
             <SettingNumber
               label="مهلة الاستدلال بالثواني (10–600)"
+              description="الحد الأقصى لانتظار طلب API. رفعه يناسب الاستدلال البطيء لكنه يبقي الاتصالات والموارد مشغولة مدة أطول؛ لا يوقف الطلبات يدوياً."
               value={draft.requestTimeoutMs / 1000}
               onChange={(value) =>
                 setDraft({ ...draft, requestTimeoutMs: value * 1000 })
@@ -677,6 +683,7 @@ export default function LocalServerScreen() {
             />
             <SettingNumber
               label="حد الطلبات في الدقيقة (1–600)"
+              description="يحد معدل الطلبات الواردة لحماية الهاتف من الضغط المتكرر. خفضه يقلل الحمل لكنه قد يرفض استخداماً مشروعاً كثيفاً."
               value={draft.maxRequestsPerMinute}
               onChange={(value) =>
                 setDraft({ ...draft, maxRequestsPerMinute: value })
@@ -685,6 +692,7 @@ export default function LocalServerScreen() {
             />
             <SettingNumber
               label="الحد الأقصى للطلب بالـ MB (حتى 32)"
+              description="أقصى حجم جسم HTTP بما فيه النصوص والمرفقات. رفعه يسمح بطلبات أكبر لكنه يزيد ضغط RAM واحتمال نفاد الذاكرة؛ لا ترفعه إلا عند الحاجة."
               value={draft.maxBodyBytes / 1048576}
               onChange={(value) =>
                 setDraft({
@@ -696,6 +704,7 @@ export default function LocalServerScreen() {
             />
             <SettingNumber
               label="حد رموز الرد (1–4096)"
+              description="السقف الأعلى لرموز الاستجابة عبر API. زيادته قد تطيل الرد وتزيد وقت CPU/RAM؛ لا تتجاوز ما يدعمه النموذج وذاكرة الجهاز."
               value={draft.maxOutputTokens}
               onChange={(value) =>
                 setDraft({ ...draft, maxOutputTokens: value })
@@ -704,6 +713,7 @@ export default function LocalServerScreen() {
             />
             <SettingNumber
               label="حرارة التوليد (0–2)"
+              description="تتحكم في تنوع المخرجات. المنخفضة أكثر ثباتاً، والمرتفعة أكثر عشوائية وقد تقل الدقة؛ لا تزيد سرعة النموذج."
               value={draft.temperature}
               onChange={(value) => setDraft({ ...draft, temperature: value })}
               colors={colors}
@@ -716,6 +726,7 @@ export default function LocalServerScreen() {
                   >
                     نافذة حالة عائمة فوق التطبيقات
                   </Text>
+                  <Text style={[styles.settingHint, { color: colors.muted }]}>تعرض حالة الخادم فوق التطبيقات الأخرى. تتطلب إذن الظهور فوق التطبيقات وقد تغطي أجزاء من الواجهة؛ لا تمنح الإذن إلا إذا احتجت هذه النافذة.</Text>
                   <Switch
                     value={draft.overlayEnabled}
                     onValueChange={(enabled) =>
@@ -797,11 +808,13 @@ function Section({
 
 function SettingNumber({
   label,
+  description,
   value,
   onChange,
   colors,
 }: {
   label: string;
+  description?: string;
   value: number;
   onChange: (value: number) => void;
   colors: ReturnType<typeof useColors>;
@@ -809,6 +822,7 @@ function SettingNumber({
   return (
     <View>
       <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>
+      {description ? <Text style={[styles.settingHint, { color: colors.muted }]}>{description}</Text> : null}
       <TextInput
         value={String(value)}
         keyboardType="decimal-pad"

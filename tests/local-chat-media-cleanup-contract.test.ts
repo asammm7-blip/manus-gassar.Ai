@@ -14,7 +14,7 @@ describe("local chat media temporary-file lifecycle", () => {
     );
     const cleanupScope = localRoute.indexOf("try {");
     const historyPreparation = localRoute.indexOf("for (const item of request.history)");
-    const currentPreparation = localRoute.indexOf("makeContent(promptWithWeb, request.attachments)");
+    const currentPreparation = localRoute.indexOf("const userContent = await makeContent(promptWithWeb, request.attachments");
     const cleanup = localRoute.indexOf("finally {");
     expect(cleanupScope).toBeGreaterThanOrEqual(0);
     expect(historyPreparation).toBeGreaterThan(cleanupScope);
