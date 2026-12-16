@@ -44,7 +44,7 @@ export default function ModelSettingsScreen() {
   const [localGenerationTimeoutSeconds, setLocalGenerationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.localGenerationTimeoutSeconds);
   const [attachmentTimeoutSeconds, setAttachmentTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.attachmentTimeoutSeconds);
   const [contextPreparationTimeoutSeconds, setContextPreparationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.contextPreparationTimeoutSeconds);
-  const [deviceMemory, setDeviceMemory] = useState<{ totalBytes?: number; usedBytes?: number } | null>(null);
+  const [deviceMemory, setDeviceMemory] = useState<{ totalBytes?: number; usedBytes?: number; cpuUsage?: number | null; temperatureC?: number | null } | null>(null);
 
   // تحميل إعدادات النموذج عند فتح الشاشة
   useEffect(() => {
@@ -74,7 +74,7 @@ export default function ModelSettingsScreen() {
 
   useEffect(() => {
     let alive = true;
-    const read = async () => { try { const telemetry = await (await import('gassar-device-telemetry')).getDeviceTelemetry(); if (alive) setDeviceMemory({ totalBytes: telemetry?.memory?.totalBytes ?? undefined, usedBytes: telemetry?.memory?.usedBytes ?? undefined }); } catch { if (alive) setDeviceMemory(null); } };
+    const read = async () => { try { const telemetry = await (await import('gassar-device-telemetry')).getDeviceTelemetry(); if (alive) setDeviceMemory({ totalBytes: telemetry?.memory?.totalBytes ?? undefined, usedBytes: telemetry?.memory?.usedBytes ?? undefined, cpuUsage: telemetry?.cpuUsage ?? null, temperatureC: telemetry?.temperatureC ?? null }); } catch { if (alive) setDeviceMemory(null); } };
     void read(); const timer = setInterval(() => { void read(); }, 5000);
     return () => { alive = false; clearInterval(timer); };
   }, []);
@@ -269,6 +269,7 @@ export default function ModelSettingsScreen() {
               {deviceMemory?.totalBytes && deviceMemory.usedBytes != null ? `RAM الجهاز: ${(deviceMemory.usedBytes / 1073741824).toFixed(2)} / ${(deviceMemory.totalBytes / 1073741824).toFixed(2)} GB مستخدمة (${Math.round(deviceMemory.usedBytes / deviceMemory.totalBytes * 100)}%)، والمتاح تقريباً ${((deviceMemory.totalBytes - deviceMemory.usedBytes) / 1073741824).toFixed(2)} GB (${Math.round((deviceMemory.totalBytes - deviceMemory.usedBytes) / deviceMemory.totalBytes * 100)}%). هذه قراءة للجهاز ككل وليست ذاكرة التطبيق وحده.` : 'قياس RAM الحي غير متاح حالياً من Android أو من إصدار التطبيق الحالي.'}
             </Text>
             <Text style={[styles.sectionDescription, { color: colors.muted }]}>GPU: لا توفر واجهة Android الحالية قياساً موحداً موثوقاً للذاكرة المتاحة لكل معالجات الرسوميات؛ لذلك لن نعرض نسبة GPU مختلقة. توافق الطبقات سيُتحقق منه عند تهيئة llama.cpp.</Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>استخدام CPU الحالي: {deviceMemory?.cpuUsage == null ? 'غير متاح' : `${Math.round(deviceMemory.cpuUsage * 100)}%`} · حرارة المعالج: {deviceMemory?.temperatureC == null ? 'غير متاحة' : `${deviceMemory.temperatureC}°C`}. قد يحجب Android هذه القياسات أو يحدّثها على مستوى الجهاز كله.</Text>
             <Text style={[styles.sectionDescription, { color: colors.muted }]}>النموذج: ${(activeModel?.size ?? 0) / 1073741824 > 0 ? ((activeModel?.size ?? 0) / 1073741824).toFixed(2) + ' GB على التخزين' : 'الحجم غير متاح'}. لا يكفي حجم الملف وحده لحساب احتياج KV Cache أو نسبة الذاكرة المطلوبة بدقة؛ تعتمد النتيجة على بنية النموذج ونوع KV. لذلك توافق القيم اليدوية يظل غير مؤكد حتى نجاح تهيئة المحرك.</Text>
             <Text style={[styles.sectionDescription, { color: colors.muted }]}>الإعداد الحالي: سياق ${nCtx} رمز · طبقات GPU ${nGpuLayers < 0 ? 'تلقائي' : nGpuLayers === 0 ? 'CPU فقط' : nGpuLayers} · سقف الرد ${nPredict} رمز. ستُطبق تغييرات السياق والطبقات بعد إعادة التهيئة.</Text>
           </View>
