@@ -448,7 +448,7 @@ export default function ChatScreen() {
         },
       ]}
     >
-      <View accessibilityLabel="فقاعة رد المساعد" style={[
+      <View accessibilityLabel={message.role === 'assistant' ? 'فقاعة رد المساعد' : 'فقاعة رسالة المستخدم'} style={[
         styles.messageBubble,
         message.role === 'user' ? styles.userBubble : styles.assistantBubble,
         message.role === 'user' ? {
