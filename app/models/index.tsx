@@ -16,6 +16,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
 import { isMultimodalProjectorFile } from '@/src/ml/model-safety';
+import { shouldOfferProjectorLink } from '@/lib/model-capability-policy';
 import { cloudModelService } from '@/lib/cloud-model-service';
 import { ModelLoadingModal } from '@/components/model-loading-modal';
 
@@ -276,22 +277,27 @@ export default function ModelsScreen() {
             </Text>
           </TouchableOpacity>
         </View>
-        {item.source !== 'cloud' && item.capabilities?.vision ? (
-          <TouchableOpacity
-            style={{
-              marginTop: 8,
-              paddingVertical: 8,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: colors.primary,
-              backgroundColor: colors.background,
-            }}
-            onPress={() => handleLoadProjector(item as LocalModel)}
-          >
-            <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
-              {item.multimodalProjector ? 'تغيير ملف mmproj' : 'ربط ملف mmproj للصور'}
+        {shouldOfferProjectorLink(item.source) ? (
+          <>
+            <TouchableOpacity
+              style={{
+                marginTop: 8,
+                paddingVertical: 8,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: colors.primary,
+                backgroundColor: colors.background,
+              }}
+              onPress={() => handleLoadProjector(item as LocalModel)}
+            >
+              <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
+                {item.multimodalProjector ? 'تغيير ملف mmproj' : 'ربط ملف mmproj للصور'}
+              </Text>
+            </TouchableOpacity>
+            <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 5, textAlign: 'right' }}>
+              أسماء الملفات لا تثبت توافق الرؤية ولا تنفيه؛ اربط الملف الاختياري، وسيُتحقق من دعم النموذج عند التفعيل.
             </Text>
-          </TouchableOpacity>
+          </>
         ) : null}
       </LinearGradient>
     </View>
