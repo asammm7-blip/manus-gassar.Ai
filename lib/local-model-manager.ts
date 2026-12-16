@@ -290,13 +290,13 @@ export class LocalModelManager {
     }
   }
 
-  async activateModel(modelId: string): Promise<void> {
-    const activation = this.activationQueue.then(() => this.activateModelInternal(modelId));
+  async activateModel(modelId: string, runtime?: { n_ctx?: number; n_gpu_layers?: number }): Promise<void> {
+    const activation = this.activationQueue.then(() => this.activateModelInternal(modelId, runtime));
     this.activationQueue = activation.catch(() => undefined);
     return activation;
   }
 
-  private async activateModelInternal(modelId: string): Promise<void> {
+  private async activateModelInternal(modelId: string, runtime?: { n_ctx?: number; n_gpu_layers?: number }): Promise<void> {
     const releaseOperation = this.operationGate.tryBeginModelChange();
     if (!releaseOperation) throw new Error('النموذج مشغول بالتوليد أو تهيئة سياق آخر؛ أعد المحاولة بعد انتهائه.');
     try {
@@ -337,7 +337,11 @@ export class LocalModelManager {
         this.updateState({ status: 'initializing', message: 'تم تفريغ النموذج السابق لتوفير الذاكرة…', progress: 0 });
       }
 
-      if (!this.modelCache.has(model.id)) await this.initializeModel(model);
+      if (this.modelCache.has(model.id) && runtime && (runtime.n_ctx != null || runtime.n_gpu_layers != null)) {
+        const cached = this.modelCache.get(model.id);
+        if (cached) { await this.releaseContext(cached.context); this.modelCache.delete(model.id); }
+      }
+      if (!this.modelCache.has(model.id)) await this.initializeModel(model, runtime);
       this.activeModel = model;
       model.isActive = true;
       model.isLoaded = true;
@@ -350,7 +354,7 @@ export class LocalModelManager {
     } finally { releaseOperation(); }
   }
 
-  private async initializeModel(model: LocalModel): Promise<void> {
+  private async initializeModel(model: LocalModel, runtime?: { n_ctx?: number; n_gpu_layers?: number }): Promise<void> {
       this.updateState({ status: 'initializing', message: 'جاري قراءة metadata وقدرات نموذج GGUF', progress: 5 });
       const info = await loadGgufModelInfo(model.path);
       const runtimeValidationError = validateGgufRuntimeInfo(info, model.type !== 'embedding');
@@ -368,7 +372,7 @@ export class LocalModelManager {
       modelBytes: model.size,
       totalMemoryBytes: telemetry?.memory?.totalBytes,
       usedMemoryBytes: telemetry?.memory?.usedBytes,
-    });
+    }, runtime);
     let context: GgufContext | undefined;
     let selectedProfile: LocalRuntimeProfile | undefined;
     let lastError: unknown;
@@ -571,7 +575,7 @@ export class LocalModelManager {
       }
       const result = await cached.context.completion({
         messages,
-        n_predict: Math.trunc(clampFinite(options.nPredict, 1024, 1, 4096)),
+        n_predict: Math.trunc(clampFinite(options.nPredict, 1024, 1, 32768)),
         temperature: clampFinite(options.temperature, 0.7, 0, 2),
         top_k: Math.trunc(clampFinite(options.topK, 40, 1, 1000)),
         top_p: clampFinite(options.topP, 0.95, 0, 1),
