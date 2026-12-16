@@ -137,7 +137,7 @@ export function parsePortableBackupArchive(archive: Uint8Array): RestoredPortabl
   let entries: Record<string, Uint8Array>;
   try { assertBoundedStoredZip(archive); entries = unzipSync(archive); } catch { throw new Error('ملف النسخة المحمولة تالف أو ليس أرشيف ZIP صالحاً.'); }
   if (!entries['manifest.json']) throw new Error('ملف النسخة المحمولة لا يحتوي على manifest.');
-  let manifest: z.infer<typeof manifestSchema>;
+  let manifest: any;
   try { manifest = manifestSchema.parse(JSON.parse(strFromU8(entries['manifest.json']))); }
   catch { throw new Error('بيانات manifest في النسخة المحمولة غير صالحة.'); }
   const expectedPaths = new Set(['manifest.json', ...manifest.files.map(file => file.path)]);
@@ -209,7 +209,7 @@ function bytesToBase64(bytes: Uint8Array): string {
     for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
     return btoa(binary);
   }
-  const buffer = (globalThis as typeof globalThis & { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
+  const buffer = (globalThis as object & { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
   if (buffer) return buffer.from(bytes).toString('base64');
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
@@ -219,7 +219,7 @@ function base64ToBytes(value: string): Uint8Array {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
   }
-  const buffer = (globalThis as typeof globalThis & { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
+  const buffer = (globalThis as object & { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
   if (buffer) return Uint8Array.from(buffer.from(value, 'base64'));
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
