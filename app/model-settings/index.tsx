@@ -271,6 +271,7 @@ export default function ModelSettingsScreen() {
             <Text style={[styles.sectionDescription, { color: colors.muted }]}>GPU: لا توفر واجهة Android الحالية قياساً موحداً موثوقاً للذاكرة المتاحة لكل معالجات الرسوميات؛ لذلك لن نعرض نسبة GPU مختلقة. توافق الطبقات سيُتحقق منه عند تهيئة llama.cpp.</Text>
           </View>
         )}
+        {activeModel?.source === 'local' && (
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.muted }]}>موارد التشغيل المحلي</Text>
           <Text style={[styles.sectionDescription, { color: colors.muted }]}>هذه القيم تُطبق عند تفعيل النموذج أو إعادة تهيئته. زيادة السياق والطبقات والرموز قد ترفع استهلاك الذاكرة والحرارة وتبطئ الجهاز أو تسبب فشل التحميل.</Text>
@@ -280,6 +281,7 @@ export default function ModelSettingsScreen() {
           <IntegerInput label="مهلة تجهيز المرفقات بالثواني" description="الحد الأقصى المخصص لقراءة المرفقات وتحويلها قبل الاستدلال. القيمة الأعلى تناسب الملفات الكبيرة لكنها تطيل انتظار المستخدم." value={attachmentTimeoutSeconds} onValueChange={setAttachmentTimeoutSeconds} min={30} max={1800} />
           <IntegerInput label="مهلة تجهيز سياق المحادثة بالثواني" description="الوقت المسموح لبناء الرسائل والتاريخ قبل إرسالها إلى النموذج. الزيادة تساعد السجلات الطويلة لكنها قد تخفي بطء تجهيز السياق." value={contextPreparationTimeoutSeconds} onValueChange={setContextPreparationTimeoutSeconds} min={30} max={1800} />
         </View>
+        )}
         {/* System Instructions */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
