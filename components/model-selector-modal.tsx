@@ -27,7 +27,7 @@ interface ModelSelectorModalProps {
 
 export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelSelectorModalProps) {
   const colors = useColors();
-  const { cancelGeneration, state: chatState } = useChatContext();
+  const { cancelGeneration, clearActiveModel, state: chatState } = useChatContext();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isDark = colors.background === '#0D0D1A';
@@ -180,6 +180,7 @@ export function ModelSelectorModal({ visible, onClose, onModelSelected }: ModelS
                 await cancelGeneration();
               }
               await localModelManager.deactivateModel();
+              await clearActiveModel();
               setSelectedModelId(null);
               loadAvailableModels();
             } catch (error) {
