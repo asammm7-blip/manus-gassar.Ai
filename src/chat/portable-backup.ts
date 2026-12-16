@@ -135,3 +135,63 @@ export function resolvePortableAttachmentUris(data: DataEnvelope, idToUri: Map<s
     })),
   };
 }
+
+import { gcm } from '@noble/ciphers/aes';
+import { pbkdf2 } from '@noble/hashes/pbkdf2';
+import { sha256 as sha256Hash } from '@noble/hashes/sha2';
+import { getRandomBytes } from 'expo-crypto';
+
+export const PORTABLE_ENCRYPTED_FORMAT = 'gassar-chat-portable-backup-encrypted' as const;
+const PORTABLE_KDF_ITERATIONS = 150_000;
+const PORTABLE_SALT_BYTES = 16;
+const PORTABLE_NONCE_BYTES = 12;
+const PORTABLE_PASSWORD_MIN_LENGTH = 8;
+function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof btoa !== 'function') throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  return btoa(binary);
+}
+function base64ToBytes(value: string): Uint8Array {
+  if (typeof atob !== 'function') throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+function portableKey(password: string, salt: Uint8Array, iterations: number): Uint8Array {
+  return pbkdf2(sha256Hash, new TextEncoder().encode(password), salt, { c: iterations, dkLen: 32 });
+}
+/** Password-protect the complete ZIP archive, including attachment bytes, with AES-256-GCM. */
+export function encryptPortableBackupArchive(archive: Uint8Array, password: string): string {
+  if (password.length < PORTABLE_PASSWORD_MIN_LENGTH) throw new Error('كلمة مرور النسخة الاحتياطية يجب أن تحتوي 8 أحرف على الأقل.');
+  if (archive.byteLength > MAX_PORTABLE_BACKUP_BYTES) throw new Error('حجم النسخة المحمولة يتجاوز 64 MB.');
+  const salt = getRandomBytes(PORTABLE_SALT_BYTES);
+  const nonce = getRandomBytes(PORTABLE_NONCE_BYTES);
+  const ciphertext = gcm(portableKey(password, salt, PORTABLE_KDF_ITERATIONS), nonce).encrypt(archive);
+  const result = JSON.stringify({
+    format: PORTABLE_ENCRYPTED_FORMAT, version: 1, kdf: 'pbkdf2-sha256', iterations: PORTABLE_KDF_ITERATIONS,
+    salt: bytesToBase64(salt), nonce: bytesToBase64(nonce), ciphertext: bytesToBase64(ciphertext),
+  });
+  if (new TextEncoder().encode(result).byteLength > MAX_PORTABLE_BACKUP_BYTES + 2 * 1024 * 1024) {
+    throw new Error('حجم النسخة المحمولة المشفرة يتجاوز الحد المسموح.');
+  }
+  return result;
+}
+/** Reject malformed/tampered envelopes before exposing the decrypted archive to ZIP parsing. */
+export function decryptPortableBackupArchive(text: string, password: string): Uint8Array {
+  if (password.length < PORTABLE_PASSWORD_MIN_LENGTH) throw new Error('كلمة مرور النسخة الاحتياطية يجب أن تحتوي 8 أحرف على الأقل.');
+  if (new TextEncoder().encode(text).byteLength > MAX_PORTABLE_BACKUP_BYTES + 2 * 1024 * 1024) throw new Error('حجم النسخة المشفرة يتجاوز الحد المسموح.');
+  let envelope: { format: string; version: number; kdf: string; iterations: number; salt: string; nonce: string; ciphertext: string };
+  try {
+    envelope = JSON.parse(text);
+    if (envelope.format !== PORTABLE_ENCRYPTED_FORMAT || envelope.version !== 1 || envelope.kdf !== 'pbkdf2-sha256'
+      || !Number.isInteger(envelope.iterations) || envelope.iterations < 100_000 || envelope.iterations > 1_000_000
+      || typeof envelope.salt !== 'string' || typeof envelope.nonce !== 'string' || typeof envelope.ciphertext !== 'string') throw new Error('invalid');
+  } catch { throw new Error('صيغة النسخة المحمولة المشفرة غير صالحة.'); }
+  try {
+    const archive = gcm(portableKey(password, base64ToBytes(envelope.salt), envelope.iterations), base64ToBytes(envelope.nonce)).decrypt(base64ToBytes(envelope.ciphertext));
+    if (archive.byteLength > MAX_PORTABLE_BACKUP_BYTES) throw new Error('oversized');
+    return archive;
+  } catch { throw new Error('تعذر فك النسخة المحمولة: كلمة المرور خاطئة أو الملف عُدّل.'); }
+}
