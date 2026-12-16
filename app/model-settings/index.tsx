@@ -38,7 +38,13 @@ export default function ModelSettingsScreen() {
   const [typicalP, setTypicalP] = useState(DEFAULT_MODEL_SETTINGS.typicalP);
   const [penaltyRepeat, setPenaltyRepeat] = useState(DEFAULT_MODEL_SETTINGS.penaltyRepeat);
   const [penaltyLastN, setPenaltyLastN] = useState(DEFAULT_MODEL_SETTINGS.penaltyLastN);
-  const [nPredict, setNPredict] = useState(DEFAULT_MODEL_SETTINGS.nPredict);\n  const [nCtx, setNCtx] = useState(DEFAULT_MODEL_SETTINGS.nCtx);\n  const [nGpuLayers, setNGpuLayers] = useState(DEFAULT_MODEL_SETTINGS.nGpuLayers);\n  const [localGenerationTimeoutSeconds, setLocalGenerationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.localGenerationTimeoutSeconds);\n  const [attachmentTimeoutSeconds, setAttachmentTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.attachmentTimeoutSeconds);\n  const [contextPreparationTimeoutSeconds, setContextPreparationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.contextPreparationTimeoutSeconds);\n  const [deviceMemory, setDeviceMemory] = useState<{ totalBytes?: number; usedBytes?: number } | null>(null);
+  const [nPredict, setNPredict] = useState(DEFAULT_MODEL_SETTINGS.nPredict);
+  const [nCtx, setNCtx] = useState(DEFAULT_MODEL_SETTINGS.nCtx);
+  const [nGpuLayers, setNGpuLayers] = useState(DEFAULT_MODEL_SETTINGS.nGpuLayers);
+  const [localGenerationTimeoutSeconds, setLocalGenerationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.localGenerationTimeoutSeconds);
+  const [attachmentTimeoutSeconds, setAttachmentTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.attachmentTimeoutSeconds);
+  const [contextPreparationTimeoutSeconds, setContextPreparationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.contextPreparationTimeoutSeconds);
+  const [deviceMemory, setDeviceMemory] = useState<{ totalBytes?: number; usedBytes?: number } | null>(null);
 
   // تحميل إعدادات النموذج عند فتح الشاشة
   useEffect(() => {
@@ -55,14 +61,25 @@ export default function ModelSettingsScreen() {
         setTypicalP(settings.typicalP);
         setPenaltyRepeat(settings.penaltyRepeat);
         setPenaltyLastN(settings.penaltyLastN);
-        setNPredict(settings.nPredict);\n        setNCtx(settings.nCtx); setNGpuLayers(settings.nGpuLayers);\n        setLocalGenerationTimeoutSeconds(settings.localGenerationTimeoutSeconds);\n        setAttachmentTimeoutSeconds(settings.attachmentTimeoutSeconds);\n        setContextPreparationTimeoutSeconds(settings.contextPreparationTimeoutSeconds);
+        setNPredict(settings.nPredict);
+        setNCtx(settings.nCtx); setNGpuLayers(settings.nGpuLayers);
+        setLocalGenerationTimeoutSeconds(settings.localGenerationTimeoutSeconds);
+        setAttachmentTimeoutSeconds(settings.attachmentTimeoutSeconds);
+        setContextPreparationTimeoutSeconds(settings.contextPreparationTimeoutSeconds);
       }
       setIsLoading(false);
     };
     loadSettings();
   }, [state.activeModel?.id, state.modelSettings]);
 
-  useEffect(() => {\n    let alive = true;\n    const read = async () => { try { const telemetry = await (await import('gassar-device-telemetry')).getDeviceTelemetry(); if (alive) setDeviceMemory({ totalBytes: telemetry?.memory?.totalBytes ?? undefined, usedBytes: telemetry?.memory?.usedBytes ?? undefined }); } catch { if (alive) setDeviceMemory(null); } };\n    void read(); const timer = setInterval(() => { void read(); }, 5000);\n    return () => { alive = false; clearInterval(timer); };\n  }, []);\n\n  const handleSave = useCallback(async () => {
+  useEffect(() => {
+    let alive = true;
+    const read = async () => { try { const telemetry = await (await import('gassar-device-telemetry')).getDeviceTelemetry(); if (alive) setDeviceMemory({ totalBytes: telemetry?.memory?.totalBytes ?? undefined, usedBytes: telemetry?.memory?.usedBytes ?? undefined }); } catch { if (alive) setDeviceMemory(null); } };
+    void read(); const timer = setInterval(() => { void read(); }, 5000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+
+  const handleSave = useCallback(async () => {
     if (!state.activeModel?.id) return;
     
     const settings: ModelSettings = {
@@ -244,7 +261,25 @@ export default function ModelSettingsScreen() {
         </TouchableOpacity>
       </LinearGradient>
 
-      <ScrollView showsVerticalScrollIndicator={false}>\n        {activeModel?.source === 'local' && (\n          <View style={styles.section}>\n            <Text style={[styles.sectionTitle, { color: colors.muted }]}>مراقبة موارد الجهاز الحية</Text>\n            <Text style={[styles.sectionDescription, { color: colors.muted }]}>\n              {deviceMemory?.totalBytes && deviceMemory.usedBytes != null ? `RAM الجهاز: ${(deviceMemory.usedBytes / 1073741824).toFixed(2)} / ${(deviceMemory.totalBytes / 1073741824).toFixed(2)} GB مستخدمة (${Math.round(deviceMemory.usedBytes / deviceMemory.totalBytes * 100)}%). هذه قراءة للجهاز ككل وليست ذاكرة التطبيق وحده.` : 'قياس RAM الحي غير متاح حالياً من Android أو من إصدار التطبيق الحالي.'}\n            </Text>\n            <Text style={[styles.sectionDescription, { color: colors.muted }]}>GPU: لا توفر واجهة Android الحالية قياساً موحداً موثوقاً للذاكرة المتاحة لكل معالجات الرسوميات؛ لذلك لن نعرض نسبة GPU مختلقة. توافق الطبقات سيُتحقق منه عند تهيئة llama.cpp.</Text>\n          </View>\n        )}\n        <View style={styles.section}>\n          <Text style={[styles.sectionTitle, { color: colors.muted }]}>موارد التشغيل المحلي</Text>\n          <Text style={[styles.sectionDescription, { color: colors.muted }]}>هذه القيم تُطبق عند تفعيل النموذج أو إعادة تهيئته. زيادة السياق والطبقات والرموز قد ترفع استهلاك الذاكرة والحرارة وتبطئ الجهاز أو تسبب فشل التحميل.</Text>\n          <IntegerInput label="حجم سياق المحادثة (n_ctx)" description="عدد الرموز التي يستطيع النموذج الاحتفاظ بها في الطلب. السياق الأكبر يستوعب تاريخاً أطول لكنه يزيد ذاكرة KV وقد يفشل على الأجهزة محدودة RAM." value={nCtx} onValueChange={setNCtx} min={512} max={32768} />\n          <IntegerInput label="طبقات GPU (-1 تلقائي، 0 CPU فقط)" description="عدد طبقات النموذج المراد نقلها إلى GPU. الزيادة قد تسرّع التوليد لكنها تستهلك ذاكرة GPU وقد تسبب فشل التهيئة؛ القيمة -1 تترك الاختيار التلقائي المحافظ." value={nGpuLayers} onValueChange={setNGpuLayers} min={-1} max={99} />\n          <IntegerInput label="مهلة التوليد المحلي بالثواني" description="أقصى مدة انتظار للتوليد قبل إلغاء الطلب تلقائياً. رفعها يمنع قطع التفكير البطيء لكنه قد يترك طلباً متعثراً مدة أطول؛ الإيقاف اليدوي يبقى متاحاً." value={localGenerationTimeoutSeconds} onValueChange={setLocalGenerationTimeoutSeconds} min={30} max={3600} />\n          <IntegerInput label="مهلة تجهيز المرفقات بالثواني" description="الحد الأقصى المخصص لقراءة المرفقات وتحويلها قبل الاستدلال. القيمة الأعلى تناسب الملفات الكبيرة لكنها تطيل انتظار المستخدم." value={attachmentTimeoutSeconds} onValueChange={setAttachmentTimeoutSeconds} min={30} max={1800} />\n          <IntegerInput label="مهلة تجهيز سياق المحادثة بالثواني" description="الوقت المسموح لبناء الرسائل والتاريخ قبل إرسالها إلى النموذج. الزيادة تساعد السجلات الطويلة لكنها قد تخفي بطء تجهيز السياق." value={contextPreparationTimeoutSeconds} onValueChange={setContextPreparationTimeoutSeconds} min={30} max={1800} />\n        </View>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {activeModel?.source === 'local' && (
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: colors.muted }]}>مراقبة موارد الجهاز الحية</Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>
+              {deviceMemory?.totalBytes && deviceMemory.usedBytes != null ? `RAM الجهاز: ${(deviceMemory.usedBytes / 1073741824).toFixed(2)} / ${(deviceMemory.totalBytes / 1073741824).toFixed(2)} GB مستخدمة (${Math.round(deviceMemory.usedBytes / deviceMemory.totalBytes * 100)}%). هذه قراءة للجهاز ككل وليست ذاكرة التطبيق وحده.` : 'قياس RAM الحي غير متاح حالياً من Android أو من إصدار التطبيق الحالي.'}
+            </Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>GPU: لا توفر واجهة Android الحالية قياساً موحداً موثوقاً للذاكرة المتاحة لكل معالجات الرسوميات؛ لذلك لن نعرض نسبة GPU مختلقة. توافق الطبقات سيُتحقق منه عند تهيئة llama.cpp.</Text>
+          </View>
+        )}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: colors.muted }]}>موارد التشغيل المحلي</Text>
+          <Text style={[styles.sectionDescription, { color: colors.muted }]}>هذه القيم تُطبق عند تفعيل النموذج أو إعادة تهيئته. زيادة السياق والطبقات والرموز قد ترفع استهلاك الذاكرة والحرارة وتبطئ الجهاز أو تسبب فشل التحميل.</Text>
+          <IntegerInput label="حجم سياق المحادثة (n_ctx)" description="عدد الرموز التي يستطيع النموذج الاحتفاظ بها في الطلب. السياق الأكبر يستوعب تاريخاً أطول لكنه يزيد ذاكرة KV وقد يفشل على الأجهزة محدودة RAM." value={nCtx} onValueChange={setNCtx} min={512} max={32768} />
+          <IntegerInput label="طبقات GPU (-1 تلقائي، 0 CPU فقط)" description="عدد طبقات النموذج المراد نقلها إلى GPU. الزيادة قد تسرّع التوليد لكنها تستهلك ذاكرة GPU وقد تسبب فشل التهيئة؛ القيمة -1 تترك الاختيار التلقائي المحافظ." value={nGpuLayers} onValueChange={setNGpuLayers} min={-1} max={99} />
+          <IntegerInput label="مهلة التوليد المحلي بالثواني" description="أقصى مدة انتظار للتوليد قبل إلغاء الطلب تلقائياً. رفعها يمنع قطع التفكير البطيء لكنه قد يترك طلباً متعثراً مدة أطول؛ الإيقاف اليدوي يبقى متاحاً." value={localGenerationTimeoutSeconds} onValueChange={setLocalGenerationTimeoutSeconds} min={30} max={3600} />
+          <IntegerInput label="مهلة تجهيز المرفقات بالثواني" description="الحد الأقصى المخصص لقراءة المرفقات وتحويلها قبل الاستدلال. القيمة الأعلى تناسب الملفات الكبيرة لكنها تطيل انتظار المستخدم." value={attachmentTimeoutSeconds} onValueChange={setAttachmentTimeoutSeconds} min={30} max={1800} />
+          <IntegerInput label="مهلة تجهيز سياق المحادثة بالثواني" description="الوقت المسموح لبناء الرسائل والتاريخ قبل إرسالها إلى النموذج. الزيادة تساعد السجلات الطويلة لكنها قد تخفي بطء تجهيز السياق." value={contextPreparationTimeoutSeconds} onValueChange={setContextPreparationTimeoutSeconds} min={30} max={1800} />
+        </View>
         {/* System Instructions */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
