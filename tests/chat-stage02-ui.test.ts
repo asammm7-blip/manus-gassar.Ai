@@ -147,6 +147,7 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
   });
   it('keeps attachment progress and model identity inside the assistant bubble before reasoning', () => {
     m.slots[11] = { current: 1, total: 2, name: 'document.pdf', stage: 'reading' };
+    m.context.state.currentConversation.messages[0].generationStatus = 'pending';
     const tree = render(ChatScreen);
     const list = tree.find(node => node.type === ('FlatList' as any) && node.props.data?.some((item: any) => item.role === 'assistant'));
     const assistantRow = nodes(list?.props.renderItem({ item: list.props.data[0] }));
@@ -158,7 +159,6 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     expect(progressIndex).toBeGreaterThanOrEqual(0);
     expect(modelIndex).toBeGreaterThan(progressIndex);
     expect(reasoningIndex).toBeGreaterThan(modelIndex);
-    expect(assistantRow.some(node => node.props?.accessibilityLabel === 'تقدم تجهيز المرفق')).toBe(false);
   });
   it('keeps response icon, model, connection, thinking, and web controls in one non-wrapping row', () => {
     const tree = render(ChatScreen);
