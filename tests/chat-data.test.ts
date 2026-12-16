@@ -211,6 +211,33 @@ describe('production controller request ownership and branch semantics', () => {
     expect((await s.c.sendMessage('new')).status).toBe('refused'); await expect(s.c.selectModel(cloud)).rejects.toThrow(); gate.resolve('late'); expect((await pending).status).toBe('cancelled');
     expect(s.c.getSnapshot().store.byId[a].messages).toHaveLength(2); expect(s.c.getSnapshot().store.byId[a].messages[1].generationStatus).toBe('cancelled');
   });
+  it('releases the controller admission lock after native stop settles even if inference promise never resolves', async () => {
+    const m = memory();
+    const repo = new ChatRepository(m.storage);
+    const nativeStop = deferred<void>();
+    const generate = vi.fn(async () => await new Promise<string>(() => undefined));
+    let n = 0;
+    const c = new ChatController({
+      repository: repo,
+      uuid: () => `stop-lock-${++n}`,
+      generate: generate as any,
+      cancelLocal: () => nativeStop.promise,
+    });
+    await c.switchIdentity({ kind: 'guest' });
+    c.restoreModel(model, 'auto');
+    const conversationId = c.createNewConversation();
+    const first = c.sendMessage('first request');
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    await c.cancelGeneration();
+    expect(c.getSnapshot().phase).toBe('stopping');
+    expect((await c.sendMessage('must wait')).status).toBe('refused');
+    nativeStop.resolve();
+    expect((await first).status).toBe('cancelled');
+    await vi.waitFor(() => expect(c.getSnapshot().phase).toBe('idle'));
+    expect((await c.sendMessage('second request')).accepted).toBe(true);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(c.getSnapshot().store.byId[conversationId].messages).toHaveLength(4);
+  });
   it('namespace switch rejects a late response and never shares an old draft/result', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); s.c.createNewConversation(); const pending = s.c.sendMessage('secret-A');
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.switchIdentity({ kind: 'local', id: 'B' }); gate.resolve('late-A'); await pending;
