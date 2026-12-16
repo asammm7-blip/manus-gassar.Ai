@@ -552,6 +552,23 @@ export class LocalModelManager {
         ...(options.history ?? []),
         { role: 'user' as const, content: options.userContent ?? userMessage },
       ];
+      const hasImageInput = messages.some((message) =>
+        Array.isArray(message.content) && message.content.some((part) => part.type === 'image_url'),
+      );
+      if (hasImageInput) {
+        // Fail early with a useful diagnostic instead of entering native
+        // completion when the projector did not actually initialize vision.
+        const multimodalEnabled = await cached.context.isMultimodalEnabled?.();
+        if (options.signal?.aborted) throw new Error('تم إلغاء الطلب أثناء التحقق من جاهزية الرؤية.');
+        if (multimodalEnabled !== true) {
+          throw new Error('لم يتم تفعيل معالجة الصور في جلسة النموذج. تحقق من ربط ملف mmproj المطابق ثم أعد تفعيل النموذج.');
+        }
+        const multimodalSupport = await cached.context.getMultimodalSupport?.();
+        if (options.signal?.aborted) throw new Error('تم إلغاء الطلب أثناء التحقق من دعم الصور.');
+        if (multimodalSupport && !multimodalSupport.vision) {
+          throw new Error('جلسة النموذج النشطة لا تعلن دعم الصور رغم تفعيل الوسائط المتعددة. تحقق من توافق ملف mmproj مع GGUF.');
+        }
+      }
       const result = await cached.context.completion({
         messages,
         n_predict: Math.trunc(clampFinite(options.nPredict, 1024, 1, 4096)),
