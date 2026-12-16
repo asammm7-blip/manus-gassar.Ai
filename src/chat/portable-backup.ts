@@ -2,7 +2,15 @@ import { sha256 } from '@noble/hashes/sha2';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
 import { envelopeSchema } from './chat-repository';
-type DataEnvelope = any;
+type PortableMessage = {
+  attachments?: Array<{ type: string; name?: string; data: { uri?: string; name?: string; mimeType?: string; [key: string]: any }; [key: string]: any }>;
+  [key: string]: any;
+};
+type DataEnvelope = {
+  version: 2;
+  conversations: Array<{ messages: PortableMessage[]; branches?: Array<{ messages: PortableMessage[]; [key: string]: any }>; [key: string]: any }>;
+  modelSettings: Record<string, any>;
+};
 
 export const PORTABLE_BACKUP_FORMAT = 'gassar-chat-portable-backup' as const;
 export const PORTABLE_BACKUP_VERSION = 1;
