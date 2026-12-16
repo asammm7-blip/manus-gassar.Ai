@@ -85,10 +85,10 @@ export async function persistPortableBackupFiles(
       const uri = `${directory}restored-${idFactory()}-${file.id}${extension(file.name)}`;
       const existing = await fileSystem.getInfoAsync(uri);
       if (existing.exists) throw new Error('تعارض في اسم ملف أثناء استعادة المرفقات؛ أعد المحاولة.');
+      created.push(uri);
       await fileSystem.writeAsStringAsync(uri, encodeBase64(file.bytes), { encoding: 'base64' });
       const written = await fileSystem.getInfoAsync(uri);
       if (!written.exists || written.size !== file.bytes.byteLength) throw new Error(`تعذر تأكيد استعادة المرفق «${file.name}».`);
-      created.push(uri);
       idToUri.set(file.id, uri);
     }
     return { data: resolvePortableAttachmentUris(backup.data, idToUri), createdUris: [...created] };
