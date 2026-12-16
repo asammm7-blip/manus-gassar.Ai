@@ -25,7 +25,7 @@ function attachmentUris(data: DataEnvelope): Map<string, { name: string; mimeTyp
   }
   return found;
 }
-function decodeBase64(value: string): Uint8Array {
+export function decodeBase64String(value: string): Uint8Array {
   if (typeof atob === 'function') {
     const binary = atob(value); const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
@@ -35,7 +35,7 @@ function decodeBase64(value: string): Uint8Array {
   if (buffer) return Uint8Array.from(buffer.from(value, 'base64'));
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
-function encodeBase64(bytes: Uint8Array): string {
+export function encodeBase64Bytes(bytes: Uint8Array): string {
   if (typeof btoa === 'function') {
     let result = ''; const chunkSize = 0x8000;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) result += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
@@ -64,7 +64,7 @@ export async function collectPortableBackupFiles(data: DataEnvelope, fileSystem:
     total += info.size;
     if (total > MAX_PORTABLE_BACKUP_BYTES) throw new Error('إجمالي أحجام المرفقات يتجاوز 64 MB.');
     const encoded = await fileSystem.readAsStringAsync(uri, { encoding: 'base64' });
-    const bytes = decodeBase64(encoded);
+    const bytes = decodeBase64String(encoded);
     if (bytes.byteLength !== info.size) throw new Error(`تعذر التحقق من اكتمال قراءة المرفق «${metadata.name}».`);
     files.push({ uri, name: metadata.name, mimeType: metadata.mimeType, bytes });
   }
@@ -90,7 +90,7 @@ export async function persistPortableBackupFiles(
       const existing = await fileSystem.getInfoAsync(uri);
       if (existing.exists) throw new Error('تعارض في اسم ملف أثناء استعادة المرفقات؛ أعد المحاولة.');
       created.push(uri);
-      await fileSystem.writeAsStringAsync(uri, encodeBase64(file.bytes), { encoding: 'base64' });
+      await fileSystem.writeAsStringAsync(uri, encodeBase64Bytes(file.bytes), { encoding: 'base64' });
       const written = await fileSystem.getInfoAsync(uri);
       if (!written.exists || written.size !== file.bytes.byteLength) throw new Error(`تعذر تأكيد استعادة المرفق «${file.name}».`);
       idToUri.set(file.id, uri);
