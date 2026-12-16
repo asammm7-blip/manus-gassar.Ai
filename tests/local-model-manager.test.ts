@@ -12,9 +12,9 @@ describe('adaptive GGUF runtime profiles', () => {
     });
 
     expect(profiles[0]).toMatchObject({ n_ctx: 4096, n_gpu_layers: 48 });
-    expect(profiles.at(-1)).toMatchObject({ n_ctx: 2048, n_gpu_layers: 0 });
+    expect(profiles.at(-1)).toMatchObject({ n_ctx: 4096, n_gpu_layers: 0 });
     expect(profiles.every((profile) => profile.n_gpu_layers >= 0 && profile.n_gpu_layers <= 48)).toBe(true);
-    expect(profiles.every((profile) => profile.n_ctx >= 1536 && profile.n_ctx <= 4096)).toBe(true);
+    expect(profiles.every((profile) => profile.n_ctx === 4096)).toBe(true);
   });
 
   it('starts conservatively for a constrained device and always provides CPU fallback', () => {
@@ -24,7 +24,7 @@ describe('adaptive GGUF runtime profiles', () => {
       usedMemoryBytes: 3 * 1024 * 1024 * 1024,
     });
 
-    expect(profiles[0]).toMatchObject({ n_ctx: 1536, n_gpu_layers: 0 });
+    expect(profiles[0]).toMatchObject({ n_ctx: 2048, n_gpu_layers: 0 });
     expect(profiles).toHaveLength(1);
   });
 
@@ -38,7 +38,7 @@ describe('adaptive GGUF runtime profiles', () => {
     ]);
   });
 
-  it('uses a conservative fallback when native memory telemetry is unavailable', () => {
+  it('keeps the selected automatic context size when reducing GPU offload', () => {\n    const profiles = buildLocalRuntimeProfiles({ modelBytes: 2 * 1024 * 1024 * 1024, totalMemoryBytes: 12 * 1024 * 1024 * 1024, usedMemoryBytes: 2 * 1024 * 1024 * 1024 });\n    expect(profiles.map((profile) => profile.n_ctx)).toEqual([4096, 4096, 4096]);\n  });\n\n  it('uses a conservative fallback when native memory telemetry is unavailable', () => {
     const profiles = buildLocalRuntimeProfiles({ modelBytes: 2 * 1024 * 1024 * 1024 });
 
     expect(profiles.at(-1)?.n_gpu_layers).toBe(0);
