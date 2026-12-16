@@ -16,6 +16,7 @@ export interface ChatDependencies { repository: ChatRepository; uuid(): string; 
   cancelLocal?(): Promise<void>; activate?(model: LocalModel, settings: ModelSettings): Promise<void>; deactivate?(): Promise<void>; reader?: AttachmentReader;
   persistAttachments?(attachments: ChatAttachment[], shouldCommit?: () => boolean): Promise<ChatAttachment[]>;
   cleanupAttachments?(currentData?: DataEnvelope): Promise<void>;
+  resolveGenerationTimeoutMs?(route: 'local' | 'cloud', hasImage: boolean, settings: ModelSettings): number;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
 
@@ -356,9 +357,13 @@ export class ChatController {
       // Local GGUF inference can spend a long time in prompt evaluation or
       // private reasoning before producing visible tokens. Do not apply the
       // short cloud-network deadline to on-device CPU/GPU generation.
-      const generationTimeoutMs = request.route === 'local'
+      const defaultGenerationTimeoutMs = request.route === 'local'
         ? request.settings.localGenerationTimeoutSeconds * 1000
         : hasImage ? 300_000 : 90_000;
+      const resolvedGenerationTimeoutMs = this.deps.resolveGenerationTimeoutMs?.(request.route, hasImage, request.settings);
+      const generationTimeoutMs = Number.isFinite(resolvedGenerationTimeoutMs) && (resolvedGenerationTimeoutMs ?? 0) > 0
+        ? resolvedGenerationTimeoutMs!
+        : defaultGenerationTimeoutMs;
       if (op.abort.signal.aborted) throw new Error('cancelled');
       let timeout: ReturnType<typeof setTimeout> | undefined;
       let abortListener: (() => void) | undefined;
