@@ -3,6 +3,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { conversationToDocxBase64, conversationToHtml, conversationToJson, conversationToMarkdown } from '@/src/chat/conversation-export';
 import type { Conversation } from '@/src/chat/chat-data';
+import { assertConversationSharingAvailable } from './export-sharing-policy';
 
 export type ConversationExportFormat = 'markdown' | 'json' | 'pdf' | 'docx';
 function safeFileName(title: string): string { return (title || 'gassar-conversation').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'gassar-conversation'; }
@@ -23,7 +24,8 @@ export async function exportConversationFile(conversation: Conversation, format:
 }
 
 export async function shareConversationFile(conversation: Conversation, format: ConversationExportFormat): Promise<string> {
+  assertConversationSharingAvailable(await Sharing.isAvailableAsync());
   const uri = await exportConversationFile(conversation, format);
-  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: format === 'pdf' ? 'application/pdf' : format === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : format === 'json' ? 'application/json' : 'text/markdown', dialogTitle: 'مشاركة محادثة Gassar.AI' });
+  await Sharing.shareAsync(uri, { mimeType: format === 'pdf' ? 'application/pdf' : format === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : format === 'json' ? 'application/json' : 'text/markdown', dialogTitle: 'مشاركة محادثة Gassar.AI' });
   return uri;
 }
