@@ -54,9 +54,9 @@ export function buildLocalRuntimeProfiles(resources: LocalRuntimeResources, requ
   const profiles: LocalRuntimeProfile[] = [];
   if (gpuLayers > 0) {
     profiles.push({ n_ctx: context, n_batch: gpuBatch, n_ubatch: Math.min(128, gpuBatch), n_parallel: 1, n_gpu_layers: gpuLayers });
-    if (requested?.n_gpu_layers == null || requested.n_gpu_layers < 0) profiles.push({ n_ctx: Math.min(context, 2048), n_batch: 128, n_ubatch: 64, n_parallel: 1, n_gpu_layers: Math.max(4, Math.floor(gpuLayers / 2)) });
+    if (requested?.n_gpu_layers == null || requested.n_gpu_layers < 0) profiles.push({ n_ctx: context, n_batch: 128, n_ubatch: 64, n_parallel: 1, n_gpu_layers: Math.max(4, Math.floor(gpuLayers / 2)) });
   }
-  if (requested?.n_gpu_layers == null || requested.n_gpu_layers < 0) profiles.push({ n_ctx: cpuContext, n_batch: cpuBatch, n_ubatch: Math.min(64, cpuBatch), n_parallel: 1, n_gpu_layers: 0 });
+  if (requested?.n_gpu_layers == null || requested.n_gpu_layers < 0) profiles.push({ n_ctx: context, n_batch: cpuBatch, n_ubatch: Math.min(64, cpuBatch), n_parallel: 1, n_gpu_layers: 0 });
   else if (gpuLayers === 0) profiles.push({ n_ctx: context, n_batch: cpuBatch, n_ubatch: Math.min(64, cpuBatch), n_parallel: 1, n_gpu_layers: 0 });
   return profiles.filter((profile, index, all) => all.findIndex((candidate) => JSON.stringify(candidate) === JSON.stringify(profile)) === index);
 }
