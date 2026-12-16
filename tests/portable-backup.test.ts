@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { emptyEnvelope } from '@/src/chat/chat-repository';
+import { collectPortableBackupFiles, persistPortableBackupFiles, type PortableBackupFileSystem } from '@/lib/portable-backup-files';
 import {
   createPortableBackupArchive,
   parsePortableBackupArchive,
   resolvePortableAttachmentUris,
+  encryptPortableBackupArchive,
+  decryptPortableBackupArchive,
 } from '@/src/chat/portable-backup';
 
 const data = {
@@ -55,6 +58,44 @@ describe('portable attachment backup archive', () => {
     const corrupt = new Uint8Array(archive);
     corrupt[corrupt.length - 1] ^= 0xff;
     expect(() => parsePortableBackupArchive(corrupt)).toThrow();
+  });
+
+  it('encrypts and decrypts the entire portable archive and rejects a wrong password', () => {
+    const archive = createPortableBackupArchive(data, [
+      { uri: 'file:///private/report.pdf', name: 'report.pdf', mimeType: 'application/pdf', bytes: new Uint8Array([1, 2, 3, 4]) },
+      { uri: 'file:///private/photo.png', name: 'photo.png', mimeType: 'image/png', bytes: new Uint8Array([5, 6, 7]) },
+    ]);
+    const encrypted = encryptPortableBackupArchive(archive, 'strong-passphrase');
+    expect(parsePortableBackupArchive(decryptPortableBackupArchive(encrypted, 'strong-passphrase')).files).toHaveLength(2);
+    expect(() => decryptPortableBackupArchive(encrypted, 'wrong-password')).toThrow('كلمة المرور خاطئة');
+  });
+
+  it('collects referenced source files and restores them into app-owned storage', async () => {
+    const files = new Map<string, Uint8Array>([
+      ['file:///private/report.pdf', new Uint8Array([1, 2, 3, 4])],
+      ['file:///private/photo.png', new Uint8Array([5, 6, 7])],
+    ]);
+    const fs: PortableBackupFileSystem = {
+      documentDirectory: 'file:///app/',
+      getInfoAsync: async uri => ({ exists: files.has(uri), size: files.get(uri)?.byteLength }),
+      makeDirectoryAsync: async () => undefined,
+      readAsStringAsync: async uri => {
+        const bytes = files.get(uri)!; let binary = '';
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        return btoa(binary);
+      },
+      writeAsStringAsync: async (uri, value) => {
+        const binary = atob(value); files.set(uri, Uint8Array.from(binary, char => char.charCodeAt(0)));
+      },
+      deleteAsync: async uri => { files.delete(uri); },
+    };
+    const sourceFiles = await collectPortableBackupFiles(data, fs);
+    const archive = createPortableBackupArchive(data, sourceFiles);
+    const restored = parsePortableBackupArchive(archive);
+    const materialized = await persistPortableBackupFiles(restored, fs, () => 'unique');
+    expect(materialized.createdUris).toHaveLength(2);
+    expect(materialized.data.conversations[0].messages[0].attachments?.[0].data.uri).toContain('gassar-attachments/');
+    expect(files.get(materialized.createdUris[0])).toEqual(new Uint8Array([1, 2, 3, 4]));
   });
 
   it('does not modify the original attachment references', () => {
