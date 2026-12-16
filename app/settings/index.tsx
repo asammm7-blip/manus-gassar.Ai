@@ -29,6 +29,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { getAvailableTtsVoices, TTS_SETTINGS_KEYS, type TtsVoice } from '@/lib/tts-service';
 import { checkLocalSpeechRecognition, getSpeechEngineOption, openSpeechRecognitionSettings, openTextToSpeechSettings, SPEECH_ENGINE_OPTIONS, type LocalSpeechCheck } from '@/lib/speech-engine-service';
 import { deletePersona, getSelectedPersonaId, loadPersonas, savePersona, setSelectedPersonaId, type Persona } from '@/lib/person-prompts';
+import { decodeBase64String, encodeBase64Bytes } from '@/lib/portable-backup-files';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -219,11 +220,9 @@ export default function SettingsScreen() {
     const root = FileSystem.documentDirectory || FileSystem.cacheDirectory;
     if (!root) throw new Error('التخزين غير متاح');
     if (!(await Sharing.isAvailableAsync())) throw new Error('ميزة مشاركة الملفات غير متاحة على هذا الجهاز حالياً.');
-    let binary = '';
-    for (let offset = 0; offset < archive.length; offset += 0x8000) binary += String.fromCharCode(...archive.subarray(offset, Math.min(offset + 0x8000, archive.length)));
     const uri = `${root}gassar-portable-backup-${Date.now()}.zip`;
     try {
-      await FileSystem.writeAsStringAsync(uri, btoa(binary), { encoding: FileSystem.EncodingType.Base64 });
+      await FileSystem.writeAsStringAsync(uri, encodeBase64Bytes(archive), { encoding: FileSystem.EncodingType.Base64 });
       const info = await FileSystem.getInfoAsync(uri);
       if (!info.exists || !info.size) throw new Error('لم يتم إنشاء أرشيف النسخة المحمولة بصورة سليمة.');
       await Sharing.shareAsync(uri, { mimeType: 'application/zip', dialogTitle: 'مشاركة النسخة المحمولة مع المرفقات' });
@@ -254,8 +253,7 @@ export default function SettingsScreen() {
       const isZip = asset.mimeType === 'application/zip' || asset.name?.toLowerCase().endsWith('.zip');
       if (isZip) {
         const encoded = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
-        const binary = atob(encoded); const archive = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) archive[i] = binary.charCodeAt(i);
+        const archive = decodeBase64String(encoded);
         await importPortableBackup(archive, 'merge');
       } else {
       const text = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.UTF8 });
