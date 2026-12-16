@@ -10,9 +10,9 @@ export const modelSettingsSchema = z.object({
   topP: z.number().finite().min(0).max(1), minP: z.number().finite().min(0).max(1),
   xtcThreshold: z.number().finite().min(0).max(1), xtcProbability: z.number().finite().min(0).max(1), typicalP: z.number().finite().min(0).max(1),
   penaltyRepeat: z.number().finite().min(0).max(2), penaltyLastN: z.number().int().min(0).max(4096),
-  nPredict: z.number().int().min(1).max(32768), nCtx: z.number().int().min(512).max(32768),
-  nGpuLayers: z.number().int().min(-1).max(99), localGenerationTimeoutSeconds: z.number().int().min(30).max(3600),
-  attachmentTimeoutSeconds: z.number().int().min(30).max(1800), contextPreparationTimeoutSeconds: z.number().int().min(30).max(1800),
+  nPredict: z.number().int().min(1).max(32768), nCtx: z.number().int().min(512).max(32768).default(2048),
+  nGpuLayers: z.number().int().min(-1).max(99).default(-1), localGenerationTimeoutSeconds: z.number().int().min(30).max(3600).default(900),
+  attachmentTimeoutSeconds: z.number().int().min(30).max(1800).default(300), contextPreparationTimeoutSeconds: z.number().int().min(30).max(1800).default(180),
   systemInstructions: z.string().max(64000),
 });
 export type ModelSettings = z.infer<typeof modelSettingsSchema>;
