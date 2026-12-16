@@ -198,10 +198,21 @@ export default function SettingsScreen() {
   const shareBackupText = async (text: string, encrypted: boolean) => {
     const root = FileSystem.documentDirectory || FileSystem.cacheDirectory;
     if (!root) throw new Error('التخزين غير متاح');
+    if (!(await Sharing.isAvailableAsync())) throw new Error('ميزة مشاركة الملفات غير متاحة على هذا الجهاز حالياً.');
     const uri = `${root}gassar-backup-${Date.now()}.json`;
-    await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 });
-    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: encrypted ? 'مشاركة النسخة المشفرة' : 'مشاركة النسخة الاحتياطية' });
-    return uri;
+    try {
+      await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 });
+      const info = await FileSystem.getInfoAsync(uri);
+      if (!info.exists || !info.size) throw new Error('لم يتم إنشاء ملف النسخة الاحتياطية بصورة سليمة.');
+      await Sharing.shareAsync(uri, {
+        mimeType: 'application/json',
+        dialogTitle: encrypted ? 'مشاركة النسخة المشفرة' : 'مشاركة النسخة الاحتياطية',
+      });
+      return uri;
+    } catch (error) {
+      await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+      throw error;
+    }
   };
 
   const handleExportEncryptedBackup = async () => {
