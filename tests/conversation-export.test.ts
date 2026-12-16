@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { conversationToDocxBase64, conversationToHtml, conversationToJson, conversationToMarkdown } from '@/src/chat/conversation-export';
-import { assertConversationSharingAvailable } from '@/lib/conversation-export-service';
+import { assertConversationSharingAvailable } from '@/lib/export-sharing-policy';
 import type { Conversation } from '@/src/chat/chat-data';
 
 const conversation: Conversation = {
