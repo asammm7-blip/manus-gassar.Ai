@@ -155,7 +155,7 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     const bubbleNodes = nodes(bubble);
     const progressIndex = bubbleNodes.findIndex(node => node.props?.accessibilityLabel === 'تقدم تجهيز المرفق');
     const modelIndex = bubbleNodes.findIndex(node => node.props?.accessibilityLabel === 'النموذج المستخدم في الرد');
-    const reasoningIndex = bubbleNodes.findIndex(node => node.type?.name === 'ReasoningCodeBlock');
+    const reasoningIndex = bubbleNodes.findIndex(node => (node.type as any)?.name === 'ReasoningCodeBlock');
     expect(progressIndex).toBeGreaterThanOrEqual(0);
     expect(modelIndex).toBeGreaterThan(progressIndex);
     expect(reasoningIndex).toBeGreaterThan(modelIndex);
