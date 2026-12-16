@@ -6,6 +6,9 @@ import { z } from 'zod';
 import { envelopeSchema, type DataEnvelope } from './chat-repository';
 
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
+// AES-GCM adds a 16-byte tag and Base64 expands ciphertext by roughly one third.
+// Keep the plaintext limit stable while allowing the encoded encrypted envelope its full size.
+export const MAX_ENCRYPTED_BACKUP_BYTES = Math.ceil((MAX_BACKUP_BYTES + 16) / 3) * 4 + 2048;
 const PASSWORD_MIN_LENGTH = 8;
 const KDF_ITERATIONS = 150_000;
 const SALT_BYTES = 16;
@@ -40,7 +43,10 @@ function fromBase64(value: string): Uint8Array {
 function deriveKey(password: string, salt: Uint8Array, iterations: number): Uint8Array {
   return pbkdf2(sha256, new TextEncoder().encode(password), salt, { c: iterations, dkLen: 32 });
 }
-function assertBackupSize(text: string): void { if (byteLength(text) > MAX_BACKUP_BYTES) throw new Error('النسخة تتجاوز الميزانية'); }
+function assertBackupSize(text: string): void { if (byteLength(text) > MAX_BACKUP_BYTES) throw new Error('حجم بيانات النسخة الاحتياطية يتجاوز الحد الأقصى 64MB'); }
+function assertEncryptedBackupSize(text: string): void {
+  if (byteLength(text) > MAX_ENCRYPTED_BACKUP_BYTES) throw new Error('حجم ملف النسخة المشفرة يتجاوز الحد المسموح');
+}
 
 export function exportBackup(data: DataEnvelope): string {
   const text = JSON.stringify(createBackup(data)); assertBackupSize(text); return text;
@@ -50,6 +56,7 @@ export function exportBackup(data: DataEnvelope): string {
 export function exportEncryptedBackup(data: DataEnvelope, password: string): string {
   assertPassword(password);
   const payload = new TextEncoder().encode(JSON.stringify(createBackup(data)));
+  if (payload.byteLength > MAX_BACKUP_BYTES) throw new Error('حجم بيانات النسخة الاحتياطية يتجاوز الحد الأقصى 64MB قبل التشفير');
   // Use Expo's native cryptographically-secure RNG; noble's helper depends on
   // globalThis.crypto.getRandomValues, which is not guaranteed in Hermes.
   const salt = getRandomBytes(SALT_BYTES);
@@ -58,7 +65,7 @@ export function exportEncryptedBackup(data: DataEnvelope, password: string): str
   const ciphertext = gcm(key, nonce).encrypt(payload);
   const result = JSON.stringify({ format: ENCRYPTED_FORMAT, version: 1, kdf: 'pbkdf2-sha256', iterations: KDF_ITERATIONS,
     salt: toBase64(salt), nonce: toBase64(nonce), ciphertext: toBase64(ciphertext) });
-  assertBackupSize(result); return result;
+  assertEncryptedBackupSize(result); return result;
 }
 
 export function parseBackup(text: string): ChatBackup {
@@ -71,7 +78,7 @@ export function parseBackup(text: string): ChatBackup {
 
 /** Decrypts and validates an encrypted backup; wrong passwords and tampering are rejected identically. */
 export function parseEncryptedBackup(text: string, password: string): ChatBackup {
-  assertPassword(password); assertBackupSize(text);
+  assertPassword(password); assertEncryptedBackupSize(text);
   let envelope: EncryptedChatBackup;
   try { envelope = encryptedSchema.parse(JSON.parse(text)); } catch { throw new Error('صيغة النسخة الاحتياطية المشفرة غير صالحة'); }
   try {
