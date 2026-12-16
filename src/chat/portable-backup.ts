@@ -19,7 +19,11 @@ const manifestSchema = z.object({
     mimeType: z.string().max(256),
     size: z.number().int().nonnegative(),
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  })).max(10000),
+  })).max(10000).superRefine((files, ctx) => {
+    const ids = files.map(file => file.id);
+    const paths = files.map(file => file.path);
+    if (new Set(ids).size !== ids.length || new Set(paths).size !== paths.length) ctx.addIssue({ code: 'custom', message: 'معرفات أو مسارات ملفات مكررة.' });
+  }),
 });
 export type PortableBackupFile = { uri: string; name: string; mimeType: string; bytes: Uint8Array };
 export type RestoredPortableBackup = { data: DataEnvelope; files: Array<{ id: string; name: string; mimeType: string; bytes: Uint8Array }> };
@@ -68,7 +72,7 @@ export function createPortableBackupArchive(data: DataEnvelope, sourceFiles: Por
   });
   const entries: Record<string, Uint8Array> = { 'manifest.json': strToU8(JSON.stringify(manifest)) };
   for (const file of files) entries[file.path] = filesById.get(file.id)!.bytes;
-  const archive = zipSync(entries, { level: 6 });
+  // Store entries without compression: archive size then bounds uncompressed size and prevents ZIP-bomb expansion.\n  const archive = zipSync(entries, { level: 0 });
   if (archive.byteLength > MAX_PORTABLE_BACKUP_BYTES) throw new Error('حجم ملف النسخة المحمولة يتجاوز الحد المسموح 64 MB.');
   return archive;
 }
