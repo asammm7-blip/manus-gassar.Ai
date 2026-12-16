@@ -383,13 +383,24 @@ describe('production unified builder and backup', () => {
     const first = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader });
     expect(first.prompt).toContain('restored-document-text');
     const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('guest');
-    await repo.persist('guest', { ...emptyEnvelope(), conversations: [conversation('A', [{ ...target, attachmentSnapshot: first.snapshot }])] });
+    const savedMessage = { ...target, attachmentSnapshot: first.snapshot };
+    await repo.persist('guest', { ...emptyEnvelope(), conversations: [{
+      ...conversation('A', [savedMessage]),
+      branches: [{ id: 'branch-1', label: 'saved branch', createdAt: 3, messages: [savedMessage] }],
+    }] });
     const restoredEnvelope = await repo.hydrate('guest');
-    const restoredTarget = restoredEnvelope.data.conversations[0].messages[0];
+    const restoredConversation = restoredEnvelope.data.conversations[0];
+    const restoredTarget = restoredConversation.messages[0];
+    const restoredBranchMessage = restoredConversation.branches?.[0].messages[0];
     expect(restoredTarget.attachmentSnapshot).toMatchObject({ context: '', inline: [] });
+    expect(restoredBranchMessage?.attachmentSnapshot).toMatchObject({ context: '', inline: [] });
     const restored = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: restoredTarget, before: [], reader });
     expect(restored.prompt).toContain('restored-document-text');
-    expect(reader.extract).toHaveBeenCalledTimes(2);
+    const historical = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: user('next', 'follow-up'), before: [restoredTarget], reader });
+    expect(historical.history[0].content).toContain('restored-document-text');
+    const branched = await buildRequest({ mode: 'auto', model, settings: DEFAULT_MODEL_SETTINGS, target: user('branch-next', 'follow-up'), before: [restoredBranchMessage!], reader });
+    expect(branched.history[0].content).toContain('restored-document-text');
+    expect(reader.extract).toHaveBeenCalledTimes(4);
   });
   it('rebuilds a binary snapshot stripped by persistence from the original attachment', async () => {
     const reader = { extract: vi.fn(async () => []), inline: vi.fn(async () => [{ type: 'image' as const, name: 'img', mimeType: 'image/png', base64: 'rebuilt' }]) };
