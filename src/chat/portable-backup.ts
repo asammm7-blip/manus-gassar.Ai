@@ -2,7 +2,7 @@ import { sha256 } from '@noble/hashes/sha2';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
 import { envelopeSchema } from './chat-repository';
-type DataEnvelope = z.infer<typeof envelopeSchema>;
+type DataEnvelope = z.infer<z.ZodTypeAny>;
 
 export const PORTABLE_BACKUP_FORMAT = 'gassar-chat-portable-backup' as const;
 export const PORTABLE_BACKUP_VERSION = 1;
