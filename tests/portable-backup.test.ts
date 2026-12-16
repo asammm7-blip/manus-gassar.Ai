@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// expo-crypto includes React Native/Expo runtime code that Rollup cannot parse in Node tests.
+// Mirror the existing encrypted-backup test and keep secure-random behavior deterministic.
+const random = vi.hoisted(() => ({ next: 0 }));
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) => Uint8Array.from({ length }, () => (++random.next) & 0xff),
+}));
 import { unzipSync, zipSync } from 'fflate';
 import { emptyEnvelope } from '@/src/chat/chat-repository';
 import { collectPortableBackupFiles, persistPortableBackupFiles } from '@/lib/portable-backup-files';
