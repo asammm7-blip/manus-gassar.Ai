@@ -26,20 +26,24 @@ function attachmentUris(data: DataEnvelope): Map<string, { name: string; mimeTyp
   return found;
 }
 function decodeBase64(value: string): Uint8Array {
-  if (typeof atob !== 'function') throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
-  const binary = atob(value);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
+  if (typeof atob === 'function') {
+    const binary = atob(value); const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+  const buffer = (globalThis as typeof globalThis & { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
+  if (buffer) return Uint8Array.from(buffer.from(value, 'base64'));
+  throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
 function encodeBase64(bytes: Uint8Array): string {
-  if (typeof btoa !== 'function') throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
-  let result = '';
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    result += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  if (typeof btoa === 'function') {
+    let result = ''; const chunkSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) result += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+    return btoa(result);
   }
-  return btoa(result);
+  const buffer = (globalThis as typeof globalThis & { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
+  if (buffer) return buffer.from(bytes).toString('base64');
+  throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
 function extension(name: string): string {
   const match = name.match(/\.([a-zA-Z0-9]{1,10})$/);
