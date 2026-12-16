@@ -181,6 +181,7 @@ describe('production controller request ownership and branch semantics', () => {
     const pending = c.sendMessage('describe image', [{ type: 'image', name: 'photo.png', data: { uri: 'file:///photo.png', mimeType: 'image/png', size: 10 } }]);
     await vi.waitFor(() => expect(inline).toHaveBeenCalledTimes(1));
     const signal = inline.mock.calls[0][2];
+    if (!signal) throw new Error('AbortSignal was not passed to attachment preparation');
     expect(signal).toBeInstanceOf(AbortSignal);
     await c.cancelGeneration();
     expect(signal.aborted).toBe(true);
