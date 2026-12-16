@@ -274,6 +274,34 @@ describe('production controller request ownership and branch semantics', () => {
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.deleteConversation(a); gate.resolve('late'); await pending; await s.repo.flush();
     expect(s.c.getSnapshot().store.byId[a]).toBeUndefined(); expect(JSON.parse(s.values.get(dataKey('guest'))!).conversations).toEqual([]);
   });
+  it('reports a local generation timeout as a failure while native stop is still settling', async () => {
+    vi.useFakeTimers();
+    const m = memory();
+    const repo = new ChatRepository(m.storage);
+    const nativeStop = deferred<void>();
+    const generate = vi.fn(async () => await new Promise<string>(() => undefined));
+    const c = new ChatController({ repository: repo, uuid: () => 'local-timeout', generate: generate as any,
+      cancelLocal: () => nativeStop.promise });
+    await c.switchIdentity({ kind: 'guest' });
+    c.restoreModel(model, 'auto');
+    await c.updateModelSettings({ localGenerationTimeoutSeconds: 30 });
+    const conversationId = c.createNewConversation();
+    const pending = c.sendMessage('سؤال محلي');
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(c.getSnapshot().phase).toBe('stopping');
+    expect(c.getSnapshot().error).toContain('انتهت مهلة توليد الرد');
+    expect(c.getSnapshot().store.byId[conversationId].messages[1].generationStatus).toBe('failed');
+    expect((await c.sendMessage('طلب جديد')).status).toBe('refused');
+
+    nativeStop.resolve();
+    await expect(pending).resolves.toMatchObject({ status: 'failed' });
+    expect(c.getSnapshot().phase).toBe('idle');
+    expect(c.getSnapshot().error).toContain('انتهت مهلة توليد الرد');
+    vi.useRealTimers();
+  });
+
   it('cancel holds the native admission lock until old completion settles', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); const a = s.c.createNewConversation(); const pending = s.c.sendMessage('q');
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.cancelGeneration();
