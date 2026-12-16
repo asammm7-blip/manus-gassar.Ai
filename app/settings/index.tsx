@@ -217,7 +217,8 @@ export default function SettingsScreen() {
   };
 
   const sharePortableArchive = async (archive: Uint8Array) => {
-    const root = FileSystem.documentDirectory || FileSystem.cacheDirectory;
+    // Keep the temporary export out of persistent documents storage when cache is available.
+    const root = FileSystem.cacheDirectory || FileSystem.documentDirectory;
     if (!root) throw new Error('التخزين غير متاح');
     if (!(await Sharing.isAvailableAsync())) throw new Error('ميزة مشاركة الملفات غير متاحة على هذا الجهاز حالياً.');
     const uri = `${root}gassar-portable-backup-${Date.now()}.zip`;
@@ -226,8 +227,10 @@ export default function SettingsScreen() {
       const info = await FileSystem.getInfoAsync(uri);
       if (!info.exists || !info.size) throw new Error('لم يتم إنشاء أرشيف النسخة المحمولة بصورة سليمة.');
       await Sharing.shareAsync(uri, { mimeType: 'application/zip', dialogTitle: 'مشاركة النسخة المحمولة مع المرفقات' });
-      return uri;
-    } catch (error) { await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined); throw error; }
+    } finally {
+      // Sharing resolves after the share sheet closes; remove the temporary archive on success or failure.
+      await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+    }
   };
 
   const handleExportEncryptedBackup = async () => {
