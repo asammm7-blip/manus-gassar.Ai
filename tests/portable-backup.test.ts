@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { unzipSync, zipSync } from 'fflate';
 import { emptyEnvelope } from '@/src/chat/chat-repository';
 import { collectPortableBackupFiles, persistPortableBackupFiles } from '@/lib/portable-backup-files';
 import {
@@ -42,6 +43,15 @@ describe('portable attachment backup archive', () => {
     ]));
     expect(resolved.conversations[0].messages[0].attachments?.[0].data.uri).toBe('file:///app/gassar-attachments/report.pdf');
     expect(resolved.conversations[0].branches?.[0].messages[0].attachments?.[0].data.uri).toBe('file:///app/gassar-attachments/photo.png');
+  });
+
+  it('rejects compressed ZIP entries before extraction', () => {
+    const archive = createPortableBackupArchive(data, [
+      { uri: 'file:///private/report.pdf', name: 'report.pdf', mimeType: 'application/pdf', bytes: new Uint8Array([1, 2, 3, 4]) },
+      { uri: 'file:///private/photo.png', name: 'photo.png', mimeType: 'image/png', bytes: new Uint8Array([5, 6, 7]) },
+    ]);
+    const compressed = zipSync(unzipSync(archive), { level: 9 });
+    expect(() => parsePortableBackupArchive(compressed)).toThrow('الأرشيف المضغوط');
   });
 
   it('rejects missing source files rather than creating a partial backup', () => {
