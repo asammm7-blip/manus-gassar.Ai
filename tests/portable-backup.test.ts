@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyEnvelope } from '@/src/chat/chat-repository';
 import { collectPortableBackupFiles, persistPortableBackupFiles } from '@/lib/portable-backup-files';
-import type { PortableBackupFileSystem } from '@/lib/portable-backup-files';
 import {
   createPortableBackupArchive,
   parsePortableBackupArchive,
@@ -76,7 +75,7 @@ describe('portable attachment backup archive', () => {
       ['file:///private/report.pdf', new Uint8Array([1, 2, 3, 4])],
       ['file:///private/photo.png', new Uint8Array([5, 6, 7])],
     ]);
-    const fs: PortableBackupFileSystem = {
+    const fs = {
       documentDirectory: 'file:///app/',
       getInfoAsync: async uri => ({ exists: files.has(uri), size: files.get(uri)?.byteLength }),
       makeDirectoryAsync: async () => undefined,
