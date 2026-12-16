@@ -1,5 +1,6 @@
 import {
   MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_TOTAL_ATTACHMENT_BYTES,
   type ChatAttachment,
 } from './attachment-service';
@@ -37,6 +38,9 @@ export async function persistAttachmentFiles(
   attachments: ChatAttachment[],
   options: { fileSystem: AttachmentFileSystem; idFactory?: () => string; shouldCommit?: () => boolean },
 ): Promise<ChatAttachment[]> {
+  if (attachments.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+    throw new Error(`الحد الأقصى للمرفقات في الرسالة الواحدة هو ${MAX_ATTACHMENTS_PER_MESSAGE} ملفاً. أزل بعض الملفات أو أرسلها على دفعات.`);
+  }
   const fileSystem = options.fileSystem;
   const root = fileSystem.documentDirectory;
   if (!root) throw new Error('تعذر الوصول إلى التخزين الدائم للمرفقات.');

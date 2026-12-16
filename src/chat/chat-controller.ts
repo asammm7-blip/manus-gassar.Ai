@@ -5,7 +5,7 @@ import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
 import { normalizeAttachment, type ChatAttachment, type AttachmentProgressCallback } from '../../lib/attachment-service';
 import { StreamPacer } from './stream-pacer';
-export type ChatPhase = 'idle' | 'composing' | 'submitting' | 'thinking' | 'streaming' | 'cancelled' | 'error';
+export type ChatPhase = 'idle' | 'composing' | 'submitting' | 'thinking' | 'streaming' | 'stopping' | 'cancelled' | 'error';
 export type SendResult = { status: 'complete'; accepted: true; requestId: string; conversationId: string; userMessageId: string; message: Message }
   | { status: 'refused' | 'failed' | 'cancelled'; accepted: boolean; reason: string; requestId?: string; conversationId?: string; userMessageId?: string };
 export interface GenerationDelta { text?: string; reasoning?: string; }
@@ -111,7 +111,10 @@ export class ChatController {
   }
   async switchIdentity(identity: DataIdentity): Promise<void> {
     const active = this.state.activeModel;
-    const epoch = ++this.epoch; this.operation?.abort.abort(); // do not release native operation until its completion settles
+    // Route identity changes through the same cancellation path as the Stop button.
+    // Local inference must receive its native stop signal before the old operation releases admission.
+    this.cancelGeneration();
+    const epoch = ++this.epoch;
     this.set({ hydrated: false, namespace: namespaceFor(identity), store: EMPTY_STORE, pending: null, phase: 'idle', settingsByModel: {}, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, error: null, notice: null });
     const namespace = namespaceFor(identity);
     try {
@@ -224,10 +227,11 @@ export class ChatController {
       if (assistant) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: assistant.id, patch: { generationStatus: 'cancelled' } });
       const user = conversation.messages.find(m => m.requestId === op.requestId && m.role === 'user');
       if (user) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: user.id, patch: { generationStatus: 'cancelled' } });
-      // Keep the composer in its stopping state for local inference until
-      // llama.rn releases the native context; otherwise a new send/model
-      // switch is offered while the native engine still owns the session.
-      this.set({ pending: null, phase: 'cancelled', error: null });
+      // Clear the UI-facing pending marker immediately so the cancelled turn
+      // is no longer presented as an active response. Keep the private
+      // operation lock until native cancellation/completion settles; new sends
+      // remain refused while phase is stopping.
+      this.set({ pending: null, phase: 'stopping', error: null });
       void this.save().catch(() => undefined);
     }
     if (op.route === 'local' && this.deps.cancelLocal) {
@@ -335,6 +339,7 @@ export class ChatController {
             if (op.route === 'local' && this.deps.cancelLocal) {
               // A timeout is a cancellation too: retain the controller's
               // admission lock until the native llama.rn completion settles.
+              this.set({ phase: 'stopping', error: null });
               op.stopPromise ??= this.deps.cancelLocal().catch(() => undefined);
             }
             reject(abortError);
@@ -376,7 +381,7 @@ export class ChatController {
           const assistant = current?.messages.find(message => message.role === 'assistant' && message.requestId === op.requestId);
           if (assistant) this.reduce({ type: 'patchMessage', id: c.id, messageId: assistant.id, patch: { generationStatus: cancelled ? 'cancelled' : 'failed' } });
         }
-        if (this.state.store.currentId === c.id) this.set({ phase: cancelled ? 'cancelled' : 'error', error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
+        if (this.state.store.currentId === c.id) this.set({ phase: cancelled && op.route === 'local' && op.stopPromise ? 'stopping' : cancelled ? 'cancelled' : 'error', error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
         if (accepted) await this.save().catch(() => undefined);
       }
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };

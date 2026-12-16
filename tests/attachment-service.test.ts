@@ -7,6 +7,7 @@ vi.mock('expo-file-system/legacy', () => ({
 }));
 import {
   MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_INLINE_ATTACHMENT_BYTES,
   MAX_TOTAL_ATTACHMENT_BYTES,
   buildAttachmentContext,
@@ -29,6 +30,14 @@ describe('attachment-service', () => {
       { type: 'file', data: { uri: 'file:///report.pdf', name: 'report.pdf', size: 1024 } },
       { type: 'link', data: { url: 'https://example.com' } },
     ])).toHaveLength(2);
+  });
+
+  it('rejects more than the schema-supported attachment count before processing', () => {
+    const attachments = Array.from({ length: MAX_ATTACHMENTS_PER_MESSAGE + 1 }, (_, index) => ({
+      type: 'file' as const,
+      data: { uri: `file:///file-${index}.txt`, name: `file-${index}.txt`, mimeType: 'text/plain', size: 1 },
+    }));
+    expect(() => validateAttachments(attachments)).toThrow('الحد الأقصى للمرفقات');
   });
 
   it('rejects oversized files and invalid links', () => {
@@ -108,6 +117,28 @@ describe('attachment-service', () => {
     }]);
     expect(prepared).toEqual([]);
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('stops inline attachment preparation when the request is aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    fileSystem.readAsStringAsync.mockReset();
+    await expect(prepareInlineAttachments([{
+      type: 'image', data: { uri: 'file:///image.png', mimeType: 'image/png', size: 1 },
+    }], undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('checks cancellation after an in-flight file read before continuing', async () => {
+    const controller = new AbortController();
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 10 });
+    fileSystem.readAsStringAsync.mockReset().mockImplementation(async () => {
+      controller.abort();
+      return 'ZmFrZQ==';
+    });
+    await expect(prepareInlineAttachments([{
+      type: 'image', data: { uri: 'file:///image.png', mimeType: 'image/png', size: 10 },
+    }], undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
   });
 
   it('checks a document URI size before extracting its contents', async () => {
