@@ -103,6 +103,14 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(0);
     m.params.id = 'A'; tree = render(ChatScreen); expect(tree.filter(n => n.type === ('ActivityIndicator' as any))).toHaveLength(0);
   });
+  it('keeps the stop control and busy state visible after the pending marker is cleared', () => {
+    m.context.state.pending = null;
+    m.context.state.phase = 'stopping';
+    m.context.state.isLoading = true;
+    const tree = render(ChatScreen);
+    expect(tree.some(node => node.props?.accessibilityLabel === 'إيقاف التوليد')).toBe(true);
+    expect(tree.some(node => node.props?.accessibilityLabel === 'إرسال الرسالة')).toBe(false);
+  });
   it('feedback/version persistence errors and rejected/refused regenerate are handled by actual callbacks', async () => {
     const tree = render(ChatScreen); const actions = tree.find(n => n.type === ('AssistantMessageActions' as any))!.props;
     m.context.updateMessage.mockRejectedValue(new Error('disk')); actions.onFeedback('up'); actions.onVersionChange(0);
