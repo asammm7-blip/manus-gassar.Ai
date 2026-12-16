@@ -13,7 +13,7 @@ export interface ControllerState { store: ChatStore; hydrated: boolean; namespac
   modelSettings: ModelSettings; settingsByModel: Record<string, ModelSettings>; connectionMode: ConnectionMode; error: string | null; notice: string | null;
   pending: { requestId: string; conversationId: string } | null; phase: ChatPhase; userMessages: string[]; warnings: string[]; }
 export interface ChatDependencies { repository: ChatRepository; uuid(): string; generate(request: BuiltRequest, signal: AbortSignal, onDelta?: (delta: GenerationDelta) => void): Promise<string | { text: string; reasoning?: string }>;
-  cancelLocal?(): Promise<void>; activate?(model: LocalModel): Promise<void>; deactivate?(): Promise<void>; reader?: AttachmentReader;
+  cancelLocal?(): Promise<void>; activate?(model: LocalModel, settings: ModelSettings): Promise<void>; deactivate?(): Promise<void>; reader?: AttachmentReader;
   persistAttachments?(attachments: ChatAttachment[], shouldCommit?: () => boolean): Promise<ChatAttachment[]>;
   cleanupAttachments?(currentData?: DataEnvelope): Promise<void>;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
@@ -148,11 +148,11 @@ export class ChatController {
     try {
       const previous = this.state.activeModel;
       if (previous && previous.id !== model.id && previous.source !== 'cloud' && previous.source !== 'mock') await this.deps.deactivate?.();
-      if (model.source !== 'cloud' && model.source !== 'mock') await this.deps.activate?.(model);
+      const settings = modelSettingsSchema.parse(this.state.settingsByModel[model.id] ?? await this.deps.readSettings?.(model.id, namespace) ?? { ...DEFAULT_MODEL_SETTINGS });
       if (epoch !== this.epoch) return;
-      const settings = this.state.settingsByModel[model.id] ?? await this.deps.readSettings?.(model.id, namespace) ?? { ...DEFAULT_MODEL_SETTINGS };
+      if (model.source !== 'cloud' && model.source !== 'mock') await this.deps.activate?.(model, settings);
       if (epoch !== this.epoch) return;
-      this.set({ activeModel: model, modelSettings: modelSettingsSchema.parse(settings), error: null });
+      this.set({ activeModel: model, modelSettings: settings, error: null });
     } finally { this.modelLock = false; }
   }
   restoreModel(model: LocalModel | null, mode: ConnectionMode) { this.set({ activeModel: model, connectionMode: mode }); }
@@ -311,7 +311,7 @@ export class ChatController {
       // private reasoning before producing visible tokens. Do not apply the
       // short cloud-network deadline to on-device CPU/GPU generation.
       const generationTimeoutMs = request.route === 'local'
-        ? 900_000
+        ? request.settings.localGenerationTimeoutSeconds * 1000
         : hasImage ? 300_000 : 90_000;
       if (op.abort.signal.aborted) throw new Error('cancelled');
       let timeout: ReturnType<typeof setTimeout> | undefined;
