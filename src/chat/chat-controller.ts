@@ -311,7 +311,7 @@ export class ChatController {
       // private reasoning before producing visible tokens. Do not apply the
       // short cloud-network deadline to on-device CPU/GPU generation.
       const generationTimeoutMs = request.route === 'local'
-        ? 900_000
+        ? request.settings.localGenerationTimeoutSeconds * 1000
         : hasImage ? 300_000 : 90_000;
       if (op.abort.signal.aborted) throw new Error('cancelled');
       let timeout: ReturnType<typeof setTimeout> | undefined;
