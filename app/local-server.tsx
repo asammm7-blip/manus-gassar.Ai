@@ -808,11 +808,13 @@ function Section({
 
 function SettingNumber({
   label,
+  description,
   value,
   onChange,
   colors,
 }: {
   label: string;
+  description?: string;
   value: number;
   onChange: (value: number) => void;
   colors: ReturnType<typeof useColors>;
@@ -820,6 +822,7 @@ function SettingNumber({
   return (
     <View>
       <Text style={[styles.label, { color: colors.muted }]}>{label}</Text>
+      {description ? <Text style={[styles.settingHint, { color: colors.muted }]}>{description}</Text> : null}
       <TextInput
         value={String(value)}
         keyboardType="decimal-pad"
