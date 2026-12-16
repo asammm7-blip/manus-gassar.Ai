@@ -5,7 +5,7 @@ import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
 import { normalizeAttachment, type ChatAttachment, type AttachmentProgressCallback } from '../../lib/attachment-service';
 import { StreamPacer } from './stream-pacer';
-export type ChatPhase = 'idle' | 'composing' | 'submitting' | 'thinking' | 'streaming' | 'cancelled' | 'error';
+export type ChatPhase = 'idle' | 'composing' | 'submitting' | 'thinking' | 'streaming' | 'stopping' | 'cancelled' | 'error';
 export type SendResult = { status: 'complete'; accepted: true; requestId: string; conversationId: string; userMessageId: string; message: Message }
   | { status: 'refused' | 'failed' | 'cancelled'; accepted: boolean; reason: string; requestId?: string; conversationId?: string; userMessageId?: string };
 export interface GenerationDelta { text?: string; reasoning?: string; }
@@ -224,10 +224,10 @@ export class ChatController {
       if (assistant) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: assistant.id, patch: { generationStatus: 'cancelled' } });
       const user = conversation.messages.find(m => m.requestId === op.requestId && m.role === 'user');
       if (user) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: user.id, patch: { generationStatus: 'cancelled' } });
-      // Keep the composer in its stopping state for local inference until
-      // llama.rn releases the native context; otherwise a new send/model
-      // switch is offered while the native engine still owns the session.
-      this.set({ pending: null, phase: 'cancelled', error: null });
+      // Keep the request visible as pending while native inference is stopping.
+      // The operation lock remains held until the native completion settles;
+      // the UI must not advertise an idle composer before that point.
+      this.set({ phase: 'stopping', error: null });
       void this.save().catch(() => undefined);
     }
     if (op.route === 'local' && this.deps.cancelLocal) {
@@ -335,6 +335,7 @@ export class ChatController {
             if (op.route === 'local' && this.deps.cancelLocal) {
               // A timeout is a cancellation too: retain the controller's
               // admission lock until the native llama.rn completion settles.
+              this.set({ phase: 'stopping', error: null });
               op.stopPromise ??= this.deps.cancelLocal().catch(() => undefined);
             }
             reject(abortError);
