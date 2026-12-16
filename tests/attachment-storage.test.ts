@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cleanupOrphanedAttachmentFiles, persistAttachmentFiles, type AttachmentFileSystem } from '../lib/attachment-storage';
-import type { ChatAttachment } from '../lib/attachment-service';
+import { MAX_ATTACHMENTS_PER_MESSAGE, type ChatAttachment } from '../lib/attachment-service';
 
 function createFileSystem() {
   const files = new Map<string, number>([
@@ -23,6 +23,17 @@ function createFileSystem() {
 }
 
 describe('persistent attachment storage', () => {
+  it('enforces the message attachment count before creating the storage directory', async () => {
+    const { fileSystem } = createFileSystem();
+    const attachments = Array.from({ length: MAX_ATTACHMENTS_PER_MESSAGE + 1 }, (_, index) => ({
+      type: 'file' as const,
+      name: `file-${index}.txt`,
+      data: { uri: `file:///cache/file-${index}.txt`, mimeType: 'text/plain', size: 1 },
+    }));
+    await expect(persistAttachmentFiles(attachments, { fileSystem })).rejects.toThrow('الحد الأقصى للمرفقات');
+    expect(fileSystem.makeDirectoryAsync).not.toHaveBeenCalled();
+    expect(fileSystem.copyAsync).not.toHaveBeenCalled();
+  });
   it('copies cache files into a collision-resistant app documents path and preserves metadata', async () => {
     const { fileSystem, files } = createFileSystem();
     const attachment: ChatAttachment = {
