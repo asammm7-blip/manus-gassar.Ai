@@ -141,6 +141,19 @@ describe('attachment-service', () => {
     }], undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
   });
 
+  it('enforces the aggregate document extraction budget using actual file sizes', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 16 * 1024 * 1024 });
+    fileSystem.readAsStringAsync.mockReset().mockResolvedValue('bm90ZXM=');
+    const attachments = Array.from({ length: 5 }, (_, index) => ({
+      type: 'file' as const,
+      data: { uri: `file:///notes-${index}.txt`, name: `notes-${index}.txt`, mimeType: 'text/plain', size: 1 },
+    }));
+
+    await expect(extractTextAttachments(attachments)).rejects.toThrow('إجمالي أحجام المستندات');
+    // Four 16 MB files consume the 64 MB budget; the fifth is rejected before reading.
+    expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(4);
+  });
+
   it('checks a document URI size before extracting its contents', async () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: MAX_INLINE_ATTACHMENT_BYTES + 1 });
     fileSystem.readAsStringAsync.mockReset();
