@@ -33,8 +33,12 @@ const historyAttachmentCost = (item: RequestHistory) => item.attachments?.reduce
 const historyCost = (item: RequestHistory) => item.content.length + historyAttachmentCost(item);
 
 export function getContextBudget(model: LocalModel, settings: ModelSettings): ContextBudget {
+  const isLocalModel = model.source !== 'cloud' && model.source !== 'mock';
+  // When runtime context is automatic, budget prompt construction against a
+  // conservative 1536-token window; the native loader may safely choose more.
+  const effectiveContextTokens = settings.nCtx > 0 ? settings.nCtx : 1536;
+  const totalChars = isLocalModel ? effectiveContextTokens * charsPerToken : 128_000;
   const outputChars = Math.max(1024, settings.nPredict * charsPerToken);
-  const totalChars = model.source === 'local' ? 96_000 : 128_000;
   const inputChars = Math.max(0, totalChars - outputChars);
   // The request budget is partitioned explicitly so the current question and
   // inline media cannot be hidden outside the history/attachment accounting.
@@ -61,7 +65,7 @@ export function applyContextBudget(input: {
   inline: PreparedInlineAttachment[];
 }): BudgetedContext {
   const budget = getContextBudget(input.model, input.settings);
-  if (budget.inputChars < 1024) throw new Error('ميزانية خرج النموذج تستهلك نافذة السياق؛ خفّض nPredict ثم أعد المحاولة.');
+  if (budget.inputChars < 1024) throw new Error('ميزانية خرج النموذج تستهلك نافذة السياق؛ خفّض nPredict أو زد n_ctx ثم أعد المحاولة.');
   if (input.target.length > budget.targetChars) throw new Error(`رسالتك الحالية طويلة جداً لهذا النموذج (${input.target.length} محرفاً؛ الحد ${budget.targetChars}). اختصر الرسالة أو اختر نموذجاً آخر.`);
   const inlineTotal = input.inline.reduce((total, attachment) => total + inlineCost(attachment), 0);
   if (inlineTotal > budget.inlineChars) throw new Error(`المرفقات المضمنة تتجاوز ميزانية الطلب (${inlineTotal}؛ الحد ${budget.inlineChars}). أرسل ملفاً أصغر أو اختصر المرفقات.`);

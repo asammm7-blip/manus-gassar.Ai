@@ -12,9 +12,9 @@ describe('adaptive GGUF runtime profiles', () => {
     });
 
     expect(profiles[0]).toMatchObject({ n_ctx: 4096, n_gpu_layers: 48 });
-    expect(profiles.at(-1)).toMatchObject({ n_ctx: 2048, n_gpu_layers: 0 });
+    expect(profiles.at(-1)).toMatchObject({ n_ctx: 4096, n_gpu_layers: 0 });
     expect(profiles.every((profile) => profile.n_gpu_layers >= 0 && profile.n_gpu_layers <= 48)).toBe(true);
-    expect(profiles.every((profile) => profile.n_ctx >= 1536 && profile.n_ctx <= 4096)).toBe(true);
+    expect(profiles.every((profile) => profile.n_ctx === 4096)).toBe(true);
   });
 
   it('starts conservatively for a constrained device and always provides CPU fallback', () => {
@@ -24,7 +24,7 @@ describe('adaptive GGUF runtime profiles', () => {
       usedMemoryBytes: 3 * 1024 * 1024 * 1024,
     });
 
-    expect(profiles[0]).toMatchObject({ n_ctx: 1536, n_gpu_layers: 0 });
+    expect(profiles[0]).toMatchObject({ n_ctx: 2048, n_gpu_layers: 0 });
     expect(profiles).toHaveLength(1);
   });
 
@@ -36,6 +36,11 @@ describe('adaptive GGUF runtime profiles', () => {
     expect(buildLocalRuntimeProfiles(resources, { n_ctx: 4096, n_gpu_layers: 0 })).toEqual([
       { n_ctx: 4096, n_batch: 128, n_ubatch: 64, n_parallel: 1, n_gpu_layers: 0 },
     ]);
+  });
+
+  it('keeps the selected automatic context size when reducing GPU offload', () => {
+    const profiles = buildLocalRuntimeProfiles({ modelBytes: 2 * 1024 * 1024 * 1024, totalMemoryBytes: 12 * 1024 * 1024 * 1024, usedMemoryBytes: 2 * 1024 * 1024 * 1024 });
+    expect(profiles.map((profile) => profile.n_ctx)).toEqual([4096, 4096, 4096]);
   });
 
   it('uses a conservative fallback when native memory telemetry is unavailable', () => {

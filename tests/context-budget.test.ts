@@ -12,6 +12,11 @@ const model: LocalModel = {
 const inline = (base64: string) => ({ type: 'image' as const, name: 'صورة.png', mimeType: 'image/png', base64 });
 
 describe('full request context budget', () => {
+  it('uses the selected local context size and a conservative budget for automatic context', () => {
+    expect(getContextBudget(model, DEFAULT_MODEL_SETTINGS).totalChars).toBe(1536 * 4);
+    expect(getContextBudget(model, { ...DEFAULT_MODEL_SETTINGS, nCtx: 4096 }).totalChars).toBe(4096 * 4);
+  });
+
   it('rejects a current user message outside its explicit budget', () => {
     const budget = getContextBudget(model, DEFAULT_MODEL_SETTINGS);
     expect(() => applyContextBudget({

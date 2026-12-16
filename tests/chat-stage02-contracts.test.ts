@@ -42,7 +42,7 @@ describe('production per-model settings storage', () => {
     const store = await import('@/lib/model-settings-storage');
     mocked.values.set('gassar_model_settings_v2:guest:legacy-runtime', JSON.stringify({ temperature: 0.3, nPredict: 3072 }));
     const settings = await store.getModelSettings('legacy-runtime');
-    expect(settings).toMatchObject({ temperature: 0.3, nPredict: 3072, nCtx: 2048, nGpuLayers: -1, localGenerationTimeoutSeconds: 900, attachmentTimeoutSeconds: 300, contextPreparationTimeoutSeconds: 180 });
+    expect(settings).toMatchObject({ temperature: 0.3, nPredict: 3072, nCtx: 6144, nGpuLayers: -1, localGenerationTimeoutSeconds: 900, attachmentTimeoutSeconds: 300, contextPreparationTimeoutSeconds: 180 });
   });
   it('A/B/guest are isolated and guest-only legacy reads never delete originals', async () => {
     const store = await import('@/lib/model-settings-storage');
