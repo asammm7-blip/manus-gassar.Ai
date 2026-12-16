@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { ChatController, separateEmbeddedReasoning, type ChatDependencies } from '@/src/chat/chat-controller';
 import { ChatRepository, dataKey, emptyEnvelope, namespaceFor, type Storage } from '@/src/chat/chat-repository';
 import { chatReducer, EMPTY_STORE, DEFAULT_MODEL_SETTINGS, conversationSchema, selectConversations, type Conversation, type Message } from '@/src/chat/chat-data';
@@ -13,6 +13,7 @@ vi.mock('expo-crypto', () => ({
 }));
 import { normalizeAttachment, type PreparedInlineAttachment, type ChatAttachment } from '@/lib/attachment-service';
 const model: LocalModel = { id: 'local-model', name: 'Local', path: '/owned/model.gguf', size: 20, type: 'language', isLoaded: true, isActive: true, version: '1', description: '', source: 'local' };
+afterEach(() => vi.useRealTimers());
 const cloud: LocalModel = { ...model, id: 'cloud-model', source: 'cloud', provider: 'gemini', remoteModel: 'configured-model', capabilities: { vision: true, thinking: false, tools: false, embeddings: false } };
 const conversation = (id = 'A', messages: Message[] = []): Conversation => ({ id, title: id, messages, model, createdAt: 1, updatedAt: 1, retention: 'saved' });
 const user = (id = 'u', content = 'question'): Message => ({ id, role: 'user', content, timestamp: 1 });
