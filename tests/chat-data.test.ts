@@ -204,6 +204,34 @@ describe('production controller request ownership and branch semantics', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
+  it('settles cancellation while attachment extraction is still pending', async () => {
+    const reading = deferred<{ name: string; text: string }[]>();
+    const extract = vi.fn(() => reading.promise);
+    const generate = vi.fn(async () => 'must-not-generate');
+    const m = memory();
+    const repository = new ChatRepository(m.storage);
+    const c = new ChatController({ repository, uuid: () => 'preparation-cancel', generate: generate as any, reader: {
+      extract, inline: vi.fn(async () => []),
+    } });
+    await c.switchIdentity({ kind: 'guest' });
+    c.restoreModel(model, 'auto');
+    c.createNewConversation();
+    const pending = c.sendMessage('اقرأ المستند', [{ type: 'file', name: 'notes.txt', data: {
+      uri: 'file:///notes.txt', mimeType: 'text/plain', size: 12,
+    } }]);
+    await vi.waitFor(() => expect(extract).toHaveBeenCalledTimes(1));
+
+    await c.cancelGeneration();
+    await expect(pending).resolves.toMatchObject({ status: 'cancelled' });
+    expect(c.getSnapshot().phase).toBe('idle');
+    expect(generate).not.toHaveBeenCalled();
+
+    // A native file read may finish after cancellation; its late value must be ignored.
+    reading.resolve([{ name: 'notes.txt', text: 'late document text' }]);
+    await Promise.resolve();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it('persists a normalized attachment instead of failing on null duration', async () => {
     const m = memory(); const repo = new ChatRepository(m.storage); let n = 0;
     const c = new ChatController({ repository: repo, uuid: () => `attachment-${++n}`, generate: async () => 'answer', reader: {
