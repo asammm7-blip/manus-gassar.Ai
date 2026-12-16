@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createFontSettingsWriter, loadFontSettings, type FontFamily, type FontScale } from './font-settings-storage';
 
-export type FontScale = 'small' | 'medium' | 'large';
-export type FontFamily = 'system' | 'sans' | 'serif' | 'mono';
+export type { FontFamily, FontScale } from './font-settings-storage';
 
 const FONT_SCALE_VALUES: Record<FontScale, number> = {
   small: 0.9,
@@ -25,27 +25,44 @@ const AppSettingsContext = createContext<AppSettingsContextValue | null>(null);
 export function AppSettingsProvider({ children }: { children: React.ReactNode }) {
   const [fontScale, setFontScaleState] = useState<FontScale>('medium');
   const [fontFamily, setFontFamilyState] = useState<FontFamily>('system');
+  const savedScaleWritesRef = useRef(0);
+  const savedFamilyWritesRef = useRef(0);
+
+  const fontSettingsWriter = useMemo(() => createFontSettingsWriter(AsyncStorage, {
+    scale: (scale) => {
+      savedScaleWritesRef.current += 1;
+      setFontScaleState(scale);
+    },
+    family: (family) => {
+      savedFamilyWritesRef.current += 1;
+      setFontFamilyState(family);
+    },
+  }), []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    void Promise.all([
-      AsyncStorage.getItem('gassar_font_scale'),
-      AsyncStorage.getItem('gassar_font_family'),
-    ]).then(([savedScale, savedFamily]) => {
-      if (savedScale === 'small' || savedScale === 'medium' || savedScale === 'large') setFontScaleState(savedScale);
-      if (savedFamily === 'system' || savedFamily === 'sans' || savedFamily === 'serif' || savedFamily === 'mono') setFontFamilyState(savedFamily);
+    let cancelled = false;
+
+    void loadFontSettings(AsyncStorage).then((settings) => {
+      if (cancelled) return;
+      if (savedScaleWritesRef.current === 0) setFontScaleState(settings.fontScale);
+      if (savedFamilyWritesRef.current === 0) setFontFamilyState(settings.fontFamily);
     });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const setFontScale = async (scale: FontScale) => {
-    setFontScaleState(scale);
-    await AsyncStorage.setItem('gassar_font_scale', scale);
-  };
+  const setFontScale = useCallback(
+    (scale: FontScale) => fontSettingsWriter('scale', scale),
+    [fontSettingsWriter],
+  );
 
-  const setFontFamily = async (family: FontFamily) => {
-    setFontFamilyState(family);
-    await AsyncStorage.setItem('gassar_font_family', family);
-  };
+  const setFontFamily = useCallback(
+    (family: FontFamily) => fontSettingsWriter('family', family),
+    [fontSettingsWriter],
+  );
 
   const fontFamilyValue = fontFamily === 'system'
     ? Platform.select({ ios: undefined, default: 'sans-serif' })
@@ -64,7 +81,7 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
       setFontScale,
       setFontFamily,
     }),
-    [fontFamily, fontFamilyValue, fontScale],
+    [fontFamily, fontFamilyValue, fontScale, setFontFamily, setFontScale],
   );
 
   return <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>;

@@ -1,4 +1,4 @@
-import { buildAttachmentContext, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentProgressCallback, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
+import { buildAttachmentContext, createAttachmentPreparationBudget, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentPreparationBudget, type AttachmentProgressCallback, MAX_TOTAL_ATTACHMENT_BYTES, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
 import { isDocumentExtractableMime } from '../../lib/document-extractor';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
@@ -11,6 +11,21 @@ export interface AttachmentReader {
   extract: typeof extractTextAttachments; inline: typeof prepareInlineAttachments;
 }
 export const defaultAttachmentReader: AttachmentReader = { extract: extractTextAttachments, inline: prepareInlineAttachments };
+
+function reserveCachedSnapshotPayload(snapshot: AttachmentSnapshot, budget: AttachmentPreparationBudget): void {
+  // Cached snapshots no longer need their source files to be reopened. Budget the
+  // materialized payload actually retained for this request: UTF-16 text plus decoded inline bytes.
+  let cachedBytes = snapshot.context.length * 2;
+  for (const attachment of snapshot.inline) {
+    const padding = attachment.base64.endsWith('==') ? 2 : attachment.base64.endsWith('=') ? 1 : 0;
+    const actualBytes = Math.max(0, Math.floor(attachment.base64.length * 3 / 4) - padding);
+    cachedBytes += actualBytes;
+  }
+  if (budget.totalBytes + cachedBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+    throw new Error('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB). أرسل المرفقات على دفعات.');
+  }
+  budget.totalBytes += cachedBytes;
+}
 export function resolveRoute(mode: ConnectionMode, model: LocalModel | null): 'local' | 'cloud' {
   if (!model) throw new Error('يرجى اختيار نموذج أولاً؛ المسودة محفوظة.');
   const cloud = model.source === 'cloud';
@@ -19,7 +34,7 @@ export function resolveRoute(mode: ConnectionMode, model: LocalModel | null): 'l
   if (cloud && (!model.provider || !model.remoteModel)) throw new Error('إعداد النموذج السحابي غير مكتمل.');
   return cloud ? 'cloud' : 'local';
 }
-export async function snapshotAttachments(attachments: ChatAttachment[], route: 'local' | 'cloud', model: LocalModel, reader: AttachmentReader, progress?: AttachmentProgressCallback, signal?: AbortSignal): Promise<AttachmentSnapshot> {
+export async function snapshotAttachments(attachments: ChatAttachment[], route: 'local' | 'cloud', model: LocalModel, reader: AttachmentReader, progress?: AttachmentProgressCallback, signal?: AbortSignal, budget: AttachmentPreparationBudget = createAttachmentPreparationBudget()): Promise<AttachmentSnapshot> {
   if (signal?.aborted) throw new Error('cancelled');
   const validated = validateAttachments(attachments);
   if (!validated.length) return { version: 1, context: '', inline: [] };
@@ -44,14 +59,14 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   }
   let skipped = false;
   const onProgress: AttachmentProgressCallback = p => { if (p.stage === 'skipped') skipped = true; progress?.(p); };
-  const extracted = await reader.extract(validated, onProgress, signal);
+  const extracted = await reader.extract(validated, onProgress, signal, budget);
   if (signal?.aborted) throw new Error('cancelled');
   const documentSources = validated.filter(a => a.type !== 'link' && isDocumentExtractableMime(a.data.mimeType ?? '', a.name || a.data.name || ''));
   const binary = validated.filter(a => a.type !== 'link' && !documentSources.includes(a));
   const inlineCandidates = route === 'local'
     ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/') || ((a.data.mimeType ?? '').startsWith('audio/') && model.capabilities?.audioInput))
     : [...binary, ...documentSources.filter(a => a.data.mimeType === 'application/pdf')];
-  const inline = await reader.inline(inlineCandidates, onProgress, signal);
+  const inline = await reader.inline(inlineCandidates, onProgress, signal, budget);
   if (signal?.aborted) throw new Error('cancelled');
   if (skipped || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length)
     throw new Error('تعذر تجهيز جميع مصادر الرسالة؛ أعد اختيار المرفق.');
@@ -60,6 +75,7 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
 export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures>; signal?: AbortSignal }): Promise<BuiltRequest> {
   if (options.signal?.aborted) throw new Error('cancelled');
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
+  const attachmentBudget = createAttachmentPreparationBudget();
   const materialize = async (m: Message): Promise<AttachmentSnapshot> => {
     const snapshotNeedsRebuild = Boolean(m.attachmentSnapshot && (
       m.attachmentSnapshot.inline.some(a => !a.base64)
@@ -79,9 +95,10 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
         throw new Error('إرسال الفيديو المباشر غير مدعوم في المسار المحلي حالياً؛ أعد اختيار المرفق أو استخدم مزوداً يدعم الفيديو.');
       if (route === 'cloud' && inline.some(a => (a.type === 'audio' || a.type === 'video') && model.provider !== 'gemini'))
         throw new Error('المزود السحابي الحالي لا يدعم مصدر الصوت/الفيديو المحفوظ؛ استخدم Gemini أو أعد اختيار المرفق.');
+      reserveCachedSnapshotPayload(m.attachmentSnapshot, attachmentBudget);
       return m.attachmentSnapshot;
     }
-    return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal);
+    return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal, attachmentBudget);
   };
   const snapshot = await materialize(options.target);
   if (options.signal?.aborted) throw new Error('cancelled');

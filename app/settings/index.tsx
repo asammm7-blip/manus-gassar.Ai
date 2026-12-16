@@ -402,7 +402,20 @@ export default function SettingsScreen() {
   };
 
   const saveFontScale = async (scale: 'small' | 'medium' | 'large') => {
-    await setFontScale(scale);
+    try {
+      await setFontScale(scale);
+    } catch {
+      Alert.alert('تعذر حفظ الإعداد', 'لم يتم حفظ حجم الخط. أعد المحاولة.');
+    }
+  };
+
+  const saveFontFamily = async (family: FontFamily) => {
+    try {
+      await setFontFamily(family);
+      setShowFontFamilySettings(false);
+    } catch {
+      Alert.alert('تعذر حفظ الإعداد', 'لم يتم حفظ نوع الخط. أعد المحاولة.');
+    }
   };
 
   const handleRateApp = async () => {
@@ -1007,7 +1020,7 @@ export default function SettingsScreen() {
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>نوع الخط</Text>
             <View style={styles.fontChoices}>
               {(['system', 'sans', 'serif', 'mono'] as const).map((family: FontFamily) => (
-                <TouchableOpacity key={family} style={[styles.fontChoice, { borderColor: fontFamily === family ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: fontFamily === family ? '#4285F422' : 'transparent' }]} onPress={() => { void setFontFamily(family); setShowFontFamilySettings(false); }}>
+                <TouchableOpacity key={family} style={[styles.fontChoice, { borderColor: fontFamily === family ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: fontFamily === family ? '#4285F422' : 'transparent' }]} onPress={() => void saveFontFamily(family)}>
                   <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontFamily: family === 'system' ? undefined : family === 'sans' ? 'sans-serif' : family === 'serif' ? 'serif' : 'monospace', fontSize: 16 }}>أ أ</Text>
                   <Text style={{ color: isDark ? '#9AA0A6' : '#5F6368', fontSize: 11 }}>{family === 'system' ? 'النظام' : family === 'sans' ? 'Sans' : family === 'serif' ? 'Serif' : 'Mono'}</Text>
                 </TouchableOpacity>

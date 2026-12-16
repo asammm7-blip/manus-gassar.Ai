@@ -99,6 +99,18 @@ describe('attachment-service', () => {
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
   });
 
+  it('rejects an inline attachment aggregate before reading the file that crosses the budget', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 17 * 1024 * 1024 });
+    fileSystem.readAsStringAsync.mockReset().mockResolvedValue('aW1hZ2U=');
+    const attachments = Array.from({ length: 4 }, (_, index) => ({
+      type: 'image' as const,
+      data: { uri: `file:///image-${index}.png`, name: `image-${index}.png`, mimeType: 'image/png' },
+    }));
+
+    await expect(prepareInlineAttachments(attachments)).rejects.toThrow('إجمالي أحجام المرفقات الفعلية');
+    expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(3);
+  });
+
   it('skips files with unknown size rather than loading unbounded Base64', async () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true });
     fileSystem.readAsStringAsync.mockReset();
@@ -149,5 +161,29 @@ describe('attachment-service', () => {
     }]);
     expect(extracted).toEqual([]);
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('rejects documents whose verified aggregate size exceeds the total budget before reading the crossing file', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 17 * 1024 * 1024 });
+    fileSystem.readAsStringAsync.mockReset().mockResolvedValue(Buffer.from('نص').toString('base64'));
+    const attachments = Array.from({ length: 4 }, (_, index) => ({
+      type: 'file' as const,
+      data: { uri: `file:///document-${index}.txt`, name: `document-${index}.txt`, mimeType: 'text/plain' },
+    }));
+
+    await expect(extractTextAttachments(attachments)).rejects.toThrow('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB)');
+    expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(3);
+  });
+
+  it('allows document extraction when verified aggregate size exactly matches the total budget', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 16 * 1024 * 1024 });
+    fileSystem.readAsStringAsync.mockReset().mockResolvedValue(Buffer.from('نص').toString('base64'));
+    const attachments = Array.from({ length: 4 }, (_, index) => ({
+      type: 'file' as const,
+      data: { uri: `file:///document-${index}.txt`, name: `document-${index}.txt`, mimeType: 'text/plain' },
+    }));
+
+    await expect(extractTextAttachments(attachments)).resolves.toHaveLength(4);
+    expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(4);
   });
 });

@@ -105,6 +105,18 @@ beforeEach(() => {
 });
 
 describe('VoiceScreen recognition event ownership', () => {
+  it('labels the voice navigation and recording controls with their current state', () => {
+    const tree = nodes(VoiceScreen());
+    const close = tree.find(node => node.props?.accessibilityLabel === 'إغلاق المحادثة الصوتية');
+    const record = tree.find(node => node.props?.accessibilityLabel === 'بدء التسجيل');
+    const chat = tree.find(node => node.props?.accessibilityLabel === 'إرسال الرد إلى المحادثة النصية');
+    expect(close?.props.accessibilityRole).toBe('button');
+    expect(record?.props.accessibilityRole).toBe('button');
+    expect(record?.props.accessibilityState).toEqual({ busy: false, disabled: false });
+    expect(chat?.props.accessibilityRole).toBe('button');
+    expect(chat?.props.accessibilityState).toEqual({ disabled: true });
+  });
+
   it('keeps the recognition session alive until the final result arrives after stop is requested', async () => {
     const initialTree = nodes(VoiceScreen());
     const initialMainButton = initialTree.find(node => node.type === 'TouchableOpacity'
