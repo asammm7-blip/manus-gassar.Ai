@@ -206,6 +206,8 @@ describe('production controller request ownership and branch semantics', () => {
   it('cancel holds the native admission lock until old completion settles', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); const a = s.c.createNewConversation(); const pending = s.c.sendMessage('q');
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.cancelGeneration();
+    expect(s.c.getSnapshot().phase).toBe('stopping');
+    expect(s.c.getSnapshot().pending).not.toBeNull();
     expect((await s.c.sendMessage('new')).status).toBe('refused'); await expect(s.c.selectModel(cloud)).rejects.toThrow(); gate.resolve('late'); expect((await pending).status).toBe('cancelled');
     expect(s.c.getSnapshot().store.byId[a].messages).toHaveLength(2); expect(s.c.getSnapshot().store.byId[a].messages[1].generationStatus).toBe('cancelled');
   });
