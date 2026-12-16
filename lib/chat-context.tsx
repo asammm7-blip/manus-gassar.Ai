@@ -113,7 +113,7 @@ function useChatValue(controller: ChatController) {
     sendMessage: controller.sendMessage.bind(controller),
     createNewConversation: controller.createNewConversation.bind(controller), selectConversation: controller.selectConversation.bind(controller),
     deleteConversation: controller.deleteConversation.bind(controller), clearConversations: controller.clearConversations.bind(controller),
-    updateModelSettings: controller.updateModelSettings.bind(controller), showUserMessage: controller.showUserMessage.bind(controller),
+    updateModelSettings: async (patch: Partial<import('@/src/chat/chat-data').ModelSettings>) => { await controller.updateModelSettings(patch); const snapshot = controller.getSnapshot(); const model = snapshot.activeModel; if (model?.source === 'local' && (patch.nCtx !== undefined || patch.nGpuLayers !== undefined)) await localModelManager.activateModel(model.id, { n_ctx: snapshot.modelSettings.nCtx, n_gpu_layers: snapshot.modelSettings.nGpuLayers }); }, showUserMessage: controller.showUserMessage.bind(controller),
     setConnectionMode: async (mode: ConnectionMode) => { await AsyncStorage.setItem('connectionMode', mode); controller.setConnectionMode(mode); },
     updateMessage: controller.updateMessage.bind(controller), regenerateResponse: controller.regenerateResponse.bind(controller),
     retryMessage: controller.retryMessage.bind(controller), editUserMessage: controller.editUserMessage.bind(controller),
