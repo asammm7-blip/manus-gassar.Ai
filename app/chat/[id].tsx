@@ -448,7 +448,15 @@ export default function ChatScreen() {
         },
       ]}
     >
-      {message.role === 'assistant' && message.generationStatus === 'pending' && attachmentProgress && (
+      <View style={[
+        styles.messageBubble,
+        message.role === 'user' ? styles.userBubble : styles.assistantBubble,
+        message.role === 'user' ? {
+          backgroundColor: '#4F46E5',
+          borderColor: '#6366F1',
+        } : undefined,
+      ]}>
+        {message.role === 'assistant' && message.generationStatus === 'pending' && attachmentProgress && (
         <View style={[styles.attachmentProgress, {
           width: '100%',
           maxWidth: '100%',
@@ -476,23 +484,16 @@ export default function ChatScreen() {
             {Math.round((attachmentProgress.current / Math.max(attachmentProgress.total, 1)) * 100)}%
           </Text>
         </View>
-      )}
-      {message.role === 'assistant' && (
+        )}
+        {message.role === 'assistant' && (
         <View style={styles.assistantMeta}>
           <View style={styles.assistantAvatar}>
             <MaterialIcons name="auto-awesome" size={13} color="#FFFFFF" />
           </View>
           <Text selectable style={[styles.assistantName, { color: isDark ? '#B9C7E8' : '#52627A', fontFamily: fontFamilyValue }]}>{message.modelName || state.activeModel?.name || 'Gassar.AI'}</Text>
         </View>
-      )}
-      <View style={[
-        styles.messageBubble,
-        message.role === 'user' ? styles.userBubble : styles.assistantBubble,
-        message.role === 'user' ? {
-          backgroundColor: '#4F46E5',
-          borderColor: '#6366F1',
-        } : undefined,
-      ]}>
+        )}
+
         {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
           <View style={styles.messageAttachments}>
             {message.attachments.map((attachment, attachmentIndex) => (
