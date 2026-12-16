@@ -266,9 +266,11 @@ export default function ModelSettingsScreen() {
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.muted }]}>مراقبة موارد الجهاز الحية</Text>
             <Text style={[styles.sectionDescription, { color: colors.muted }]}>
-              {deviceMemory?.totalBytes && deviceMemory.usedBytes != null ? `RAM الجهاز: ${(deviceMemory.usedBytes / 1073741824).toFixed(2)} / ${(deviceMemory.totalBytes / 1073741824).toFixed(2)} GB مستخدمة (${Math.round(deviceMemory.usedBytes / deviceMemory.totalBytes * 100)}%). هذه قراءة للجهاز ككل وليست ذاكرة التطبيق وحده.` : 'قياس RAM الحي غير متاح حالياً من Android أو من إصدار التطبيق الحالي.'}
+              {deviceMemory?.totalBytes && deviceMemory.usedBytes != null ? `RAM الجهاز: ${(deviceMemory.usedBytes / 1073741824).toFixed(2)} / ${(deviceMemory.totalBytes / 1073741824).toFixed(2)} GB مستخدمة (${Math.round(deviceMemory.usedBytes / deviceMemory.totalBytes * 100)}%)، والمتاح تقريباً ${((deviceMemory.totalBytes - deviceMemory.usedBytes) / 1073741824).toFixed(2)} GB (${Math.round((deviceMemory.totalBytes - deviceMemory.usedBytes) / deviceMemory.totalBytes * 100)}%). هذه قراءة للجهاز ككل وليست ذاكرة التطبيق وحده.` : 'قياس RAM الحي غير متاح حالياً من Android أو من إصدار التطبيق الحالي.'}
             </Text>
             <Text style={[styles.sectionDescription, { color: colors.muted }]}>GPU: لا توفر واجهة Android الحالية قياساً موحداً موثوقاً للذاكرة المتاحة لكل معالجات الرسوميات؛ لذلك لن نعرض نسبة GPU مختلقة. توافق الطبقات سيُتحقق منه عند تهيئة llama.cpp.</Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>النموذج: ${(activeModel?.size ?? 0) / 1073741824 > 0 ? ((activeModel?.size ?? 0) / 1073741824).toFixed(2) + ' GB على التخزين' : 'الحجم غير متاح'}. لا يكفي حجم الملف وحده لحساب احتياج KV Cache أو نسبة الذاكرة المطلوبة بدقة؛ تعتمد النتيجة على بنية النموذج ونوع KV. لذلك توافق القيم اليدوية يظل غير مؤكد حتى نجاح تهيئة المحرك.</Text>
+            <Text style={[styles.sectionDescription, { color: colors.muted }]}>الإعداد الحالي: سياق ${nCtx} رمز · طبقات GPU ${nGpuLayers < 0 ? 'تلقائي' : nGpuLayers === 0 ? 'CPU فقط' : nGpuLayers} · سقف الرد ${nPredict} رمز. ستُطبق تغييرات السياق والطبقات بعد إعادة التهيئة.</Text>
           </View>
         )}
         {activeModel?.source === 'local' && (
