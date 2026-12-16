@@ -107,6 +107,7 @@ describe('chat attachment persistence', () => {
     let id = 0;
     const copyGate = deferred<void>();
     const latePersistenceSettled = deferred<void>();
+    let latePersistenceResult: ChatAttachment[] | undefined;
     const generate = vi.fn(async () => 'should not run');
     const attachment: ChatAttachment = {
       type: 'image', name: 'photo.png',
@@ -119,6 +120,7 @@ describe('chat attachment persistence', () => {
       const result = !shouldCommit?.() ? items : items.map(item => ({
         ...item, data: { ...item.data, uri: 'file:///documents/gassar-attachments/late-copy.png' },
       }));
+      latePersistenceResult = result;
       latePersistenceSettled.resolve();
       return result;
     });
@@ -149,8 +151,8 @@ describe('chat attachment persistence', () => {
 
     copyGate.resolve();
     await latePersistenceSettled.promise;
-    expect(controller.getSnapshot().store.byId[conversationId].messages[0].attachments?.[0].data.uri)
-      .toBe('file:///cache/photo.png');
+    expect(controller.getSnapshot().store.byId[conversationId].messages).toHaveLength(0);
+    expect(latePersistenceResult?.[0].data.uri).toBe('file:///cache/photo.png');
   });
 
 });
