@@ -224,10 +224,11 @@ export class ChatController {
       if (assistant) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: assistant.id, patch: { generationStatus: 'cancelled' } });
       const user = conversation.messages.find(m => m.requestId === op.requestId && m.role === 'user');
       if (user) this.reduce({ type: 'patchMessage', id: op.conversationId, messageId: user.id, patch: { generationStatus: 'cancelled' } });
-      // Keep the request visible as pending while native inference is stopping.
-      // The operation lock remains held until the native completion settles;
-      // the UI must not advertise an idle composer before that point.
-      this.set({ phase: 'stopping', error: null });
+      // Clear the UI-facing pending marker immediately so the cancelled turn
+      // is no longer presented as an active response. Keep the private
+      // operation lock until native cancellation/completion settles; new sends
+      // remain refused while phase is stopping.
+      this.set({ pending: null, phase: 'stopping', error: null });
       void this.save().catch(() => undefined);
     }
     if (op.route === 'local' && this.deps.cancelLocal) {
