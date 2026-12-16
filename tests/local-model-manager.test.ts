@@ -38,7 +38,12 @@ describe('adaptive GGUF runtime profiles', () => {
     ]);
   });
 
-  it('keeps the selected automatic context size when reducing GPU offload', () => {\n    const profiles = buildLocalRuntimeProfiles({ modelBytes: 2 * 1024 * 1024 * 1024, totalMemoryBytes: 12 * 1024 * 1024 * 1024, usedMemoryBytes: 2 * 1024 * 1024 * 1024 });\n    expect(profiles.map((profile) => profile.n_ctx)).toEqual([4096, 4096, 4096]);\n  });\n\n  it('uses a conservative fallback when native memory telemetry is unavailable', () => {
+  it('keeps the selected automatic context size when reducing GPU offload', () => {
+    const profiles = buildLocalRuntimeProfiles({ modelBytes: 2 * 1024 * 1024 * 1024, totalMemoryBytes: 12 * 1024 * 1024 * 1024, usedMemoryBytes: 2 * 1024 * 1024 * 1024 });
+    expect(profiles.map((profile) => profile.n_ctx)).toEqual([4096, 4096, 4096]);
+  });
+
+  it('uses a conservative fallback when native memory telemetry is unavailable', () => {
     const profiles = buildLocalRuntimeProfiles({ modelBytes: 2 * 1024 * 1024 * 1024 });
 
     expect(profiles.at(-1)?.n_gpu_layers).toBe(0);
