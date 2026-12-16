@@ -327,7 +327,11 @@ export class ChatController {
               ? 'انتهت مهلة تحليل الصورة (5 دقائق). تحقق من توافق النموذج وملف mmproj ثم أعد المحاولة.'
               : 'انتهت مهلة توليد الرد. أعد المحاولة أو اختر نموذجاً آخر.');
             op.abort.abort();
-            if (op.route === 'local' && this.deps.cancelLocal) void this.deps.cancelLocal().catch(() => undefined);
+            if (op.route === 'local' && this.deps.cancelLocal) {
+              // A timeout is a cancellation too: retain the controller's
+              // admission lock until the native llama.rn completion settles.
+              op.stopPromise ??= this.deps.cancelLocal().catch(() => undefined);
+            }
             reject(abortError);
           }, generationTimeoutMs);
         }),
