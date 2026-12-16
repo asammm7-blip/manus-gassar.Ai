@@ -65,7 +65,7 @@ export function applyContextBudget(input: {
   inline: PreparedInlineAttachment[];
 }): BudgetedContext {
   const budget = getContextBudget(input.model, input.settings);
-  if (budget.inputChars < 1024) throw new Error('ميزانية خرج النموذج تستهلك نافذة السياق؛ خفّض nPredict ثم أعد المحاولة.');
+  if (budget.inputChars < 1024) throw new Error('ميزانية خرج النموذج تستهلك نافذة السياق؛ خفّض nPredict أو زد n_ctx ثم أعد المحاولة.');
   if (input.target.length > budget.targetChars) throw new Error(`رسالتك الحالية طويلة جداً لهذا النموذج (${input.target.length} محرفاً؛ الحد ${budget.targetChars}). اختصر الرسالة أو اختر نموذجاً آخر.`);
   const inlineTotal = input.inline.reduce((total, attachment) => total + inlineCost(attachment), 0);
   if (inlineTotal > budget.inlineChars) throw new Error(`المرفقات المضمنة تتجاوز ميزانية الطلب (${inlineTotal}؛ الحد ${budget.inlineChars}). أرسل ملفاً أصغر أو اختصر المرفقات.`);
