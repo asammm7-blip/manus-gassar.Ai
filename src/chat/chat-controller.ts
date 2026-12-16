@@ -21,6 +21,40 @@ export interface ChatDependencies { repository: ChatRepository; uuid(): string; 
 
 type GenerationOperation = { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud'; assistantId?: string; pacer?: StreamPacer; stopPromise?: Promise<void> };
 
+/**
+ * Attachment readers may be waiting on native file I/O that cannot itself be
+ * interrupted. Race preparation against AbortSignal and a bounded deadline so
+ * the chat operation can settle; the reader still checks the signal after I/O.
+ */
+function awaitAbortablePreparation<T>(task: Promise<T>, signal: AbortSignal, timeoutMs: number, onTimeout: () => void): Promise<T> {
+  if (signal.aborted) return Promise.reject(new Error('cancelled'));
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let abortListener: (() => void) | undefined;
+  let timedOut = false;
+  const abortPromise = new Promise<never>((_, reject) => {
+    abortListener = () => {
+      if (timedOut) return;
+      const error = new Error('cancelled');
+      error.name = 'AbortError';
+      reject(error);
+    };
+    signal.addEventListener('abort', abortListener, { once: true });
+  });
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => {
+      timedOut = true;
+      const error = new Error(`انتهت مهلة تجهيز المرفقات وسياق المحادثة بعد ${Math.ceil(timeoutMs / 1000)} ثانية. أعد المحاولة أو قلّل المرفقات.`);
+      error.name = 'TimeoutError';
+      reject(error);
+      onTimeout();
+    }, timeoutMs);
+  });
+  return Promise.race([task, abortPromise, timeoutPromise]).finally(() => {
+    if (timeout) clearTimeout(timeout);
+    if (abortListener) signal.removeEventListener('abort', abortListener);
+  });
+}
+
 const THOUGHT_BLOCK = /<(?:think|thinking|reasoning)>\s*([\s\S]*?)\s*<\/(?:think|thinking|reasoning)>/gi;
 const THOUGHT_OPEN = /<(?:think|thinking|reasoning)>\s*([\s\S]*)$/i;
 const CHANNEL_THOUGHT_OPEN = /<\|channel\s*>\s*thought|<\|channel\s*\|?\s*thought\s*>|<\|channel\s*thought>/i;
@@ -268,10 +302,14 @@ export class ChatController {
     const op: GenerationOperation = { requestId: this.deps.uuid(), conversationId: c.id, epoch: this.epoch, abort: new AbortController(), route: undefined };
     this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null, notice: null }); // synchronous before FIRST await
     let accepted = false;
+    let preparationTimedOut = false;
     const owns = () => this.operation === op && this.epoch === op.epoch && !!this.state.store.byId[c.id] && !op.abort.signal.aborted;
     try {
-      const request = await buildRequest({ mode: this.state.connectionMode, model: this.state.activeModel, settings: this.state.modelSettings, target,
-        before: c.messages.slice(0, index), reader: this.deps.reader, progress: input.progress, features: input.features, signal: op.abort.signal }); op.route = request.route;
+      const preparation = buildRequest({ mode: this.state.connectionMode, model: this.state.activeModel, settings: this.state.modelSettings, target,
+        before: c.messages.slice(0, index), reader: this.deps.reader, progress: input.progress, features: input.features, signal: op.abort.signal });
+      const request = await awaitAbortablePreparation(preparation, op.abort.signal,
+        this.state.modelSettings.contextPreparationTimeoutSeconds * 1000, () => { preparationTimedOut = true; op.abort.abort(); });
+      op.route = request.route;
       if (request.budgetWarnings.length && op.epoch === this.epoch) this.set({ notice: request.budgetWarnings.join(' ') });
       if (!owns()) return { status: 'cancelled', accepted: false, reason: 'ألغي الطلب قبل الإرسال.' };
       const originalAttachments = target.attachments;
@@ -375,7 +413,7 @@ export class ChatController {
         op.pacer.close();
         op.pacer = undefined;
       }
-      const cancelled = op.abort.signal.aborted || op.epoch !== this.epoch;
+      const cancelled = (op.abort.signal.aborted && !preparationTimedOut) || op.epoch !== this.epoch;
       const detail = error instanceof Error ? error.message : String(error);
       if (op.epoch === this.epoch && this.state.store.byId[c.id]) {
         if (accepted) {
