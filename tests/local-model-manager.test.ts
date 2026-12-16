@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { buildLocalRuntimeProfiles, hasRuntimeMemoryHeadroom } from '../lib/local-runtime-config';
 import { LocalModelOperationGate } from '../lib/local-model-operation-gate';
+import { removeModelRecordTransaction } from '../lib/model-delete-transaction';
 
 describe('adaptive GGUF runtime profiles', () => {
   it('uses bounded GPU layers and a CPU fallback on a capable device', () => {
@@ -91,5 +92,52 @@ describe('adaptive GGUF runtime profiles', () => {
     expect(gate.tryBeginGeneration()).toBeNull();
     releaseGeneration?.();
     expect(gate.tryBeginGeneration()).toBeTypeOf('function');
+  });
+});
+
+describe('GGUF model deletion transaction', () => {
+  it('restores the model registry and keeps owned files when persistence fails', async () => {
+    const first = { name: 'first' };
+    const target = { name: 'target' };
+    const last = { name: 'last' };
+    const models = new Map([['first', first], ['target', target], ['last', last]]);
+    const deleteOwnedFiles = vi.fn(async () => undefined);
+
+    await expect(removeModelRecordTransaction(
+      models,
+      'target',
+      async () => { throw new Error('storage unavailable'); },
+      deleteOwnedFiles,
+    )).rejects.toThrow('storage unavailable');
+
+    expect(Array.from(models.entries())).toEqual([['first', first], ['target', target], ['last', last]]);
+    expect(deleteOwnedFiles).not.toHaveBeenCalled();
+  });
+
+  it('persists registry removal before deleting only the removed model files', async () => {
+    const target = { path: 'app-owned/model.gguf' };
+    const models = new Map([['target', target], ['other', { path: 'other.gguf' }]]);
+    const events: string[] = [];
+
+    await expect(removeModelRecordTransaction(
+      models,
+      'target',
+      async () => { events.push('persist'); },
+      async (model) => { events.push(`delete:${model.path}`); },
+    )).resolves.toBe(true);
+
+    expect(events).toEqual(['persist', 'delete:app-owned/model.gguf']);
+    expect(models.has('target')).toBe(false);
+    expect(models.has('other')).toBe(true);
+  });
+
+  it('does not attempt file cleanup when the model record is absent', async () => {
+    const models = new Map<string, { path: string }>();
+    const persist = vi.fn(async () => undefined);
+    const deleteOwnedFiles = vi.fn(async () => undefined);
+
+    await expect(removeModelRecordTransaction(models, 'missing', persist, deleteOwnedFiles)).resolves.toBe(false);
+    expect(persist).not.toHaveBeenCalled();
+    expect(deleteOwnedFiles).not.toHaveBeenCalled();
   });
 });
