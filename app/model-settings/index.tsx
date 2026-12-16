@@ -262,7 +262,7 @@ export default function ModelSettingsScreen() {
       </LinearGradient>
 
       <ScrollView showsVerticalScrollIndicator={false}>
-        {activeModel?.source === 'local' && (
+        {Boolean(activeModel && activeModel.source !== 'cloud' && activeModel.source !== 'mock') && (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.muted }]}>مراقبة موارد الجهاز الحية</Text>
             <Text style={[styles.sectionDescription, { color: colors.muted }]}>
@@ -274,7 +274,7 @@ export default function ModelSettingsScreen() {
             <Text style={[styles.sectionDescription, { color: colors.muted }]}>الإعداد الحالي: سياق {nCtx} رمز · طبقات GPU {nGpuLayers < 0 ? 'تلقائي' : nGpuLayers === 0 ? 'CPU فقط' : nGpuLayers} · سقف الرد {nPredict} رمز. ستُطبق تغييرات السياق والطبقات بعد إعادة التهيئة.</Text>
           </View>
         )}
-        {activeModel?.source === 'local' && (
+        {Boolean(activeModel && activeModel.source !== 'cloud' && activeModel.source !== 'mock') && (
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.muted }]}>موارد التشغيل المحلي</Text>
           <Text style={[styles.sectionDescription, { color: colors.muted }]}>هذه القيم تُطبق عند تفعيل النموذج أو إعادة تهيئته. زيادة السياق والطبقات والرموز قد ترفع استهلاك الذاكرة والحرارة وتبطئ الجهاز أو تسبب فشل التحميل.</Text>
