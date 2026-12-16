@@ -18,6 +18,7 @@ import type { GgufContentPart } from '@/src/ml/gguf-runtime';
 import type { CloudProvider } from './cloud-model-service';
 import { buildLocalRuntimeProfiles, hasRuntimeMemoryHeadroom, type LocalRuntimeProfile } from './local-runtime-config';
 import { LocalModelOperationGate } from './local-model-operation-gate';
+import { removeModelRecordTransaction } from './model-delete-transaction';
 
 export interface LocalModel {
   id: string;
@@ -734,14 +735,29 @@ export class LocalModelManager {
       const cached = this.modelCache.get(modelId);
       if (cached) await this.releaseContext(cached.context);
       this.modelCache.delete(modelId);
-      if (this.isOwnedPersistentPath(model.multimodalProjector)) {
-        await FileSystem.deleteAsync(model.multimodalProjector, { idempotent: true });
-      }
-      if (this.isOwnedPersistentPath(model.path)) {
-        await FileSystem.deleteAsync(model.path, { idempotent: true });
-      }
-      this.models.delete(modelId);
-      await this.saveModelsToStorage();
+
+      // Commit the registry removal before deleting app-owned bytes. If
+      // persistence fails, restore the in-memory registry and keep every file
+      // intact so the model remains recoverable after the next app launch.
+      await removeModelRecordTransaction(
+        this.models,
+        modelId,
+        () => this.saveModelsToStorage(),
+        async (removedModel) => {
+          const cleanup = await Promise.allSettled([
+            ...(this.isOwnedPersistentPath(removedModel.multimodalProjector)
+              ? [FileSystem.deleteAsync(removedModel.multimodalProjector, { idempotent: true })]
+              : []),
+            ...(this.isOwnedPersistentPath(removedModel.path)
+              ? [FileSystem.deleteAsync(removedModel.path, { idempotent: true })]
+              : []),
+          ]);
+          const failures = cleanup.filter((result) => result.status === 'rejected');
+          if (failures.length) {
+            throw new Error('حُذف سجل النموذج، لكن تعذر تنظيف بعض الملفات المملوكة للتطبيق. يمكن إعادة محاولة التنظيف لاحقاً.');
+          }
+        },
+      );
     } finally { releaseOperation(); }
   }
 }
