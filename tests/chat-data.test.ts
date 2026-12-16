@@ -275,35 +275,27 @@ describe('production controller request ownership and branch semantics', () => {
     expect(s.c.getSnapshot().store.byId[a]).toBeUndefined(); expect(JSON.parse(s.values.get(dataKey('guest'))!).conversations).toEqual([]);
   });
   it('reports a local generation timeout as a failure while native stop is still settling', async () => {
-    const realSetTimeout = globalThis.setTimeout;
-    const timeoutSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation((handler: any, timeout?: number, ...args: any[]) =>
-      realSetTimeout(handler, timeout === 30_000 ? 1 : timeout, ...args));
-    try {
-      const m = memory();
-      const repo = new ChatRepository(m.storage);
-      const nativeStop = deferred<void>();
-      const generate = vi.fn(async () => await new Promise<string>(() => undefined));
-      const c = new ChatController({ repository: repo, uuid: () => 'local-timeout', generate: generate as any,
-        cancelLocal: () => nativeStop.promise });
-      await c.switchIdentity({ kind: 'guest' });
-      c.restoreModel(model, 'auto');
-      await c.updateModelSettings({ localGenerationTimeoutSeconds: 30 });
-      const conversationId = c.createNewConversation();
-      const pending = c.sendMessage('سؤال محلي');
-      await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
-      await vi.waitFor(() => expect(c.getSnapshot().phase).toBe('stopping'));
+    const m = memory();
+    const repo = new ChatRepository(m.storage);
+    const nativeStop = deferred<void>();
+    const generate = vi.fn(async () => await new Promise<string>(() => undefined));
+    const c = new ChatController({ repository: repo, uuid: () => 'local-timeout', generate: generate as any,
+      cancelLocal: () => nativeStop.promise, resolveGenerationTimeoutMs: () => 1 });
+    await c.switchIdentity({ kind: 'guest' });
+    c.restoreModel(model, 'auto');
+    const conversationId = c.createNewConversation();
+    const pending = c.sendMessage('سؤال محلي');
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(c.getSnapshot().phase).toBe('stopping'));
 
-      expect(c.getSnapshot().error).toContain('انتهت مهلة توليد الرد');
-      expect(c.getSnapshot().store.byId[conversationId].messages[1].generationStatus).toBe('failed');
-      expect((await c.sendMessage('طلب جديد')).status).toBe('refused');
+    expect(c.getSnapshot().error).toContain('انتهت مهلة توليد الرد');
+    expect(c.getSnapshot().store.byId[conversationId].messages[1].generationStatus).toBe('failed');
+    expect((await c.sendMessage('طلب جديد')).status).toBe('refused');
 
-      nativeStop.resolve();
-      await expect(pending).resolves.toMatchObject({ status: 'failed' });
-      expect(c.getSnapshot().phase).toBe('idle');
-      expect(c.getSnapshot().error).toContain('انتهت مهلة توليد الرد');
-    } finally {
-      timeoutSpy.mockRestore();
-    }
+    nativeStop.resolve();
+    await expect(pending).resolves.toMatchObject({ status: 'failed' });
+    expect(c.getSnapshot().phase).toBe('idle');
+    expect(c.getSnapshot().error).toContain('انتهت مهلة توليد الرد');
   });
 
   it('cancel holds the native admission lock until old completion settles', async () => {
