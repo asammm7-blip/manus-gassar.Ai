@@ -22,7 +22,7 @@ export type { SendResult } from '@/src/chat/chat-controller';
 function makeController() {
   const repository = new ChatRepository(AsyncStorage);
   const controller: ChatController = new ChatController({ repository, uuid: () => Crypto.randomUUID(),
-    activate: model => localModelManager.activateModel(model.id).then(() => undefined),
+    activate: (model, settings) => localModelManager.activateModel(model.id, { n_ctx: settings.nCtx, n_gpu_layers: settings.nGpuLayers }).then(() => undefined),
     deactivate: () => localModelManager.deactivateModel(),
     cancelLocal: () => localModelManager.stopGeneration(),
     persistAttachments: (attachments, shouldCommit) => persistAttachmentFiles(attachments, { fileSystem: FileSystem, idFactory: Crypto.randomUUID, shouldCommit }),
@@ -81,7 +81,7 @@ function makeController() {
           return await localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
             systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP,
             minP: s.minP, typicalP: s.typicalP, xtcThreshold: s.xtcThreshold, xtcProbability: s.xtcProbability,
-            penaltyRepeat: s.penaltyRepeat, penaltyLastN: s.penaltyLastN, nPredict: s.nPredict,
+            penaltyRepeat: s.penaltyRepeat, penaltyLastN: s.penaltyLastN, nPredict: s.nPredict, timeoutMs: s.localGenerationTimeoutSeconds * 1000,
             userContent,
             history,
             signal,
