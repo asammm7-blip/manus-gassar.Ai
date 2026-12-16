@@ -151,6 +151,7 @@ const PORTABLE_KDF_ITERATIONS = 150_000;
 const PORTABLE_SALT_BYTES = 16;
 const PORTABLE_NONCE_BYTES = 12;
 const PORTABLE_PASSWORD_MIN_LENGTH = 8;
+const MAX_ENCRYPTED_PORTABLE_BACKUP_BYTES = Math.ceil((MAX_PORTABLE_BACKUP_BYTES + 16) / 3) * 4 + 2048;
 function bytesToBase64(bytes: Uint8Array): string {
   if (typeof btoa !== 'function') throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
   let binary = '';
@@ -178,7 +179,7 @@ export function encryptPortableBackupArchive(archive: Uint8Array, password: stri
     format: PORTABLE_ENCRYPTED_FORMAT, version: 1, kdf: 'pbkdf2-sha256', iterations: PORTABLE_KDF_ITERATIONS,
     salt: bytesToBase64(salt), nonce: bytesToBase64(nonce), ciphertext: bytesToBase64(ciphertext),
   });
-  if (new TextEncoder().encode(result).byteLength > MAX_PORTABLE_BACKUP_BYTES + 2 * 1024 * 1024) {
+  if (new TextEncoder().encode(result).byteLength > MAX_ENCRYPTED_PORTABLE_BACKUP_BYTES) {
     throw new Error('حجم النسخة المحمولة المشفرة يتجاوز الحد المسموح.');
   }
   return result;
@@ -186,7 +187,7 @@ export function encryptPortableBackupArchive(archive: Uint8Array, password: stri
 /** Reject malformed/tampered envelopes before exposing the decrypted archive to ZIP parsing. */
 export function decryptPortableBackupArchive(text: string, password: string): Uint8Array {
   if (password.length < PORTABLE_PASSWORD_MIN_LENGTH) throw new Error('كلمة مرور النسخة الاحتياطية يجب أن تحتوي 8 أحرف على الأقل.');
-  if (new TextEncoder().encode(text).byteLength > MAX_PORTABLE_BACKUP_BYTES + 2 * 1024 * 1024) throw new Error('حجم النسخة المشفرة يتجاوز الحد المسموح.');
+  if (new TextEncoder().encode(text).byteLength > MAX_ENCRYPTED_PORTABLE_BACKUP_BYTES) throw new Error('حجم النسخة المشفرة يتجاوز الحد المسموح.');
   let envelope: { format: string; version: number; kdf: string; iterations: number; salt: string; nonce: string; ciphertext: string };
   try {
     envelope = JSON.parse(text);
