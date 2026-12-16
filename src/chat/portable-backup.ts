@@ -49,7 +49,7 @@ export function createPortableBackupArchive(data: DataEnvelope, sourceFiles: Por
   const validated = envelopeSchema.parse(data);
   const uriToId = new Map<string, string>();
   const filesById = new Map<string, PortableBackupFile>();
-  sourceFiles.forEach((file, index) => {
+  sourceFiles.forEach((file) => {
     if (!file.uri || uriToId.has(file.uri)) return;
     const id = `file-${String(uriToId.size + 1).padStart(6, '0')}`;
     uriToId.set(file.uri, id);
