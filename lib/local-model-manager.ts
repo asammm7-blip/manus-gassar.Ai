@@ -625,8 +625,10 @@ export class LocalModelManager {
   }
 
   private async releaseContext(context: GgufContext): Promise<void> {
-    await context.releaseMultimodal?.().catch(() => undefined);
-    await context.release().catch(() => undefined);
+    // Do not report the model as unloaded when native resource release fails.
+    // Preserve the active/cache references so the user can retry safely.
+    await context.releaseMultimodal?.();
+    await context.release();
   }
 
   private detectModelType(modelName: string): LocalModel['type'] {
