@@ -263,7 +263,7 @@ export default function ModelSettingsScreen() {
             />
           </View>
           <Text style={[styles.sectionDescription, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
-            هذه التعليمات تحدد سلوك النموذج وطريقة استجابته للأسئلة
+            تحدد شخصية النموذج وأسلوب الإجابة والقيود المطلوبة. التعليمات الطويلة تستهلك جزءاً من سياق المحادثة المتاح وقد تقلل مساحة تاريخ الحوار.
           </Text>
         </View>
 
@@ -275,7 +275,7 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="TEMPERATURE"
-            description="التحكم في عشوائية الإجابات (0=حتمي، 1=عشوائي)"
+            description="يتحكم في تنوع اختيار الكلمات. القيم المنخفضة أكثر ثباتاً، والمرتفعة أكثر تنوعاً وقد تزيد التشتت أو الأخطاء؛ ليس مقياساً لجودة النموذج."
             value={temperature}
             onValueChange={setTemperature}
             min={0}
@@ -285,7 +285,7 @@ export default function ModelSettingsScreen() {
 
           <SliderInput
             label="TOP P"
-            description="اختيار من أعلى الاحتمالات المتراكمة"
+            description="يحصر الاختيار في مجموعة احتمالات تراكمية. خفضه يجعل الإجابات أكثر تحفظاً، ورفعه يسمح بتنوع أكبر؛ التغيير الشديد قد يضعف الدقة."
             value={topP}
             onValueChange={setTopP}
             min={0}
@@ -296,7 +296,7 @@ export default function ModelSettingsScreen() {
           <IntegerInput
             label="TOP K"
             disabled={activeModel?.source === 'cloud'}
-            description="عدد الخيارات الأفضل المراعاة"
+            description="يحدد عدد الرموز المرشحة قبل الاختيار. قيمة صغيرة تقلل التنوع، والكبيرة قد تزيد التنوع وكلفة المعالجة؛ يعتمد دعمه على محرك النموذج."
             value={topK}
             onValueChange={setTopK}
             min={1}
@@ -306,7 +306,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="MIN P"
             disabled={activeModel?.source === 'cloud'}
-            description="الحد الأدنى لاحتمال الرمز بالنسبة للأعلى"
+            description="يستبعد الرموز ذات الاحتمال المنخفض مقارنة بأفضل رمز. القيم العالية قد تقطع خيارات مفيدة وتسبب إجابات جامدة."
             value={minP}
             onValueChange={setMinP}
             min={0}
@@ -325,7 +325,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="TYPICAL P"
             disabled={activeModel?.source === 'cloud'}
-            description="التنوع النموذجي للإجابات"
+            description="مرشح بديل لتشكيل توزيع الاحتمالات. قد يتعارض أثره مع مرشحات أخرى؛ اتركه قريباً من الافتراضي إذا لم تكن تختبر سلوكاً محدداً."
             value={typicalP}
             onValueChange={setTypicalP}
             min={0}
@@ -336,7 +336,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="XTC THRESHOLD"
             disabled={activeModel?.source === 'cloud'}
-            description="حد التنويع المتقاطع"
+            description="عتبة مرشح XTC لاستبعاد بعض الرموز المتكررة/المهيمنة. تغييره قد يجعل النص غير متوقع؛ لا يعمل وحده دون احتمال XTC أكبر من صفر."
             value={xtcThreshold}
             onValueChange={setXtcThreshold}
             min={0}
@@ -347,7 +347,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="XTC PROBABILITY"
             disabled={activeModel?.source === 'cloud'}
-            description="احتمال تطبيق مرشح XTC؛ صفر يعطله"
+            description="احتمال تشغيل مرشح XTC في كل خطوة. الصفر يعطله؛ رفعه يزيد تدخل المرشح وقد يضر اتساق الإجابة."
             value={xtcProbability}
             onValueChange={setXtcProbability}
             min={0}
@@ -358,7 +358,7 @@ export default function ModelSettingsScreen() {
           <SliderInput
             label="PENALTY REPEAT"
             disabled={activeModel?.source === 'cloud'}
-            description="عقوبة تكرار الكلمات"
+            description="تقلل تكرار الرموز السابقة. القيمة العالية جداً قد تمنع تكرار كلمات ضرورية أو تضعف المصطلحات المتخصصة."
             value={penaltyRepeat}
             onValueChange={setPenaltyRepeat}
             min={0}
@@ -369,7 +369,7 @@ export default function ModelSettingsScreen() {
           <IntegerInput
             label="PENALTY LAST_N"
             disabled={activeModel?.source === 'cloud'}
-            description="عدد الرموز الأخيرة المراعاة للعقوبة"
+            description="حجم نافذة التكرار. النافذة الكبيرة تقلل التكرار بعيد المدى لكنها تزيد الحساب وقد تؤثر في الصياغة."
             value={penaltyLastN}
             onValueChange={setPenaltyLastN}
             min={1}
@@ -378,7 +378,7 @@ export default function ModelSettingsScreen() {
 
           <IntegerInput
             label="N PREDICT"
-            description="عدد الرموز المتنبأ بها"
+            description="الحد الأعلى لطول الإجابة، وليس ضماناً لعدد الرموز الفعلي. زيادته تطيل الرد وتزيد وقت التوليد واستهلاك الذاكرة المؤقتة؛ اختر قيمة تناسب ذاكرة الجهاز."
             value={nPredict}
             onValueChange={setNPredict}
             min={1}
