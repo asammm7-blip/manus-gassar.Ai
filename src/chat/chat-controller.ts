@@ -317,7 +317,12 @@ export class ChatController {
       const originalAttachments = target.attachments;
       const shouldPersistAttachments = () => owns() && this.state.saveHistory && this.state.store.byId[c.id]?.retention !== 'temporary';
       if (target.attachments?.length && this.deps.persistAttachments && shouldPersistAttachments()) {
-        target.attachments = await this.deps.persistAttachments(target.attachments, shouldPersistAttachments);
+        target.attachments = await awaitAbortablePreparation(
+          this.deps.persistAttachments(target.attachments, shouldPersistAttachments),
+          op.abort.signal,
+          this.state.modelSettings.contextPreparationTimeoutSeconds * 1000,
+          () => { preparationTimedOut = true; op.abort.abort(); },
+        );
         if (!owns()) return { status: 'cancelled', accepted: false, reason: 'ألغي الطلب قبل حفظ المرفقات.' };
         if (!shouldPersistAttachments()) {
           target.attachments = originalAttachments;
