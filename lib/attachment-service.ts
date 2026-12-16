@@ -268,6 +268,7 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
 
 export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal): Promise<ExtractedAttachmentText[]> {
   const extracted: ExtractedAttachmentText[] = [];
+  let totalExtractedBytes = 0;
   const textAttachments = attachments.filter((attachment) => isDocumentExtractableMime(attachment.data.mimeType || '', attachment.name || attachment.data.name || ''));
   for (const [index, attachment] of textAttachments.entries()) {
     throwIfAttachmentAborted(signal);
@@ -289,6 +290,11 @@ export async function extractTextAttachments(attachments: ChatAttachment[], onPr
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
       continue;
     }
+    if (totalExtractedBytes + readableSize > MAX_TOTAL_ATTACHMENT_BYTES) {
+      onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+      throw new Error('إجمالي أحجام المستندات التي يجري استخراجها يتجاوز الحد المدعوم (64 MB). أرسل المستندات على دفعات.');
+    }
+    totalExtractedBytes += readableSize;
     throwIfAttachmentAborted(signal);
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     throwIfAttachmentAborted(signal);
