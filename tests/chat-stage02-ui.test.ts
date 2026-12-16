@@ -146,17 +146,19 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     expect(web?.props.accessibilityState).toEqual({ disabled: true, selected: false });
   });
   it('keeps attachment progress and model identity inside the assistant bubble before reasoning', () => {
+    m.slots[11] = { current: 1, total: 2, name: 'document.pdf', stage: 'reading' };
     const tree = render(ChatScreen);
-    const source = tree.find(node => node.type === ('FlatList' as any) && node.props.data?.some((item: any) => item.role === 'assistant'));
-    const assistantRow = nodes(source?.props.renderItem({ item: source.props.data[0] }));
-    const bubble = assistantRow.find(node => node.props?.style?.some?.((style: any) => style === undefined || style === undefined) === true);
-    const progressIndex = assistantRow.findIndex(node => node.props?.accessibilityLabel === 'تقدم تجهيز المرفق');
-    const modelIndex = assistantRow.findIndex(node => node.props?.accessibilityLabel === 'النموذج المستخدم في الرد');
-    const reasoningIndex = assistantRow.findIndex(node => node.type === ('ReasoningCodeBlock' as any));
+    const list = tree.find(node => node.type === ('FlatList' as any) && node.props.data?.some((item: any) => item.role === 'assistant'));
+    const assistantRow = nodes(list?.props.renderItem({ item: list.props.data[0] }));
+    const bubble = assistantRow.find(node => node.props?.accessibilityLabel === 'فقاعة رد المساعد');
+    const bubbleNodes = nodes(bubble);
+    const progressIndex = bubbleNodes.findIndex(node => node.props?.accessibilityLabel === 'تقدم تجهيز المرفق');
+    const modelIndex = bubbleNodes.findIndex(node => node.props?.accessibilityLabel === 'النموذج المستخدم في الرد');
+    const reasoningIndex = bubbleNodes.findIndex(node => node.type?.name === 'ReasoningCodeBlock');
     expect(progressIndex).toBeGreaterThanOrEqual(0);
     expect(modelIndex).toBeGreaterThan(progressIndex);
     expect(reasoningIndex).toBeGreaterThan(modelIndex);
-    expect(bubble).toBeUndefined();
+    expect(assistantRow.some(node => node.props?.accessibilityLabel === 'تقدم تجهيز المرفق')).toBe(false);
   });
   it('keeps response icon, model, connection, thinking, and web controls in one non-wrapping row', () => {
     const tree = render(ChatScreen);
