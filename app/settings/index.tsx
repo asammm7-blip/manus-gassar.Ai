@@ -29,12 +29,13 @@ import * as DocumentPicker from 'expo-document-picker';
 import { getAvailableTtsVoices, TTS_SETTINGS_KEYS, type TtsVoice } from '@/lib/tts-service';
 import { checkLocalSpeechRecognition, getSpeechEngineOption, openSpeechRecognitionSettings, openTextToSpeechSettings, SPEECH_ENGINE_OPTIONS, type LocalSpeechCheck } from '@/lib/speech-engine-service';
 import { deletePersona, getSelectedPersonaId, loadPersonas, savePersona, setSelectedPersonaId, type Persona } from '@/lib/person-prompts';
+import { decodeBase64String, encodeBase64Bytes } from '@/lib/portable-backup-files';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy, updateModelSettings, exportBackup, exportEncryptedBackup: createEncryptedBackup, importBackup, importEncryptedBackup: restoreEncryptedBackup } = useChatContext();
+  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy, updateModelSettings, exportBackup, importBackup, importEncryptedBackup: restoreEncryptedBackup, exportPortableBackup, exportEncryptedPortableBackup, importPortableBackup, importEncryptedPortableBackup } = useChatContext();
   const { fontScale, fontScaleFactor, fontFamily, setFontFamily, setFontScale } = useAppSettings();
   const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
@@ -215,9 +216,31 @@ export default function SettingsScreen() {
     }
   };
 
+  const sharePortableArchive = async (archive: Uint8Array) => {
+    // Keep the temporary export out of persistent documents storage when cache is available.
+    const root = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+    if (!root) throw new Error('التخزين غير متاح');
+    if (!(await Sharing.isAvailableAsync())) throw new Error('ميزة مشاركة الملفات غير متاحة على هذا الجهاز حالياً.');
+    const uri = `${root}gassar-portable-backup-${Date.now()}.zip`;
+    try {
+      await FileSystem.writeAsStringAsync(uri, encodeBase64Bytes(archive), { encoding: FileSystem.EncodingType.Base64 });
+      const info = await FileSystem.getInfoAsync(uri);
+      if (!info.exists || !info.size) throw new Error('لم يتم إنشاء أرشيف النسخة المحمولة بصورة سليمة.');
+      await Sharing.shareAsync(uri, { mimeType: 'application/zip', dialogTitle: 'مشاركة النسخة المحمولة مع المرفقات' });
+    } finally {
+      // Sharing resolves after the share sheet closes; remove the temporary archive on success or failure.
+      await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+    }
+  };
+
   const handleExportEncryptedBackup = async () => {
-    try { if (backupPassword.length < 8) throw new Error('كلمة المرور يجب أن تحتوي 8 أحرف على الأقل'); await shareBackupText(createEncryptedBackup(backupPassword), true); Alert.alert('تم التصدير', 'تم إنشاء النسخة الاحتياطية المشفرة. احتفظ بكلمة المرور؛ لا يمكن استعادتها من التطبيق.'); }
+    try { if (backupPassword.length < 8) throw new Error('كلمة المرور يجب أن تحتوي 8 أحرف على الأقل'); await shareBackupText(await exportEncryptedPortableBackup(backupPassword), true); Alert.alert('تم التصدير', 'تم إنشاء نسخة محمولة مشفرة تشمل ملفات المرفقات. احتفظ بكلمة المرور؛ لا يمكن استعادتها من التطبيق.'); }
     catch (error) { Alert.alert('تعذر التصدير', error instanceof Error ? error.message : 'تعذر إنشاء النسخة المشفرة.'); }
+  };
+
+  const handleExportPortableBackup = async () => {
+    try { await sharePortableArchive(await exportPortableBackup()); Alert.alert('تم التصدير', 'تم إنشاء نسخة محمولة تشمل ملفات المرفقات. هذه النسخة غير مشفرة؛ احفظها في مكان آمن.'); }
+    catch (error) { Alert.alert('تعذر التصدير', error instanceof Error ? error.message : 'تعذر إنشاء النسخة المحمولة.'); }
   };
 
   const handleExportLegacyBackup = async () => {
@@ -227,15 +250,26 @@ export default function SettingsScreen() {
 
   const handleImportBackup = async () => {
     try {
-      const picked = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
+      const picked = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'application/zip', 'application/octet-stream'], copyToCacheDirectory: true });
       if (picked.canceled || !picked.assets?.[0]?.uri) return;
-      const text = await FileSystem.readAsStringAsync(picked.assets[0].uri, { encoding: FileSystem.EncodingType.UTF8 });
+      const asset = picked.assets[0];
+      const isZip = asset.mimeType === 'application/zip' || asset.name?.toLowerCase().endsWith('.zip');
+      if (isZip) {
+        const encoded = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
+        const archive = decodeBase64String(encoded);
+        await importPortableBackup(archive, 'merge');
+      } else {
+      const text = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.UTF8 });
       const format = (() => { try { return (JSON.parse(text) as { format?: string }).format; } catch { return undefined; } })();
-      if (format === 'gassar-chat-backup-encrypted') {
+      if (format === 'gassar-chat-portable-backup-encrypted') {
+        if (backupPassword.length < 8) throw new Error('اكتب كلمة مرور النسخة المشفرة أولاً');
+        await importEncryptedPortableBackup(text, backupPassword, 'merge');
+      } else if (format === 'gassar-chat-backup-encrypted') {
         if (backupPassword.length < 8) throw new Error('اكتب كلمة مرور النسخة المشفرة أولاً');
         await restoreEncryptedBackup(text, backupPassword, 'merge');
       } else {
         await importBackup(text, 'merge');
+      }
       }
       Alert.alert('تم الاستيراد', 'تم دمج المحادثات دون حذف السجل الحالي.');
     } catch (error) { Alert.alert('تعذر الاستيراد', error instanceof Error ? error.message : 'الملف غير صالح أو كلمة المرور خاطئة.'); }
@@ -842,10 +876,11 @@ export default function SettingsScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>النسخ الاحتياطي والخصوصية</Text>
-            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تُشفّر النسخة محلياً ولا تُرسل إلى خادم. كلمة المرور لا تُحفظ داخل التطبيق؛ ستحتاجها عند الاستيراد.</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>النسخة المحمولة تشمل ملفات الصور والمستندات والمرفقات الفعلية. التشفير يتم محلياً؛ كلمة المرور لا تُحفظ داخل التطبيق وستحتاجها عند الاستعادة. لا تُرسل البيانات إلى خادم.</Text>
             <TextInput style={[styles.personaInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={backupPassword} onChangeText={setBackupPassword} placeholder="كلمة المرور (8 أحرف على الأقل)" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} secureTextEntry textAlign="right" />
             <TouchableOpacity style={styles.primaryModalButton} onPress={() => void handleExportEncryptedBackup()}><Text style={styles.primaryModalButtonText}>تصدير نسخة مشفرة ومشاركتها</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleImportBackup()}><MaterialIcons name="file-upload" size={18} color="#4285F4" /><Text style={styles.secondaryModalButtonText}>استيراد نسخة ودمجها</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleExportPortableBackup()}><MaterialIcons name="archive" size={18} color="#4285F4" /><Text style={styles.secondaryModalButtonText}>تصدير نسخة محمولة غير مشفرة مع المرفقات</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleImportBackup()}><MaterialIcons name="file-upload" size={18} color="#4285F4" /><Text style={styles.secondaryModalButtonText}>استيراد نسخة JSON أو ZIP ودمجها</Text></TouchableOpacity>
             <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleExportLegacyBackup()}><MaterialIcons name="description" size={18} color="#687076" /><Text style={[styles.secondaryModalButtonText, { color: '#687076' }]}>تصدير JSON غير مشفر للتوافق</Text></TouchableOpacity>
             <TouchableOpacity style={styles.modalClose} onPress={() => setShowBackupSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
           </View>

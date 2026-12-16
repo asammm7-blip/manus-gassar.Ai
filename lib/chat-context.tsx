@@ -11,6 +11,8 @@ import { ChatRepository, type DataIdentity } from '@/src/chat/chat-repository';
 import { ChatController } from '@/src/chat/chat-controller';
 import { selectConversations } from '@/src/chat/chat-data';
 import { exportBackup, exportEncryptedBackup, parseBackup, parseEncryptedBackup, previewBackup } from '@/src/chat/backup';
+import { createPortableBackupArchive, parsePortableBackupArchive, encryptPortableBackupArchive, decryptPortableBackupArchive } from '@/src/chat/portable-backup';
+import { collectPortableBackupFiles, persistPortableBackupFiles } from './portable-backup-files';
 import type { ConnectionMode } from '@/src/chat/connection-mode';
 import { formatWebContext, searchWeb } from './web-search-service';
 import { generateMockResponse } from './mock-model-service';
@@ -138,6 +140,21 @@ function useChatValue(controller: ChatController) {
     previewBackup,
     importBackup: async (text: string, mode: 'merge' | 'replace') => { await controller.importData(parseBackup(text).data, mode); },
     importEncryptedBackup: async (text: string, password: string, mode: 'merge' | 'replace') => { await controller.importData(parseEncryptedBackup(text, password).data, mode); },
+    exportPortableBackup: async () => { const data = controller.exportData(); const files = await collectPortableBackupFiles(data, FileSystem); return createPortableBackupArchive(data, files); },
+    exportEncryptedPortableBackup: async (password: string) => { const data = controller.exportData(); const files = await collectPortableBackupFiles(data, FileSystem); return encryptPortableBackupArchive(createPortableBackupArchive(data, files), password); },
+    importPortableBackup: async (archive: Uint8Array, mode: 'merge' | 'replace') => {
+      const parsed = parsePortableBackupArchive(archive); const materialized = await persistPortableBackupFiles(parsed, FileSystem);
+      try { await controller.importData(materialized.data, mode); }
+      catch (error) { await Promise.all(materialized.createdUris.map(uri => FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined))); throw error; }
+      await cleanupOrphanedAttachmentFiles({ fileSystem: FileSystem, storage: AsyncStorage, currentData: controller.exportData() });
+    },
+    importEncryptedPortableBackup: async (text: string, password: string, mode: 'merge' | 'replace') => {
+      const archive = decryptPortableBackupArchive(text, password);
+      const parsed = parsePortableBackupArchive(archive); const materialized = await persistPortableBackupFiles(parsed, FileSystem);
+      try { await controller.importData(materialized.data, mode); }
+      catch (error) { await Promise.all(materialized.createdUris.map(uri => FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined))); throw error; }
+      await cleanupOrphanedAttachmentFiles({ fileSystem: FileSystem, storage: AsyncStorage, currentData: controller.exportData() });
+    },
   }), [controller]);
   return { ...api, state: { ...snapshot, conversationsById: snapshot.store.byId, currentId: snapshot.store.currentId,
     conversations: Object.values(snapshot.store.byId), currentConversation: snapshot.store.currentId ? snapshot.store.byId[snapshot.store.currentId] : null,
