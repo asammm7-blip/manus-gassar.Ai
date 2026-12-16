@@ -7,9 +7,10 @@ vi.mock('expo-file-system/legacy', () => ({
   readAsStringAsync: fileSystem.readAsStringAsync,
 }));
 
-import { defaultAttachmentReader, snapshotAttachments } from '../src/chat/request-builder';
+import { buildRequest, defaultAttachmentReader, snapshotAttachments } from '../src/chat/request-builder';
 import type { LocalModel } from '../lib/local-model-manager';
 import type { ChatAttachment } from '../lib/attachment-service';
+import { DEFAULT_MODEL_SETTINGS } from '../src/chat/chat-data';
 
 const cloudVision: LocalModel = {
   id: 'gemini-test', name: 'Gemini test', path: '', size: 0, type: 'vision', isLoaded: true, isActive: true,
@@ -36,6 +37,36 @@ describe('request-builder shared actual attachment budget', () => {
 
     // Two documents and the first image are read; the second image is rejected before Base64 allocation.
     expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(3);
+  });
+
+  it('checks actual sizes of cached extracted documents before reusing their text snapshot', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 17 * 1024 * 1024 });
+    const attachments = Array.from({ length: 4 }, (_, index) => ({
+      type: 'file' as const,
+      name: `cached-${index}.txt`,
+      data: { uri: `file:///cached-${index}.txt`, name: `cached-${index}.txt`, mimeType: 'text/plain' },
+    }));
+    const target = { id: 'target', role: 'user' as const, content: 'اقرأ الملفات', timestamp: Date.now(), attachments,
+      attachmentSnapshot: { version: 1 as const, context: 'نص مستخرج محفوظ مسبقاً', inline: [] } };
+
+    await expect(buildRequest({ mode: 'online', model: cloudVision, settings: DEFAULT_MODEL_SETTINGS, target, before: [] }))
+      .rejects.toThrow('إجمالي أحجام المرفقات الفعلية في الطلب');
+    expect(fileSystem.getInfoAsync).toHaveBeenCalledTimes(4);
+  });
+
+  it('allows cached extracted documents whose verified actual aggregate is exactly 64 MB', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 16 * 1024 * 1024 });
+    const attachments = Array.from({ length: 4 }, (_, index) => ({
+      type: 'file' as const,
+      name: `cached-${index}.txt`,
+      data: { uri: `file:///cached-${index}.txt`, name: `cached-${index}.txt`, mimeType: 'text/plain' },
+    }));
+    const target = { id: 'target', role: 'user' as const, content: 'اقرأ الملفات', timestamp: Date.now(), attachments,
+      attachmentSnapshot: { version: 1 as const, context: 'نص مستخرج محفوظ مسبقاً', inline: [] } };
+
+    const request = await buildRequest({ mode: 'online', model: cloudVision, settings: DEFAULT_MODEL_SETTINGS, target, before: [] });
+    expect(request.prompt).toContain('نص مستخرج محفوظ مسبقاً');
+    expect(fileSystem.getInfoAsync).toHaveBeenCalledTimes(4);
   });
 
   it('accepts mixed documents and inline images whose actual aggregate is exactly 64 MB', async () => {
