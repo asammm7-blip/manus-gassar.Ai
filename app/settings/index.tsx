@@ -34,7 +34,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy, updateModelSettings, exportBackup, exportEncryptedBackup: createEncryptedBackup, importBackup, importEncryptedBackup: restoreEncryptedBackup, exportPortableBackup, exportEncryptedPortableBackup, importPortableBackup, importEncryptedPortableBackup } = useChatContext();
+  const { state, setConnectionMode, clearConversations, setSaveHistory: persistHistoryPolicy, updateModelSettings, exportBackup, importBackup, importEncryptedBackup: restoreEncryptedBackup, exportPortableBackup, exportEncryptedPortableBackup, importPortableBackup, importEncryptedPortableBackup } = useChatContext();
   const { fontScale, fontScaleFactor, fontFamily, setFontFamily, setFontScale } = useAppSettings();
   const { setColorScheme } = useThemeContext();
   const [isEditingName, setIsEditingName] = useState(false);
