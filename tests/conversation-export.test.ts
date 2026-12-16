@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { conversationToDocxBase64, conversationToHtml, conversationToJson, conversationToMarkdown } from '@/src/chat/conversation-export';
+import { assertConversationSharingAvailable } from '@/lib/conversation-export-service';
 import type { Conversation } from '@/src/chat/chat-data';
 
 const conversation: Conversation = {
@@ -11,6 +12,11 @@ const conversation: Conversation = {
 };
 
 describe('conversation export', () => {
+  it('rejects sharing when the platform sharing API is unavailable', () => {
+    expect(() => assertConversationSharingAvailable(false)).toThrow('مشاركة الملفات غير متاحة');
+    expect(() => assertConversationSharingAvailable(true)).not.toThrow();
+  });
+
   it('preserves Arabic text and reasoning in Markdown and JSON', () => {
     expect(conversationToMarkdown(conversation)).toContain('هذه فاتورة عربية');
     expect(conversationToMarkdown(conversation)).toContain('التفكير والاستدلال');
