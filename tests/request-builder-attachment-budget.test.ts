@@ -17,13 +17,13 @@ const cloudVision: LocalModel = {
   capabilities: { vision: true, thinking: false, tools: false, embeddings: false },
 };
 
-function mixedAttachments(bytesPerFile: number): ChatAttachment[] {
+function mixedAttachments(): ChatAttachment[] {
   return [
     { type: 'file', name: 'first.txt', data: { uri: 'file:///first.txt', name: 'first.txt', mimeType: 'text/plain' } },
     { type: 'file', name: 'second.txt', data: { uri: 'file:///second.txt', name: 'second.txt', mimeType: 'text/plain' } },
     { type: 'image', name: 'first.png', data: { uri: 'file:///first.png', name: 'first.png', mimeType: 'image/png' } },
     { type: 'image', name: 'second.png', data: { uri: 'file:///second.png', name: 'second.png', mimeType: 'image/png' } },
-  ].map(attachment => ({ ...attachment, data: { ...attachment.data, size: undefined } })) as ChatAttachment[];
+  ] as ChatAttachment[];
 }
 
 describe('request-builder shared actual attachment budget', () => {
@@ -31,7 +31,7 @@ describe('request-builder shared actual attachment budget', () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 17 * 1024 * 1024 });
     fileSystem.readAsStringAsync.mockReset().mockResolvedValue(Buffer.from('نص').toString('base64'));
 
-    await expect(snapshotAttachments(mixedAttachments(17 * 1024 * 1024), 'cloud', cloudVision, defaultAttachmentReader))
+    await expect(snapshotAttachments(mixedAttachments(), 'cloud', cloudVision, defaultAttachmentReader))
       .rejects.toThrow('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB)');
 
     // Two documents and the first image are read; the second image is rejected before Base64 allocation.
@@ -42,7 +42,7 @@ describe('request-builder shared actual attachment budget', () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 16 * 1024 * 1024 });
     fileSystem.readAsStringAsync.mockReset().mockResolvedValue(Buffer.from('نص').toString('base64'));
 
-    const result = await snapshotAttachments(mixedAttachments(16 * 1024 * 1024), 'cloud', cloudVision, defaultAttachmentReader);
+    const result = await snapshotAttachments(mixedAttachments(), 'cloud', cloudVision, defaultAttachmentReader);
 
     expect(result.inline).toHaveLength(2);
     expect(result.context).toContain('first.txt');
