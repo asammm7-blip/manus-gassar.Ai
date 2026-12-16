@@ -1,11 +1,9 @@
 import { sha256 } from '@noble/hashes/sha2';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
-import { envelopeSchema } from './chat-repository';
-import type { DataEnvelope } from './chat-repository';
+import { envelopeSchema, type DataEnvelope } from './chat-repository';
 import { gcm } from '@noble/ciphers/aes';
 import { pbkdf2 } from '@noble/hashes/pbkdf2';
-import { sha256 as sha256Hash } from '@noble/hashes/sha2';
 import { getRandomBytes } from 'expo-crypto';
 type PortableManifest = {
   format: string;
@@ -233,7 +231,7 @@ function base64ToBytes(value: string): Uint8Array {
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
 function portableKey(password: string, salt: Uint8Array, iterations: number): Uint8Array {
-  return pbkdf2(sha256Hash, new TextEncoder().encode(password), salt, { c: iterations, dkLen: 32 });
+  return pbkdf2(sha256, new TextEncoder().encode(password), salt, { c: iterations, dkLen: 32 });
 }
 /** Password-protect the complete ZIP archive, including attachment bytes, with AES-256-GCM. */
 export function encryptPortableBackupArchive(archive: Uint8Array, password: string): string {
