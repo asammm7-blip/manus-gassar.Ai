@@ -1,4 +1,4 @@
-import { buildAttachmentContext, createAttachmentPreparationBudget, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentPreparationBudget, type AttachmentProgressCallback, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
+import { buildAttachmentContext, createAttachmentPreparationBudget, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentPreparationBudget, type AttachmentProgressCallback, MAX_TOTAL_ATTACHMENT_BYTES, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
 import { isDocumentExtractableMime } from '../../lib/document-extractor';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
@@ -11,6 +11,17 @@ export interface AttachmentReader {
   extract: typeof extractTextAttachments; inline: typeof prepareInlineAttachments;
 }
 export const defaultAttachmentReader: AttachmentReader = { extract: extractTextAttachments, inline: prepareInlineAttachments };
+
+function reserveCachedInlineSnapshot(snapshot: AttachmentSnapshot, budget: AttachmentPreparationBudget): void {
+  for (const attachment of snapshot.inline) {
+    const padding = attachment.base64.endsWith('==') ? 2 : attachment.base64.endsWith('=') ? 1 : 0;
+    const actualBytes = Math.max(0, Math.floor(attachment.base64.length * 3 / 4) - padding);
+    if (budget.totalBytes + actualBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+      throw new Error('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB). أرسل المرفقات على دفعات.');
+    }
+    budget.totalBytes += actualBytes;
+  }
+}
 export function resolveRoute(mode: ConnectionMode, model: LocalModel | null): 'local' | 'cloud' {
   if (!model) throw new Error('يرجى اختيار نموذج أولاً؛ المسودة محفوظة.');
   const cloud = model.source === 'cloud';
@@ -80,6 +91,7 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
         throw new Error('إرسال الفيديو المباشر غير مدعوم في المسار المحلي حالياً؛ أعد اختيار المرفق أو استخدم مزوداً يدعم الفيديو.');
       if (route === 'cloud' && inline.some(a => (a.type === 'audio' || a.type === 'video') && model.provider !== 'gemini'))
         throw new Error('المزود السحابي الحالي لا يدعم مصدر الصوت/الفيديو المحفوظ؛ استخدم Gemini أو أعد اختيار المرفق.');
+      reserveCachedInlineSnapshot(m.attachmentSnapshot, attachmentBudget);
       return m.attachmentSnapshot;
     }
     return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal, attachmentBudget);
