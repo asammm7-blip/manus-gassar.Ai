@@ -637,10 +637,12 @@ export default function LocalServerScreen() {
               colors={colors}
             />
             <View style={styles.settingRow}>
-              <Text style={[styles.settingTitle, { color: colors.foreground }]}>
-                الوصول عبر الشبكة المحلية
-              </Text>
-              <Text style={[styles.settingHint, { color: colors.muted }]}>يسمح للأجهزة الأخرى على الشبكة بالاتصال بالهاتف. يزيد سطح التعرض؛ استخدم شبكة موثوقة واترك مصادقة Bearer مفعلة.</Text>
+              <View style={styles.settingCopy}>
+                <Text style={[styles.settingTitle, { color: colors.foreground }]}>
+                  الوصول عبر الشبكة المحلية
+                </Text>
+                <Text style={[styles.settingHint, { color: colors.muted }]}>يسمح للأجهزة الأخرى على الشبكة بالاتصال بالهاتف. يزيد سطح التعرض؛ استخدم شبكة موثوقة واترك مصادقة Bearer مفعلة.</Text>
+              </View>
               <Switch
                 value={draft.bindHost === "0.0.0.0"}
                 onValueChange={(enabled) => {
@@ -660,7 +662,7 @@ export default function LocalServerScreen() {
                   مصادقة Bearer
                 </Text>
                 <Text style={[styles.settingHint, { color: colors.muted }]}>
-                  يطلب رمز API لكل طلب شبكي
+                  يطلب رمز API لكل طلب شبكي. لا تعطل المصادقة عند إتاحة الخادم عبر الشبكة؛ الرمز سرّ وصول ويجب عدم مشاركته علناً.
                 </Text>
               </View>
               <Switch
@@ -724,6 +726,7 @@ export default function LocalServerScreen() {
                   >
                     نافذة حالة عائمة فوق التطبيقات
                   </Text>
+                  <Text style={[styles.settingHint, { color: colors.muted }]}>تعرض حالة الخادم فوق التطبيقات الأخرى. تتطلب إذن الظهور فوق التطبيقات وقد تغطي أجزاء من الواجهة؛ لا تمنح الإذن إلا إذا احتجت هذه النافذة.</Text>
                   <Switch
                     value={draft.overlayEnabled}
                     onValueChange={(enabled) =>
