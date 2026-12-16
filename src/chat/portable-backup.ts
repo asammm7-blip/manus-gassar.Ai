@@ -2,15 +2,7 @@ import { sha256 } from '@noble/hashes/sha2';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
 import { envelopeSchema } from './chat-repository';
-type PortableMessage = {
-  attachments?: Array<{ type: string; name?: string; data: { uri?: string; name?: string; mimeType?: string; [key: string]: any }; [key: string]: any }>;
-  [key: string]: any;
-};
-type DataEnvelope = {
-  version: 2;
-  conversations: Array<{ messages: PortableMessage[]; branches?: Array<{ messages: PortableMessage[]; [key: string]: any }>; [key: string]: any }>;
-  modelSettings: Record<string, any>;
-};
+type DataEnvelope = any;
 
 export const PORTABLE_BACKUP_FORMAT = 'gassar-chat-portable-backup' as const;
 export const PORTABLE_BACKUP_VERSION = 1;
@@ -41,9 +33,9 @@ function hex(bytes: Uint8Array): string {
   return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
 }
 function mapMessages(messages: DataEnvelope['conversations'][number]['messages'], uriToId: Map<string, string>) {
-  return messages.map(message => ({
+  return messages.map((message: any) => ({
     ...message,
-    attachments: message.attachments?.map(attachment => {
+    attachments: message.attachments?.map((attachment: any) => {
       const uri = attachment.data.uri;
       if (!uri || attachment.type === 'link') return attachment;
       const id = uriToId.get(uri);
@@ -67,7 +59,7 @@ export function createPortableBackupArchive(data: DataEnvelope, sourceFiles: Por
   const conversations = validated.conversations.map(conversation => ({
     ...conversation,
     messages: mapMessages(conversation.messages, uriToId),
-    branches: conversation.branches?.map(branch => ({ ...branch, messages: mapMessages(branch.messages, uriToId) })),
+    branches: conversation.branches?.map((branch: any) => ({ ...branch, messages: mapMessages(branch.messages, uriToId) })),
   }));
   const files = Array.from(filesById, ([id, file]) => ({
     id, path: `attachments/${id}`, name: file.name.slice(0, 1024), mimeType: file.mimeType.slice(0, 256),
@@ -173,16 +165,16 @@ export function parsePortableBackupArchive(archive: Uint8Array): RestoredPortabl
   };
   for (const conversation of manifest.data.conversations) {
     verifyMessages(conversation.messages);
-    conversation.branches?.forEach(branch => verifyMessages(branch.messages));
+    conversation.branches?.forEach((branch: any) => verifyMessages(branch.messages));
   }
   return { data: manifest.data, files };
 }
 
 /** Replace archive-only references after files have been copied into app-owned storage. */
 export function resolvePortableAttachmentUris(data: DataEnvelope, idToUri: Map<string, string>): DataEnvelope {
-  const resolveMessages = (messages: DataEnvelope['conversations'][number]['messages']) => messages.map(message => ({
+  const resolveMessages = (messages: DataEnvelope['conversations'][number]['messages']) => messages.map((message: any) => ({
     ...message,
-    attachments: message.attachments?.map(attachment => {
+    attachments: message.attachments?.map((attachment: any) => {
       const uri = attachment.data.uri;
       if (!uri?.startsWith(URI_PREFIX)) return attachment;
       const resolved = idToUri.get(uri.slice(URI_PREFIX.length));
@@ -192,10 +184,10 @@ export function resolvePortableAttachmentUris(data: DataEnvelope, idToUri: Map<s
   }));
   return {
     ...data,
-    conversations: data.conversations.map(conversation => ({
+    conversations: data.conversations.map((conversation: any) => ({
       ...conversation,
       messages: resolveMessages(conversation.messages),
-      branches: conversation.branches?.map(branch => ({ ...branch, messages: resolveMessages(branch.messages) })),
+      branches: conversation.branches?.map((branch: any) => ({ ...branch, messages: resolveMessages(branch.messages) })),
     })),
   };
 }
