@@ -181,6 +181,27 @@ describe('production identity and owned deletion', () => {
   });
 });
 describe('production controller additional async ownership edges', () => {
+  it('local GGUF generation is not cancelled by the short cloud deadline', async () => {
+    vi.useFakeTimers();
+    const gate = deferred<string>();
+    const repo = new ChatRepository(mocked.storage);
+    const c = new ChatController({
+      repository: repo,
+      uuid: (() => { let n = 0; return () => `long-local-${++n}`; })(),
+      generate: () => gate.promise,
+    });
+    await c.switchIdentity({ kind: 'guest' });
+    c.restoreModel(model, 'local');
+    const conversationId = c.createNewConversation();
+    const pending = c.sendMessage('اشرح بالتفصيل');
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(90_001);
+    expect(c.getSnapshot().pending?.conversationId).toBe(conversationId);
+    expect(c.getSnapshot().phase).toBe('thinking');
+    gate.resolve('اكتمل الرد الطويل');
+    await expect(pending).resolves.toMatchObject({ status: 'complete' });
+  });
+
   it('cancellation marks the assistant incomplete immediately without waiting for a stuck generator', async () => {
     const gate = deferred<string>();
     const repo = new ChatRepository(mocked.storage);
