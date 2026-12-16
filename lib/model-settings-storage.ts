@@ -5,6 +5,14 @@ const queues = new Map<string, Promise<unknown>>();
 const deleted = new Set<string>();
 const deletionGeneration = new Map<string, number>();
 const completedDeletionGeneration = new Map<string, number>();
+function parseStoredSettings(raw: string): ModelSettings {
+  const parsed = JSON.parse(raw) as Partial<ModelSettings>;
+  // Older builds had no context-size setting. Preserve their requested output
+  // length by reserving roughly twice that many tokens for input + output.
+  const legacyPredict = Number.isInteger(parsed.nPredict) ? Number(parsed.nPredict) : DEFAULT_MODEL_SETTINGS.nPredict;
+  const nCtx = Number.isInteger(parsed.nCtx) ? Number(parsed.nCtx) : Math.max(1536, Math.min(32768, legacyPredict * 2));
+  return modelSettingsSchema.parse({ ...DEFAULT_MODEL_SETTINGS, ...parsed, nCtx });
+}
 function serial<T>(namespace: string, operation: () => Promise<T>): Promise<T> {
   const task = (queues.get(namespace) ?? Promise.resolve()).catch(() => undefined).then(operation);
   queues.set(namespace, task); return task;
@@ -20,11 +28,11 @@ export function getModelSettings(modelId: string, namespace = 'guest'): Promise<
   return serial(namespace, async () => {
     if (deleted.has(namespace)) throw new Error('نطاق الإعدادات محذوف');
     const current = await AsyncStorage.getItem(keyFor(modelId, namespace));
-    if (current) return modelSettingsSchema.parse({ ...DEFAULT_MODEL_SETTINGS, ...JSON.parse(current) });
+    if (current) return parseStoredSettings(current);
     // Legacy unowned settings are available to guest only; retain the originals for rollback.
     if (namespace === 'guest') {
       const legacy = await AsyncStorage.getItem(`gassar_model_settings_${modelId}`) ?? await AsyncStorage.getItem('modelSettings');
-      if (legacy) return modelSettingsSchema.parse({ ...DEFAULT_MODEL_SETTINGS, ...JSON.parse(legacy) });
+      if (legacy) return parseStoredSettings(legacy);
     }
     return getDefaultSettings();
   });
