@@ -58,7 +58,7 @@ describe('portable attachment backup archive', () => {
       { uri: 'file:///private/photo.png', name: 'photo.png', mimeType: 'image/png', bytes: new Uint8Array([5, 6, 7]) },
     ]);
     const compressed = zipSync(unzipSync(archive), { level: 9 });
-    expect(() => parsePortableBackupArchive(compressed)).toThrow('الأرشيف المضغوط');
+    expect(() => parsePortableBackupArchive(compressed)).toThrow('ملف النسخة المحمولة تالف');
   });
 
   it('rejects missing source files rather than creating a partial backup', () => {
