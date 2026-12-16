@@ -99,6 +99,18 @@ describe('attachment-service', () => {
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
   });
 
+  it('rejects an inline attachment aggregate before reading the file that crosses the budget', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 17 * 1024 * 1024 });
+    fileSystem.readAsStringAsync.mockReset().mockResolvedValue('aW1hZ2U=');
+    const attachments = Array.from({ length: 4 }, (_, index) => ({
+      type: 'image' as const,
+      data: { uri: `file:///image-${index}.png`, name: `image-${index}.png`, mimeType: 'image/png' },
+    }));
+
+    await expect(prepareInlineAttachments(attachments)).rejects.toThrow('إجمالي أحجام المرفقات الفعلية');
+    expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(3);
+  });
+
   it('skips files with unknown size rather than loading unbounded Base64', async () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true });
     fileSystem.readAsStringAsync.mockReset();
@@ -159,7 +171,7 @@ describe('attachment-service', () => {
       data: { uri: `file:///document-${index}.txt`, name: `document-${index}.txt`, mimeType: 'text/plain' },
     }));
 
-    await expect(extractTextAttachments(attachments)).rejects.toThrow('إجمالي أحجام المستندات الفعلية يتجاوز الحد المدعوم (64 MB)');
+    await expect(extractTextAttachments(attachments)).rejects.toThrow('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB)');
     expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(3);
   });
 
