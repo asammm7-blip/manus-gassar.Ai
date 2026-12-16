@@ -1,13 +1,5 @@
 import { MAX_PORTABLE_BACKUP_BYTES, resolvePortableAttachmentUris } from '@/src/chat/portable-backup';
-type PortableMessage = {
-  attachments?: Array<{ type: string; name?: string; data: { uri?: string; name?: string; mimeType?: string; [key: string]: any }; [key: string]: any }>;
-  [key: string]: any;
-};
-type DataEnvelope = {
-  version: 2;
-  conversations: Array<{ messages: PortableMessage[]; branches?: Array<{ messages: PortableMessage[]; [key: string]: any }>; [key: string]: any }>;
-  modelSettings: Record<string, any>;
-};
+type DataEnvelope = any;
 type PortableBackupFile = { uri: string; name: string; mimeType: string; bytes: Uint8Array };
 type RestoredPortableBackup = { data: DataEnvelope; files: Array<{ id: string; name: string; mimeType: string; bytes: Uint8Array }> };
 
@@ -31,7 +23,7 @@ function attachmentUris(data: DataEnvelope): Map<string, { name: string; mimeTyp
   };
   for (const conversation of data.conversations) {
     scan(conversation.messages);
-    conversation.branches?.forEach(branch => scan(branch.messages));
+    conversation.branches?.forEach((branch: any) => scan(branch.messages));
   }
   return found;
 }
