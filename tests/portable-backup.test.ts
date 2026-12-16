@@ -77,17 +77,17 @@ describe('portable attachment backup archive', () => {
     ]);
     const fs = {
       documentDirectory: 'file:///app/',
-      getInfoAsync: async uri => ({ exists: files.has(uri), size: files.get(uri)?.byteLength }),
-      makeDirectoryAsync: async () => undefined,
-      readAsStringAsync: async uri => {
+      getInfoAsync: async (uri: string): Promise<{ exists: boolean; size?: number; isDirectory?: boolean }> => ({ exists: files.has(uri), size: files.get(uri)?.byteLength }),
+      makeDirectoryAsync: async (_uri: string, _options?: { intermediates?: boolean }): Promise<void> => undefined,
+      readAsStringAsync: async (uri: string, _options: { encoding: 'base64' }): Promise<string> => {
         const bytes = files.get(uri)!; let binary = '';
         for (const byte of bytes) binary += String.fromCharCode(byte);
         return btoa(binary);
       },
-      writeAsStringAsync: async (uri, value) => {
+      writeAsStringAsync: async (uri: string, value: string, _options: { encoding: 'base64' }): Promise<void> => {
         const binary = atob(value); files.set(uri, Uint8Array.from(binary, char => char.charCodeAt(0)));
       },
-      deleteAsync: async uri => { files.delete(uri); },
+      deleteAsync: async (uri: string, _options?: { idempotent?: boolean }): Promise<void> => { files.delete(uri); },
     };
     const sourceFiles = await collectPortableBackupFiles(data, fs);
     const archive = createPortableBackupArchive(data, sourceFiles);
