@@ -288,7 +288,9 @@ describe('production controller request ownership and branch semantics', () => {
     await c.updateModelSettings({ localGenerationTimeoutSeconds: 30 });
     const conversationId = c.createNewConversation();
     const pending = c.sendMessage('سؤال محلي');
-    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    // Let request preparation and the stream pacer advance before starting the deadline clock.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(generate).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(30_000);
     expect(c.getSnapshot().phase).toBe('stopping');
