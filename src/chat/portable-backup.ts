@@ -3,6 +3,13 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { z } from 'zod';
 import { envelopeSchema } from './chat-repository';
 type DataEnvelope = any;
+type PortableManifest = {
+  format: string;
+  version: number;
+  createdAt: string;
+  data: DataEnvelope;
+  files: Array<{ id: string; path: string; name: string; mimeType: string; size: number; sha256: string }>;
+};
 
 export const PORTABLE_BACKUP_FORMAT = 'gassar-chat-portable-backup' as const;
 export const PORTABLE_BACKUP_VERSION = 1;
@@ -137,7 +144,7 @@ export function parsePortableBackupArchive(archive: Uint8Array): RestoredPortabl
   let entries: Record<string, Uint8Array>;
   try { assertBoundedStoredZip(archive); entries = unzipSync(archive); } catch { throw new Error('ملف النسخة المحمولة تالف أو ليس أرشيف ZIP صالحاً.'); }
   if (!entries['manifest.json']) throw new Error('ملف النسخة المحمولة لا يحتوي على manifest.');
-  let manifest: any;
+  let manifest: PortableManifest;
   try { manifest = manifestSchema.parse(JSON.parse(strFromU8(entries['manifest.json']))); }
   catch { throw new Error('بيانات manifest في النسخة المحمولة غير صالحة.'); }
   const expectedPaths = new Set(['manifest.json', ...manifest.files.map(file => file.path)]);
