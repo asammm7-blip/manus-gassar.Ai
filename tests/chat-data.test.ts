@@ -24,9 +24,9 @@ function memory(initial: Record<string, string> = {}) {
   const storage: Storage = { getItem: vi.fn(async k => values.get(k) ?? null), setItem: vi.fn(async (k, v) => { values.set(k, v); }), removeItem: vi.fn(async k => { values.delete(k); }) };
   return { values, storage };
 }
-async function setup(generate: ChatDependencies['generate'] = vi.fn(async (_request: BuiltRequest, _signal: AbortSignal) => 'answer'), initial: Record<string, string> = {}) {
+async function setup(generate: ChatDependencies['generate'] = vi.fn(async (_request: BuiltRequest, _signal: AbortSignal) => 'answer'), initial: Record<string, string> = {}, extra: Partial<ChatDependencies> = {}) {
   const m = memory(initial); const repo = new ChatRepository(m.storage); let n = 0;
-  const c = new ChatController({ repository: repo, uuid: () => `uuid-${++n}`, generate }); await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto');
+  const c = new ChatController({ repository: repo, uuid: () => `uuid-${++n}`, generate, ...extra }); await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto');
   return { ...m, repo, c, generate: generate as any };
 }
 describe('production normalized reducer and selectors', () => {
@@ -274,6 +274,26 @@ describe('production controller request ownership and branch semantics', () => {
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.deleteConversation(a); gate.resolve('late'); await pending; await s.repo.flush();
     expect(s.c.getSnapshot().store.byId[a]).toBeUndefined(); expect(JSON.parse(s.values.get(dataKey('guest'))!).conversations).toEqual([]);
   });
+  it('reports a local generation timeout as a failure while native stop is still settling', async () => {
+    const nativeStop = deferred<void>();
+    const generate = vi.fn(async () => await new Promise<string>(() => undefined));
+    const s = await setup(generate, {}, { cancelLocal: () => nativeStop.promise, resolveGenerationTimeoutMs: () => 1 });
+    const c = s.c;
+    const conversationId = c.createNewConversation();
+    const pending = c.sendMessage('سؤال محلي');
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(c.getSnapshot().phase).toBe('stopping'));
+
+    expect(c.getSnapshot().error).toContain('انتهت مهلة توليد الرد');
+    expect(c.getSnapshot().store.byId[conversationId].messages[1].generationStatus).toBe('failed');
+    expect((await c.sendMessage('طلب جديد')).status).toBe('refused');
+
+    nativeStop.resolve();
+    await expect(pending).resolves.toMatchObject({ status: 'failed' });
+    expect(c.getSnapshot().phase).toBe('idle');
+    expect(c.getSnapshot().error).toContain('انتهت مهلة توليد الرد');
+  });
+
   it('cancel holds the native admission lock until old completion settles', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); const a = s.c.createNewConversation(); const pending = s.c.sendMessage('q');
     await vi.waitFor(() => expect(s.generate).toHaveBeenCalled()); await s.c.cancelGeneration();

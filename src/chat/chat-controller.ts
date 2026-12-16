@@ -16,6 +16,7 @@ export interface ChatDependencies { repository: ChatRepository; uuid(): string; 
   cancelLocal?(): Promise<void>; activate?(model: LocalModel, settings: ModelSettings): Promise<void>; deactivate?(): Promise<void>; reader?: AttachmentReader;
   persistAttachments?(attachments: ChatAttachment[], shouldCommit?: () => boolean): Promise<ChatAttachment[]>;
   cleanupAttachments?(currentData?: DataEnvelope): Promise<void>;
+  resolveGenerationTimeoutMs?(route: 'local' | 'cloud', hasImage: boolean, settings: ModelSettings): number;
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
 
@@ -303,6 +304,7 @@ export class ChatController {
     this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null, notice: null }); // synchronous before FIRST await
     let accepted = false;
     let preparationTimedOut = false;
+    let generationTimedOut = false;
     const owns = () => this.operation === op && this.epoch === op.epoch && !!this.state.store.byId[c.id] && !op.abort.signal.aborted;
     try {
       const preparation = buildRequest({ mode: this.state.connectionMode, model: this.state.activeModel, settings: this.state.modelSettings, target,
@@ -355,9 +357,13 @@ export class ChatController {
       // Local GGUF inference can spend a long time in prompt evaluation or
       // private reasoning before producing visible tokens. Do not apply the
       // short cloud-network deadline to on-device CPU/GPU generation.
-      const generationTimeoutMs = request.route === 'local'
+      const defaultGenerationTimeoutMs = request.route === 'local'
         ? request.settings.localGenerationTimeoutSeconds * 1000
         : hasImage ? 300_000 : 90_000;
+      const resolvedGenerationTimeoutMs = this.deps.resolveGenerationTimeoutMs?.(request.route, hasImage, request.settings);
+      const generationTimeoutMs = Number.isFinite(resolvedGenerationTimeoutMs) && (resolvedGenerationTimeoutMs ?? 0) > 0
+        ? resolvedGenerationTimeoutMs!
+        : defaultGenerationTimeoutMs;
       if (op.abort.signal.aborted) throw new Error('cancelled');
       let timeout: ReturnType<typeof setTimeout> | undefined;
       let abortListener: (() => void) | undefined;
@@ -373,6 +379,7 @@ export class ChatController {
         new Promise<never>((_, reject) => {
           timeout = setTimeout(() => {
             op.pacer?.flush();
+            generationTimedOut = true;
             abortError = new Error(hasImage
               ? 'انتهت مهلة تحليل الصورة (5 دقائق). تحقق من توافق النموذج وملف mmproj ثم أعد المحاولة.'
               : 'انتهت مهلة توليد الرد. أعد المحاولة أو اختر نموذجاً آخر.');
@@ -413,7 +420,7 @@ export class ChatController {
         op.pacer.close();
         op.pacer = undefined;
       }
-      const cancelled = (op.abort.signal.aborted && !preparationTimedOut) || op.epoch !== this.epoch;
+      const cancelled = (op.abort.signal.aborted && !preparationTimedOut && !generationTimedOut) || op.epoch !== this.epoch;
       const detail = error instanceof Error ? error.message : String(error);
       if (op.epoch === this.epoch && this.state.store.byId[c.id]) {
         if (accepted) {
@@ -422,7 +429,10 @@ export class ChatController {
           const assistant = current?.messages.find(message => message.role === 'assistant' && message.requestId === op.requestId);
           if (assistant) this.reduce({ type: 'patchMessage', id: c.id, messageId: assistant.id, patch: { generationStatus: cancelled ? 'cancelled' : 'failed' } });
         }
-        if (this.state.store.currentId === c.id) this.set({ phase: cancelled && op.route === 'local' && op.stopPromise ? 'stopping' : cancelled ? 'cancelled' : 'error', error: cancelled ? null : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.` });
+        if (this.state.store.currentId === c.id) this.set({
+          phase: op.route === 'local' && op.stopPromise ? 'stopping' : cancelled ? 'cancelled' : 'error',
+          error: cancelled ? null : generationTimedOut ? detail : `تعذر إرسال الرسالة أو حفظها: ${detail}. المسودة محفوظة لإعادة المحاولة دون تكرارها.`,
+        });
         if (accepted) await this.save().catch(() => undefined);
       }
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };
