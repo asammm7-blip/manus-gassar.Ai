@@ -37,6 +37,28 @@ export const MAX_INLINE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_TOTAL_ATTACHMENT_BYTES = 64 * 1024 * 1024;
 export const MAX_ATTACHMENT_TEXT_CHUNK_CHARS = 12_000;
 
+export interface AttachmentPreparationBudget {
+  totalBytes: number;
+  readonly byAttachment: WeakMap<ChatAttachment, number>;
+}
+
+export function createAttachmentPreparationBudget(): AttachmentPreparationBudget {
+  return { totalBytes: 0, byAttachment: new WeakMap<ChatAttachment, number>() };
+}
+
+function reserveAttachmentBytes(budget: AttachmentPreparationBudget, attachment: ChatAttachment, actualBytes: number): void {
+  const previous = budget.byAttachment.get(attachment);
+  if (previous !== undefined) {
+    if (previous !== actualBytes) throw new Error('تغير حجم المرفق أثناء التجهيز؛ أعد اختياره وحاول مجدداً.');
+    return;
+  }
+  if (budget.totalBytes + actualBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+    throw new Error('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB). أرسل المرفقات على دفعات.');
+  }
+  budget.totalBytes += actualBytes;
+  budget.byAttachment.set(attachment, actualBytes);
+}
+
 // Keep this allowlist aligned with document-extractor and request-builder.
 // Keep Office word-processing and presentation files here because they are
 // extracted locally before the request is sent to the active model.
@@ -215,9 +237,8 @@ function throwIfAttachmentAborted(signal?: AbortSignal): void {
   }
 }
 
-export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal): Promise<PreparedInlineAttachment[]> {
+export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal, budget: AttachmentPreparationBudget = createAttachmentPreparationBudget()): Promise<PreparedInlineAttachment[]> {
   const prepared: PreparedInlineAttachment[] = [];
-  let totalInlineBytes = 0;
   for (const [index, attachment] of attachments.entries()) {
     throwIfAttachmentAborted(signal);
     const name = attachment.name || attachment.data.name || 'مرفق';
@@ -245,14 +266,10 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       continue;
     }
     throwIfAttachmentAborted(signal);
+    try { reserveAttachmentBytes(budget, attachment, readableSize); }
+    catch (error) { onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' }); throw error; }
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     throwIfAttachmentAborted(signal);
-    const actualBytes = readableSize;
-    if (totalInlineBytes + actualBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
-      onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
-      throw new Error('إجمالي المرفقات المضمنة يتجاوز 64 MB؛ أرسل الملفات على دفعات.');
-    }
-    totalInlineBytes += actualBytes;
     const type = attachment.type === 'image' || attachment.type === 'camera'
       ? 'image'
       : attachment.type === 'audio'
@@ -266,9 +283,8 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
   return prepared;
 }
 
-export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal): Promise<ExtractedAttachmentText[]> {
+export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal, budget: AttachmentPreparationBudget = createAttachmentPreparationBudget()): Promise<ExtractedAttachmentText[]> {
   const extracted: ExtractedAttachmentText[] = [];
-  let totalDocumentBytes = 0;
   const textAttachments = attachments.filter((attachment) => isDocumentExtractableMime(attachment.data.mimeType || '', attachment.name || attachment.data.name || ''));
   for (const [index, attachment] of textAttachments.entries()) {
     throwIfAttachmentAborted(signal);
@@ -290,11 +306,8 @@ export async function extractTextAttachments(attachments: ChatAttachment[], onPr
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
       continue;
     }
-    if (totalDocumentBytes + readableSize > MAX_TOTAL_ATTACHMENT_BYTES) {
-      onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
-      throw new Error('إجمالي أحجام المستندات الفعلية يتجاوز الحد المدعوم (64 MB). أرسل المستندات على دفعات.');
-    }
-    totalDocumentBytes += readableSize;
+    try { reserveAttachmentBytes(budget, attachment, readableSize); }
+    catch (error) { onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' }); throw error; }
     throwIfAttachmentAborted(signal);
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     throwIfAttachmentAborted(signal);
