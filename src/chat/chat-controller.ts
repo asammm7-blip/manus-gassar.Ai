@@ -307,7 +307,12 @@ export class ChatController {
       await this.save();
       this.set({ phase: 'thinking' });
       const hasImage = request.snapshot.inline.some((attachment) => attachment.type === 'image');
-      const generationTimeoutMs = hasImage ? 300_000 : 90_000;
+      // Local GGUF inference can spend a long time in prompt evaluation or
+      // private reasoning before producing visible tokens. Do not apply the
+      // short cloud-network deadline to on-device CPU/GPU generation.
+      const generationTimeoutMs = request.route === 'local'
+        ? 900_000
+        : hasImage ? 300_000 : 90_000;
       if (op.abort.signal.aborted) throw new Error('cancelled');
       let timeout: ReturnType<typeof setTimeout> | undefined;
       let abortListener: (() => void) | undefined;
