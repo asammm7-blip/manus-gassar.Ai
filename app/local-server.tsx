@@ -619,6 +619,7 @@ export default function LocalServerScreen() {
             <Text style={[styles.label, { color: colors.muted }]}>
               منفذ الاستماع (1024–65535)
             </Text>
+            <Text style={[styles.settingHint, { color: colors.muted }]}>المنفذ الذي تستقبل عليه التطبيقات طلبات API. تغييره يتطلب إعادة تشغيل الخادم، ويجب أن يختلف عن منفذ لوحة التحكم.</Text>
             <TextInput
               value={settingsPort}
               onChangeText={setSettingsPort}
@@ -629,7 +630,7 @@ export default function LocalServerScreen() {
               ]}
             />
             <SettingNumber
-              label="منفذ لوحة التحكم"
+              label="منفذ لوحة التحكم"\n              description="منفذ HTTP منفصل لواجهة إدارة الخادم. يجب ألا يطابق منفذ API؛ تغييره يتطلب إيقاف الخادم ثم تشغيله مجدداً."
               value={draft.dashboardPort}
               onChange={(value) => setDraft({ ...draft, dashboardPort: value })}
               colors={colors}
@@ -638,6 +639,7 @@ export default function LocalServerScreen() {
               <Text style={[styles.settingTitle, { color: colors.foreground }]}>
                 الوصول عبر الشبكة المحلية
               </Text>
+              <Text style={[styles.settingHint, { color: colors.muted }]}>يسمح للأجهزة الأخرى على الشبكة بالاتصال بالهاتف. يزيد سطح التعرض؛ استخدم شبكة موثوقة واترك مصادقة Bearer مفعلة.</Text>
               <Switch
                 value={draft.bindHost === "0.0.0.0"}
                 onValueChange={(enabled) => {
@@ -668,7 +670,7 @@ export default function LocalServerScreen() {
               />
             </View>
             <SettingNumber
-              label="مهلة الاستدلال بالثواني (10–600)"
+              label="مهلة الاستدلال بالثواني (10–600)"\n              description="الحد الأقصى لانتظار طلب API. رفعه يناسب الاستدلال البطيء لكنه يبقي الاتصالات والموارد مشغولة مدة أطول؛ لا يوقف الطلبات يدوياً."
               value={draft.requestTimeoutMs / 1000}
               onChange={(value) =>
                 setDraft({ ...draft, requestTimeoutMs: value * 1000 })
@@ -676,7 +678,7 @@ export default function LocalServerScreen() {
               colors={colors}
             />
             <SettingNumber
-              label="حد الطلبات في الدقيقة (1–600)"
+              label="حد الطلبات في الدقيقة (1–600)"\n              description="يحد معدل الطلبات الواردة لحماية الهاتف من الضغط المتكرر. خفضه يقلل الحمل لكنه قد يرفض استخداماً مشروعاً كثيفاً."
               value={draft.maxRequestsPerMinute}
               onChange={(value) =>
                 setDraft({ ...draft, maxRequestsPerMinute: value })
@@ -684,7 +686,7 @@ export default function LocalServerScreen() {
               colors={colors}
             />
             <SettingNumber
-              label="الحد الأقصى للطلب بالـ MB (حتى 32)"
+              label="الحد الأقصى للطلب بالـ MB (حتى 32)"\n              description="أقصى حجم جسم HTTP بما فيه النصوص والمرفقات. رفعه يسمح بطلبات أكبر لكنه يزيد ضغط RAM واحتمال نفاد الذاكرة؛ لا ترفعه إلا عند الحاجة."
               value={draft.maxBodyBytes / 1048576}
               onChange={(value) =>
                 setDraft({
@@ -695,7 +697,7 @@ export default function LocalServerScreen() {
               colors={colors}
             />
             <SettingNumber
-              label="حد رموز الرد (1–4096)"
+              label="حد رموز الرد (1–4096)"\n              description="السقف الأعلى لرموز الاستجابة عبر API. زيادته قد تطيل الرد وتزيد وقت CPU/RAM؛ لا تتجاوز ما يدعمه النموذج وذاكرة الجهاز."
               value={draft.maxOutputTokens}
               onChange={(value) =>
                 setDraft({ ...draft, maxOutputTokens: value })
@@ -703,7 +705,7 @@ export default function LocalServerScreen() {
               colors={colors}
             />
             <SettingNumber
-              label="حرارة التوليد (0–2)"
+              label="حرارة التوليد (0–2)"\n              description="تتحكم في تنوع المخرجات. المنخفضة أكثر ثباتاً، والمرتفعة أكثر عشوائية وقد تقل الدقة؛ لا تزيد سرعة النموذج."
               value={draft.temperature}
               onChange={(value) => setDraft({ ...draft, temperature: value })}
               colors={colors}
