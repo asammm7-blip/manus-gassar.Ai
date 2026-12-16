@@ -1,8 +1,7 @@
 import { MAX_PORTABLE_BACKUP_BYTES, createPortableBackupArchive, parsePortableBackupArchive, resolvePortableAttachmentUris } from '@/src/chat/portable-backup';
-import { emptyEnvelope } from '@/src/chat/chat-repository';
-type DataEnvelope = ReturnType<typeof emptyEnvelope>;
-type PortableBackupFile = Parameters<typeof createPortableBackupArchive>[1][number];
-type RestoredPortableBackup = ReturnType<typeof parsePortableBackupArchive>;
+type DataEnvelope = any;
+type PortableBackupFile = { uri: string; name: string; mimeType: string; bytes: Uint8Array };
+type RestoredPortableBackup = { data: DataEnvelope; files: Array<{ id: string; name: string; mimeType: string; bytes: Uint8Array }> };
 
 export type PortableBackupFileSystem = {
   documentDirectory: string | null;
