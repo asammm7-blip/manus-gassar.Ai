@@ -43,7 +43,7 @@ function fromBase64(value: string): Uint8Array {
 function deriveKey(password: string, salt: Uint8Array, iterations: number): Uint8Array {
   return pbkdf2(sha256, new TextEncoder().encode(password), salt, { c: iterations, dkLen: 32 });
 }
-function assertBackupSize(text: string): void { if (byteLength(text) > MAX_BACKUP_BYTES) throw new Error('حجم بيانات النسخة الاحتياطية يتجاوز الحد الأقصى 64MB'); }
+function assertBackupSize(text: string): void { if (byteLength(text) > MAX_BACKUP_BYTES) throw new Error('حجم بيانات النسخة الاحتياطية يتجاوز الميزانية القصوى 64MB'); }
 function assertEncryptedBackupSize(text: string): void {
   if (byteLength(text) > MAX_ENCRYPTED_BACKUP_BYTES) throw new Error('حجم ملف النسخة المشفرة يتجاوز الحد المسموح');
 }
