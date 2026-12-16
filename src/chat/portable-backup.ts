@@ -211,22 +211,24 @@ const PORTABLE_NONCE_BYTES = 12;
 const PORTABLE_PASSWORD_MIN_LENGTH = 8;
 const MAX_ENCRYPTED_PORTABLE_BACKUP_BYTES = Math.ceil((MAX_PORTABLE_BACKUP_BYTES + 16) / 3) * 4 + 2048;
 function bytesToBase64(bytes: Uint8Array): string {
-  if (typeof btoa === 'function') {
+  const btoaFn = (globalThis as unknown as { btoa?: (value: string) => string }).btoa;
+  if (btoaFn) {
     let binary = '';
     for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
-    return btoa(binary);
+    return btoaFn(binary);
   }
-  const buffer = (globalThis as object & { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
+  const buffer = (globalThis as unknown as { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
   if (buffer) return buffer.from(bytes).toString('base64');
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
 function base64ToBytes(value: string): Uint8Array {
-  if (typeof atob === 'function') {
-    const binary = atob(value); const bytes = new Uint8Array(binary.length);
+  const atobFn = (globalThis as unknown as { atob?: (value: string) => string }).atob;
+  if (atobFn) {
+    const binary = atobFn(value); const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
   }
-  const buffer = (globalThis as object & { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
+  const buffer = (globalThis as unknown as { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
   if (buffer) return Uint8Array.from(buffer.from(value, 'base64'));
   throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
@@ -258,7 +260,7 @@ export function decryptPortableBackupArchive(text: string, password: string): Ui
     envelope = JSON.parse(text);
     if (envelope.format !== PORTABLE_ENCRYPTED_FORMAT || envelope.version !== 1 || envelope.kdf !== 'pbkdf2-sha256'
       || !Number.isInteger(envelope.iterations) || envelope.iterations < 100_000 || envelope.iterations > 1_000_000
-      || typeof envelope.salt !== 'string' || typeof envelope.nonce !== 'string' || typeof envelope.ciphertext !== 'string') throw new Error('invalid');
+      || Object.prototype.toString.call(envelope.salt) !== '[object String]' || Object.prototype.toString.call(envelope.nonce) !== '[object String]' || Object.prototype.toString.call(envelope.ciphertext) !== '[object String]') throw new Error('invalid');
   } catch { throw new Error('صيغة النسخة المحمولة المشفرة غير صالحة.'); }
   try {
     const archive = gcm(portableKey(password, base64ToBytes(envelope.salt), envelope.iterations), base64ToBytes(envelope.nonce)).decrypt(base64ToBytes(envelope.ciphertext));
