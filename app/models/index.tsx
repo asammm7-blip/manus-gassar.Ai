@@ -278,24 +278,26 @@ export default function ModelsScreen() {
           </TouchableOpacity>
         </View>
         {shouldOfferProjectorLink(item.source) ? (
-          <TouchableOpacity
-            style={{
-              marginTop: 8,
-              paddingVertical: 8,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: colors.primary,
-              backgroundColor: colors.background,
-            }}
-            onPress={() => handleLoadProjector(item as LocalModel)}
-          >
-            <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
-              {item.multimodalProjector ? 'تغيير ملف mmproj' : 'ربط ملف mmproj للصور'}
+          <>
+            <TouchableOpacity
+              style={{
+                marginTop: 8,
+                paddingVertical: 8,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: colors.primary,
+                backgroundColor: colors.background,
+              }}
+              onPress={() => handleLoadProjector(item as LocalModel)}
+            >
+              <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
+                {item.multimodalProjector ? 'تغيير ملف mmproj' : 'ربط ملف mmproj للصور'}
+              </Text>
+            </TouchableOpacity>
+            <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 5, textAlign: 'right' }}>
+              أسماء الملفات لا تثبت توافق الرؤية ولا تنفيه؛ اربط الملف الاختياري، وسيُتحقق من دعم النموذج عند التفعيل.
             </Text>
-          </TouchableOpacity>
-          <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 5, textAlign: 'right' }}>
-            أسماء الملفات لا تثبت توافق الرؤية ولا تنفيه؛ اربط الملف الاختياري، وسيُتحقق من دعم النموذج عند التفعيل.
-          </Text>
+          </>
         ) : null}
       </LinearGradient>
     </View>
