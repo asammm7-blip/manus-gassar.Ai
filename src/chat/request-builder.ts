@@ -61,7 +61,13 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
   if (options.signal?.aborted) throw new Error('cancelled');
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
   const materialize = async (m: Message): Promise<AttachmentSnapshot> => {
-    const snapshotNeedsRebuild = Boolean(m.attachmentSnapshot?.inline.some(a => !a.base64));
+    const snapshotNeedsRebuild = Boolean(m.attachmentSnapshot && (
+      m.attachmentSnapshot.inline.some(a => !a.base64)
+      // Text-only extracted documents have no inline binary. Persistence strips
+      // their extracted context too, so an empty snapshot must be rebuilt from
+      // the durable attachment URI rather than silently reusing empty context.
+      || (Boolean(m.attachments?.length) && !m.attachmentSnapshot.context && !m.attachmentSnapshot.inline.length)
+    ));
     if (m.attachmentSnapshot && !snapshotNeedsRebuild) {
       const inline = m.attachmentSnapshot.inline;
       if (route === 'local' && inline.some(a => a.type === 'file')) throw new Error('المستند الأصلي يحتاج مزوداً سحابياً داعماً أو استخراج نص محلياً.');
