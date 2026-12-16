@@ -24,8 +24,8 @@ export async function exportConversationFile(conversation: Conversation, format:
 }
 
 export async function shareConversationFile(conversation: Conversation, format: ConversationExportFormat): Promise<string> {
-  const uri = await exportConversationFile(conversation, format);
   assertConversationSharingAvailable(await Sharing.isAvailableAsync());
+  const uri = await exportConversationFile(conversation, format);
   await Sharing.shareAsync(uri, { mimeType: format === 'pdf' ? 'application/pdf' : format === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : format === 'json' ? 'application/json' : 'text/markdown', dialogTitle: 'مشاركة محادثة Gassar.AI' });
   return uri;
 }
