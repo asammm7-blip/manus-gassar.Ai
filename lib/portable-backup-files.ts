@@ -72,7 +72,7 @@ export async function persistPortableBackupFiles(
   backup: RestoredPortableBackup,
   fileSystem: PortableBackupFileSystem,
   idFactory: () => string = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
-): Promise<DataEnvelope> {
+): Promise<{ data: DataEnvelope; createdUris: string[] }> {
   const root = fileSystem.documentDirectory;
   if (!root) throw new Error('التخزين الدائم غير متاح لاستعادة المرفقات.');
   const directory = `${root}gassar-attachments/`;
@@ -91,7 +91,7 @@ export async function persistPortableBackupFiles(
       created.push(uri);
       idToUri.set(file.id, uri);
     }
-    return resolvePortableAttachmentUris(backup.data, idToUri);
+    return { data: resolvePortableAttachmentUris(backup.data, idToUri), createdUris: [...created] };
   } catch (error) {
     await Promise.all(created.map(uri => fileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined)));
     throw error;
