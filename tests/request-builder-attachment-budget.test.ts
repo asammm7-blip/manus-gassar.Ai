@@ -45,7 +45,7 @@ describe('request-builder shared actual attachment budget', () => {
       type: 'file' as const,
       name: `cached-${index}.txt`,
       data: { uri: `file:///cached-${index}.txt`, name: `cached-${index}.txt`, mimeType: 'text/plain' },
-    }));
+    })) as ChatAttachment[];
     const target = { id: 'target', role: 'user' as const, content: 'اقرأ الملفات', timestamp: Date.now(), attachments,
       attachmentSnapshot: { version: 1 as const, context: 'نص مستخرج محفوظ مسبقاً', inline: [] } };
 
