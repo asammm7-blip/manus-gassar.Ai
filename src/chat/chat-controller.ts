@@ -123,8 +123,11 @@ export class ChatController {
       const result = await this.deps.repository.hydrate(namespace); if (epoch !== this.epoch) return;
       const settings = active ? result.data.modelSettings[active.id] ?? await this.deps.readSettings?.(active.id, namespace) ?? DEFAULT_MODEL_SETTINGS : DEFAULT_MODEL_SETTINGS;
       if (epoch !== this.epoch) return;
+      const recoverInterruptedMessages = (messages: Message[]) => messages.map(message =>
+        message.generationStatus === 'pending' ? { ...message, generationStatus: 'failed' as const } : message);
       const conversations = result.data.conversations.map(c => ({ ...c, retention: result.saveHistory ? c.retention : 'temporary' as const,
-        messages: c.messages.map(m => m.generationStatus === 'pending' ? { ...m, generationStatus: 'failed' as const } : m) }));
+        messages: recoverInterruptedMessages(c.messages),
+        branches: c.branches?.map(branch => ({ ...branch, messages: recoverInterruptedMessages(branch.messages) })) }));
       this.set({ store: chatReducer(EMPTY_STORE, { type: 'hydrate', conversations }), settingsByModel: result.data.modelSettings,
         hydrated: true, modelSettings: modelSettingsSchema.parse(settings), saveHistory: result.saveHistory, warnings: result.warnings });
     } catch { if (epoch === this.epoch) this.set({ error: 'تعذر استعادة السجل؛ لم يتم تغييره. أعد المحاولة أو استرد نسخة صحيحة.' }); }
