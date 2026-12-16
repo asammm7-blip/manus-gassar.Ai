@@ -155,7 +155,7 @@ describe('production repository hydration and retention', () => {
   it('persists attachment metadata without binary Base64 payloads', async () => {
     const m = memory(); const repo = new ChatRepository(m.storage); await repo.hydrate('guest');
     const imageMessage: Message = { ...user(), attachments: [{ type: 'image', name: 'photo.png', data: { uri: 'file:///photo.png', mimeType: 'image/png', size: 4 } }], attachmentSnapshot: { version: 1, context: 'x'.repeat(2_100_000), inline: [{ type: 'image', name: 'photo.png', mimeType: 'image/png', base64: 'x'.repeat(30 * 1024 * 1024) }] } };
-    const branched = { ...conversation('image', [imageMessage]), branches: [{ id: 'branch-1', label: 'before edit', createdAt: 3, messages: [{ ...imageMessage, id: 'branch-user', attachmentSnapshot: { version: 1, context: 'branch context', inline: [{ type: 'image' as const, name: 'photo.png', mimeType: 'image/png', base64: 'branch-binary' }] } }] }] };
+    const branched = { ...conversation('image', [imageMessage]), branches: [{ id: 'branch-1', label: 'before edit', createdAt: 3, messages: [{ ...imageMessage, id: 'branch-user', attachmentSnapshot: { version: 1 as const, context: 'branch context', inline: [{ type: 'image' as const, name: 'photo.png', mimeType: 'image/png', base64: 'branch-binary' }] } }] }] };
     await repo.persist('guest', { ...emptyEnvelope(), conversations: [branched] }); await repo.flush();
     const saved = JSON.parse(m.values.get(dataKey('guest'))!); expect(saved.conversations[0].messages[0].attachmentSnapshot).toMatchObject({ context: '', inline: [{ base64: '' }] });
     expect(saved.conversations[0].messages[0].attachments[0].data.uri).toBe('file:///photo.png');
