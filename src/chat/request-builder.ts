@@ -1,4 +1,4 @@
-import { buildAttachmentContext, createAttachmentPreparationBudget, extractTextAttachments, prepareInlineAttachments, validateAttachments, type AttachmentPreparationBudget, type AttachmentProgressCallback, MAX_TOTAL_ATTACHMENT_BYTES, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
+import { buildAttachmentContext, createAttachmentPreparationBudget, extractTextAttachments, prepareInlineAttachments, reserveCachedAttachmentSources, validateAttachments, type AttachmentPreparationBudget, type AttachmentProgressCallback, MAX_TOTAL_ATTACHMENT_BYTES, type ChatAttachment, type PreparedInlineAttachment } from '../../lib/attachment-service';
 import { isDocumentExtractableMime } from '../../lib/document-extractor';
 import type { LocalModel } from '../../lib/local-model-manager';
 import type { ConnectionMode } from './connection-mode';
@@ -91,7 +91,8 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
         throw new Error('إرسال الفيديو المباشر غير مدعوم في المسار المحلي حالياً؛ أعد اختيار المرفق أو استخدم مزوداً يدعم الفيديو.');
       if (route === 'cloud' && inline.some(a => (a.type === 'audio' || a.type === 'video') && model.provider !== 'gemini'))
         throw new Error('المزود السحابي الحالي لا يدعم مصدر الصوت/الفيديو المحفوظ؛ استخدم Gemini أو أعد اختيار المرفق.');
-      reserveCachedInlineSnapshot(m.attachmentSnapshot, attachmentBudget);
+      if (m.attachments?.length) await reserveCachedAttachmentSources(m.attachments, attachmentBudget, options.signal);
+      else reserveCachedInlineSnapshot(m.attachmentSnapshot, attachmentBudget);
       return m.attachmentSnapshot;
     }
     return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal, attachmentBudget);
