@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyEnvelope } from '@/src/chat/chat-repository';
-import { collectPortableBackupFiles, persistPortableBackupFiles, type PortableBackupFileSystem } from '@/lib/portable-backup-files';
+import { collectPortableBackupFiles, persistPortableBackupFiles } from '@/lib/portable-backup-files';
+import type { PortableBackupFileSystem } from '@/lib/portable-backup-files';
 import {
   createPortableBackupArchive,
   parsePortableBackupArchive,
