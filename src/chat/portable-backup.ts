@@ -153,17 +153,24 @@ const PORTABLE_NONCE_BYTES = 12;
 const PORTABLE_PASSWORD_MIN_LENGTH = 8;
 const MAX_ENCRYPTED_PORTABLE_BACKUP_BYTES = Math.ceil((MAX_PORTABLE_BACKUP_BYTES + 16) / 3) * 4 + 2048;
 function bytesToBase64(bytes: Uint8Array): string {
-  if (typeof btoa !== 'function') throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
-  return btoa(binary);
+  if (typeof btoa === 'function') {
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+    return btoa(binary);
+  }
+  const buffer = (globalThis as typeof globalThis & { Buffer?: { from(value: Uint8Array): { toString(encoding: string): string } } }).Buffer;
+  if (buffer) return buffer.from(bytes).toString('base64');
+  throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
 function base64ToBytes(value: string): Uint8Array {
-  if (typeof atob !== 'function') throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
-  const binary = atob(value);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
+  if (typeof atob === 'function') {
+    const binary = atob(value); const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+  const buffer = (globalThis as typeof globalThis & { Buffer?: { from(value: string, encoding: string): Uint8Array } }).Buffer;
+  if (buffer) return Uint8Array.from(buffer.from(value, 'base64'));
+  throw new Error('ترميز Base64 غير متاح في بيئة التطبيق.');
 }
 function portableKey(password: string, salt: Uint8Array, iterations: number): Uint8Array {
   return pbkdf2(sha256Hash, new TextEncoder().encode(password), salt, { c: iterations, dkLen: 32 });
