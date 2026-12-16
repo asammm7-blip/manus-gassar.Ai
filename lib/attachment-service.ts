@@ -229,6 +229,19 @@ async function resolveReadableAttachmentSize(uri: string, declaredSize?: number)
   return undefined;
 }
 
+export async function reserveCachedAttachmentSources(attachments: ChatAttachment[], budget: AttachmentPreparationBudget, signal?: AbortSignal): Promise<void> {
+  for (const raw of attachments) {
+    throwIfAttachmentAborted(signal);
+    const attachment = normalizeAttachment(raw);
+    if (attachment.type === 'link') continue;
+    if (!attachment.data.uri) throw new Error(`تعذر التحقق من حجم المرفق «${attachment.name}» المحفوظ؛ أعد اختياره.`);
+    const actualBytes = await resolveReadableAttachmentSize(attachment.data.uri, attachment.data.size);
+    throwIfAttachmentAborted(signal);
+    if (actualBytes === undefined) throw new Error(`تعذر التحقق من حجم المرفق «${attachment.name}» المحفوظ؛ أعد اختياره.`);
+    reserveAttachmentBytes(budget, attachment, actualBytes);
+  }
+}
+
 function throwIfAttachmentAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     const error = new Error('تم إلغاء تجهيز المرفقات.');
