@@ -79,13 +79,63 @@ export function createPortableBackupArchive(data: DataEnvelope, sourceFiles: Por
   return archive;
 }
 
+/** Reject compressed ZIP entries before unzipSync can expand attacker-controlled data. Portable archives are emitted with STORE (no compression). */
+function assertBoundedStoredZip(archive: Uint8Array): void {
+  const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+  const minEocd = Math.max(0, archive.byteLength - 22 - 0xffff);
+  let eocd = -1;
+  for (let offset = archive.byteLength - 22; offset >= minEocd; offset--) {
+    if (view.getUint32(offset, true) === 0x06054b50) { eocd = offset; break; }
+  }
+  if (eocd < 0 || eocd + 22 > archive.byteLength) throw new Error('بنية ZIP غير صالحة.');
+  const disk = view.getUint16(eocd + 4, true);
+  const centralDisk = view.getUint16(eocd + 6, true);
+  const diskEntries = view.getUint16(eocd + 8, true);
+  const totalEntries = view.getUint16(eocd + 10, true);
+  const centralSize = view.getUint32(eocd + 12, true);
+  const centralOffset = view.getUint32(eocd + 16, true);
+  const commentLength = view.getUint16(eocd + 20, true);
+  if (disk !== 0 || centralDisk !== 0 || diskEntries !== totalEntries || totalEntries > 10001
+    || centralOffset + centralSize !== eocd || eocd + 22 + commentLength !== archive.byteLength
+    || totalEntries === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) {
+    throw new Error('بنية ZIP متعددة الأقراص أو ZIP64 أو غير صالحة.');
+  }
+  let cursor = centralOffset;
+  let expandedTotal = 0;
+  const names = new Set<string>();
+  for (let index = 0; index < totalEntries; index++) {
+    if (cursor + 46 > eocd || view.getUint32(cursor, true) !== 0x02014b50) throw new Error('فهرس ZIP غير صالح.');
+    const flags = view.getUint16(cursor + 8, true);
+    const method = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const entryCommentLength = view.getUint16(cursor + 32, true);
+    const recordLength = 46 + nameLength + extraLength + entryCommentLength;
+    if (cursor + recordLength > eocd || method !== 0 || (flags & 0x0009) !== 0
+      || compressedSize !== uncompressedSize || compressedSize === 0xffffffff || uncompressedSize === 0xffffffff) {
+      throw new Error('الأرشيف المضغوط أو غير المدعوم مرفوض لحماية الذاكرة.');
+    }
+    const nameBytes = archive.subarray(cursor + 46, cursor + 46 + nameLength);
+    let name = '';
+    for (const byte of nameBytes) name += String.fromCharCode(byte);
+    if (!name || names.has(name)) throw new Error('الأرشيف يحتوي على أسماء ملفات فارغة أو مكررة.');
+    names.add(name);
+    expandedTotal += uncompressedSize;
+    if (expandedTotal > MAX_PORTABLE_BACKUP_BYTES) throw new Error('إجمالي البيانات داخل الأرشيف يتجاوز 64 MB.');
+    cursor += recordLength;
+  }
+  if (cursor !== eocd || names.size !== totalEntries) throw new Error('فهرس ZIP غير مكتمل.');
+}
+
 /** Validate every archive entry, manifest reference, byte count and digest before returning import data. */
 export function parsePortableBackupArchive(archive: Uint8Array): RestoredPortableBackup {
   if (!(archive instanceof Uint8Array) || archive.byteLength === 0 || archive.byteLength > MAX_PORTABLE_BACKUP_BYTES) {
     throw new Error('حجم أو محتوى النسخة المحمولة غير صالح.');
   }
   let entries: Record<string, Uint8Array>;
-  try { entries = unzipSync(archive); } catch { throw new Error('ملف النسخة المحمولة تالف أو ليس أرشيف ZIP صالحاً.'); }
+  try { assertBoundedStoredZip(archive); entries = unzipSync(archive); } catch { throw new Error('ملف النسخة المحمولة تالف أو ليس أرشيف ZIP صالحاً.'); }
   if (!entries['manifest.json']) throw new Error('ملف النسخة المحمولة لا يحتوي على manifest.');
   let manifest: z.infer<typeof manifestSchema>;
   try { manifest = manifestSchema.parse(JSON.parse(strFromU8(entries['manifest.json']))); }
