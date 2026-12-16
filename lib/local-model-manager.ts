@@ -290,8 +290,8 @@ export class LocalModelManager {
     }
   }
 
-  async activateModel(modelId: string): Promise<void> {
-    const activation = this.activationQueue.then(() => this.activateModelInternal(modelId));
+  async activateModel(modelId: string, runtime?: { n_ctx?: number; n_gpu_layers?: number }): Promise<void> {
+    const activation = this.activationQueue.then(() => this.activateModelInternal(modelId, runtime));
     this.activationQueue = activation.catch(() => undefined);
     return activation;
   }
