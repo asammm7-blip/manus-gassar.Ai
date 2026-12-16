@@ -53,18 +53,22 @@ function makeController() {
           return path;
         };
         const asFileUri = (path: string) => path.startsWith('file://') ? path : `file://${path}`;
-        const makeContent = async (text: string, attachments?: { type: 'image' | 'file' | 'audio' | 'video'; name: string; mimeType: string; base64: string }[]) => {
+        const assertDeadline = (startedAt: number, timeoutMs: number, label: string) => {
+          if (Date.now() - startedAt > timeoutMs) throw new Error(`تجاوز ${label} المهلة المحددة؛ لم يبدأ الاستدلال. يمكنك زيادة المهلة أو تقليل حجم المرفقات/السياق.`);
+          if (signal.aborted) throw new Error('cancelled');
+        };
+        const makeContent = async (text: string, attachments?: { type: 'image' | 'file' | 'audio' | 'video'; name: string; mimeType: string; base64: string }[], deadline?: { startedAt: number; timeoutMs: number; label: string }) => {
           const images = (attachments ?? []).filter((attachment) => attachment.type === 'image');
           const audio = (attachments ?? []).filter((attachment) => attachment.type === 'audio');
           const unsupportedMedia = (attachments ?? []).some((attachment) => attachment.type === 'video' || attachment.type === 'file');
           if (unsupportedMedia) throw new Error('المرفق المحلي غير مدعوم مباشرة؛ أرسل صورة أو تفريغاً نصياً للمستند.');
           const parts: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } } | { type: 'input_audio'; input_audio: { format: 'wav' | 'mp3'; url: string } }> = [{ type: 'text', text }];
           for (const image of images) {
-            parts.push({ type: 'image_url', image_url: { url: asFileUri(await localMediaPath(image)) } });
+            parts.push({ type: 'image_url', image_url: { url: asFileUri(await localMediaPath(image)) } });\n            if (deadline) assertDeadline(deadline.startedAt, deadline.timeoutMs, deadline.label);
           }
           for (const item of audio) {
             const format = resolveLocalAudioFormat(item);
-            parts.push({ type: 'input_audio', input_audio: { format, url: asFileUri(await localMediaPath(item)) } });
+            parts.push({ type: 'input_audio', input_audio: { format, url: asFileUri(await localMediaPath(item)) } });\n            if (deadline) assertDeadline(deadline.startedAt, deadline.timeoutMs, deadline.label);
           }
           return parts.length > 1 ? parts : text;
         };
@@ -72,11 +76,14 @@ function makeController() {
           // Keep history preparation inside the cleanup scope: a later item may
           // fail validation or cancellation after earlier media files were written.
           const history = [] as { role: 'user' | 'assistant'; content: string | import('@/src/ml/gguf-runtime').GgufContentPart[] }[];
+          const contextStartedAt = Date.now();
           for (const item of request.history) {
             if (signal.aborted) throw new Error('cancelled');
-            history.push({ ...item, content: await makeContent(item.content, item.attachments) });
+            history.push({ ...item, content: await makeContent(item.content, item.attachments, { startedAt: Date.now(), timeoutMs: s.attachmentTimeoutSeconds * 1000, label: 'تجهيز المرفق' }) });
+            assertDeadline(contextStartedAt, s.contextPreparationTimeoutSeconds * 1000, 'تجهيز سياق المحادثة');
           }
-          const userContent = await makeContent(promptWithWeb, request.attachments);
+          const userContent = await makeContent(promptWithWeb, request.attachments, { startedAt: Date.now(), timeoutMs: s.attachmentTimeoutSeconds * 1000, label: 'تجهيز المرفق' });
+          assertDeadline(contextStartedAt, s.contextPreparationTimeoutSeconds * 1000, 'تجهيز سياق المحادثة');
           if (signal.aborted) throw new Error('cancelled');
           return await localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
             systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP,
