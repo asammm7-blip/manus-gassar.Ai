@@ -303,6 +303,7 @@ export class ChatController {
     this.operation = op; this.set({ pending: { requestId: op.requestId, conversationId: c.id }, phase: 'submitting', error: null, notice: null }); // synchronous before FIRST await
     let accepted = false;
     let preparationTimedOut = false;
+    let generationTimedOut = false;
     const owns = () => this.operation === op && this.epoch === op.epoch && !!this.state.store.byId[c.id] && !op.abort.signal.aborted;
     try {
       const preparation = buildRequest({ mode: this.state.connectionMode, model: this.state.activeModel, settings: this.state.modelSettings, target,
@@ -360,7 +361,6 @@ export class ChatController {
         : hasImage ? 300_000 : 90_000;
       if (op.abort.signal.aborted) throw new Error('cancelled');
       let timeout: ReturnType<typeof setTimeout> | undefined;
-      let generationTimedOut = false;
       let abortListener: (() => void) | undefined;
       let abortError = new Error('cancelled');
       const abortPromise = new Promise<never>((_, reject) => {
