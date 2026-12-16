@@ -337,7 +337,11 @@ export class LocalModelManager {
         this.updateState({ status: 'initializing', message: 'تم تفريغ النموذج السابق لتوفير الذاكرة…', progress: 0 });
       }
 
-      if (this.modelCache.has(model.id) && runtime && (runtime.n_ctx != null || runtime.n_gpu_layers != null)) {\n        const cached = this.modelCache.get(model.id);\n        if (cached) { await this.releaseContext(cached.context); this.modelCache.delete(model.id); }\n      }\n      if (!this.modelCache.has(model.id)) await this.initializeModel(model, runtime);
+      if (this.modelCache.has(model.id) && runtime && (runtime.n_ctx != null || runtime.n_gpu_layers != null)) {
+        const cached = this.modelCache.get(model.id);
+        if (cached) { await this.releaseContext(cached.context); this.modelCache.delete(model.id); }
+      }
+      if (!this.modelCache.has(model.id)) await this.initializeModel(model, runtime);
       this.activeModel = model;
       model.isActive = true;
       model.isLoaded = true;
@@ -368,7 +372,7 @@ export class LocalModelManager {
       modelBytes: model.size,
       totalMemoryBytes: telemetry?.memory?.totalBytes,
       usedMemoryBytes: telemetry?.memory?.usedBytes,
-    });
+    }, runtime);
     let context: GgufContext | undefined;
     let selectedProfile: LocalRuntimeProfile | undefined;
     let lastError: unknown;
