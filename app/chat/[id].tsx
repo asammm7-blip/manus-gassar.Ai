@@ -448,7 +448,7 @@ export default function ChatScreen() {
         },
       ]}
     >
-      <View style={[
+      <View accessibilityLabel="فقاعة رد المساعد" style={[
         styles.messageBubble,
         message.role === 'user' ? styles.userBubble : styles.assistantBubble,
         message.role === 'user' ? {
@@ -457,7 +457,7 @@ export default function ChatScreen() {
         } : undefined,
       ]}>
         {message.role === 'assistant' && message.generationStatus === 'pending' && attachmentProgress && (
-        <View style={[styles.attachmentProgress, {
+        <View accessibilityLabel="تقدم تجهيز المرفق" style={[styles.attachmentProgress, {
           width: '100%',
           maxWidth: '100%',
           backgroundColor: isDark ? '#18233A' : '#EEF4FF',
@@ -486,7 +486,7 @@ export default function ChatScreen() {
         </View>
         )}
         {message.role === 'assistant' && (
-        <View style={styles.assistantMeta}>
+        <View accessibilityLabel="النموذج المستخدم في الرد" style={styles.assistantMeta}>
           <View style={styles.assistantAvatar}>
             <MaterialIcons name="auto-awesome" size={13} color="#FFFFFF" />
           </View>
