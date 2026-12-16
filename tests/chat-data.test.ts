@@ -234,9 +234,11 @@ describe('production controller request ownership and branch semantics', () => {
     nativeStop.resolve();
     expect((await first).status).toBe('cancelled');
     await vi.waitFor(() => expect(c.getSnapshot().phase).toBe('idle'));
-    expect((await c.sendMessage('second request')).accepted).toBe(true);
-    expect(generate).toHaveBeenCalledTimes(2);
+    const second = c.sendMessage('second request');
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
     expect(c.getSnapshot().store.byId[conversationId].messages).toHaveLength(4);
+    await c.cancelGeneration();
+    expect((await second).status).toBe('cancelled');
   });
   it('namespace switch rejects a late response and never shares an old draft/result', async () => {
     const gate = deferred<string>(); const s = await setup(vi.fn(() => gate.promise)); s.c.createNewConversation(); const pending = s.c.sendMessage('secret-A');
