@@ -38,7 +38,7 @@ describe('request-builder Arabic attachment integration', () => {
   });
 
   it('rejects an oversized current message before generation and preserves its original content', async () => {
-    const content = 'س'.repeat(30000);
+    const content = 'س'.repeat(40000);
     const target: Message = { id: 'user-long', role: 'user', content, timestamp: 1 };
     await expect(buildRequest({ mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [] }))
       .rejects.toThrow(/رسالتك الحالية طويلة جداً/);
