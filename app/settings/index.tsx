@@ -839,6 +839,7 @@ export default function SettingsScreen() {
             >
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>إعدادات الصوت</Text>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>محرك الصوت</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يحدد خدمة Android المستخدمة للنطق. قد تختلف اللغات والأصوات والميزات حسب المحرك المثبت؛ اختيار محرك غير جاهز قد يمنع النطق.</Text>
             <TouchableOpacity
               style={[styles.engineOption, { borderColor: showTtsEngineOptions ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: isDark ? '#222238' : '#F7F8FA' }]}
               onPress={() => setShowTtsEngineOptions((value) => !value)}
@@ -869,6 +870,7 @@ export default function SettingsScreen() {
               <Text style={styles.secondaryModalButtonText}>فتح إعدادات محركات Android</Text>
             </TouchableOpacity>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>لغة الصوت</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تختار اللغة/اللهجة المطلوبة للنطق. إذا لم تكن بيانات اللغة مثبتة في محرك Android فقد يستخدم صوتاً بديلاً أو يفشل.</Text>
             <View style={styles.choiceRow}>
               {[
                 { id: 'ar-SA', label: 'العربية' },
@@ -913,12 +915,14 @@ export default function SettingsScreen() {
               </View>
             )}
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>السرعة: {ttsRate.toFixed(2)}x</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تزيد أو تخفض سرعة النطق فقط؛ السرعة العالية قد تقلل وضوح الكلمات، والمنخفضة تطيل مدة الاستماع.</Text>
             <View style={styles.rateRow}>
               <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.max(0.5, Number((ttsRate - 0.1).toFixed(2))), ttsVoice, ttsVolume)}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
               <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${((ttsRate - 0.5) / 1) * 100}%` }]} /></View>
               <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.min(1.5, Number((ttsRate + 0.1).toFixed(2))), ttsVoice, ttsVolume)}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
             </View>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>مستوى الصوت: {Math.round(ttsVolume * 100)}%</Text>
+            <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يضبط مستوى صوت TTS ضمن ما يسمح به المحرك. لا يتجاوز إعداد مستوى صوت الجهاز وقد يكون الصوت مسموعاً لمن حولك.</Text>
             <View style={styles.rateRow}>
               <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.max(0, Number((ttsVolume - 0.1).toFixed(2))))}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
               <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${ttsVolume * 100}%` }]} /></View>
