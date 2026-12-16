@@ -145,6 +145,19 @@ describe('production stage02 screen callbacks (not native rendering proof)', () 
     expect(web?.props.accessibilityRole).toBe('button');
     expect(web?.props.accessibilityState).toEqual({ disabled: true, selected: false });
   });
+  it('keeps attachment progress and model identity inside the assistant bubble before reasoning', () => {
+    const tree = render(ChatScreen);
+    const source = tree.find(node => node.type === ('FlatList' as any) && node.props.data?.some((item: any) => item.role === 'assistant'));
+    const assistantRow = nodes(source?.props.renderItem({ item: source.props.data[0] }));
+    const bubble = assistantRow.find(node => node.props?.style?.some?.((style: any) => style === undefined || style === undefined) === true);
+    const progressIndex = assistantRow.findIndex(node => node.props?.accessibilityLabel === 'تقدم تجهيز المرفق');
+    const modelIndex = assistantRow.findIndex(node => node.props?.accessibilityLabel === 'النموذج المستخدم في الرد');
+    const reasoningIndex = assistantRow.findIndex(node => node.type === ('ReasoningCodeBlock' as any));
+    expect(progressIndex).toBeGreaterThanOrEqual(0);
+    expect(modelIndex).toBeGreaterThan(progressIndex);
+    expect(reasoningIndex).toBeGreaterThan(modelIndex);
+    expect(bubble).toBeUndefined();
+  });
   it('keeps response icon, model, connection, thinking, and web controls in one non-wrapping row', () => {
     const tree = render(ChatScreen);
     const toolsRow = tree.find((node) => node.type === ('View' as any) && node.props.accessibilityLabel === 'أدوات الرد في صف واحد');
