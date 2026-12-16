@@ -72,7 +72,8 @@ export function createPortableBackupArchive(data: DataEnvelope, sourceFiles: Por
   });
   const entries: Record<string, Uint8Array> = { 'manifest.json': strToU8(JSON.stringify(manifest)) };
   for (const file of files) entries[file.path] = filesById.get(file.id)!.bytes;
-  // Store entries without compression: archive size then bounds uncompressed size and prevents ZIP-bomb expansion.\n  const archive = zipSync(entries, { level: 0 });
+  // Store entries without compression: archive size then bounds uncompressed size and prevents ZIP-bomb expansion.
+  const archive = zipSync(entries, { level: 0 });
   if (archive.byteLength > MAX_PORTABLE_BACKUP_BYTES) throw new Error('حجم ملف النسخة المحمولة يتجاوز الحد المسموح 64 MB.');
   return archive;
 }
