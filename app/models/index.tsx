@@ -16,6 +16,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { localModelManager, LocalModel } from '@/lib/local-model-manager';
 import { isMultimodalProjectorFile } from '@/src/ml/model-safety';
+import { shouldOfferProjectorLink } from '@/lib/model-capability-policy';
 import { cloudModelService } from '@/lib/cloud-model-service';
 import { ModelLoadingModal } from '@/components/model-loading-modal';
 
@@ -276,7 +277,7 @@ export default function ModelsScreen() {
             </Text>
           </TouchableOpacity>
         </View>
-        {item.source !== 'cloud' && item.capabilities?.vision ? (
+        {shouldOfferProjectorLink(item.source) ? (
           <TouchableOpacity
             style={{
               marginTop: 8,
@@ -292,6 +293,9 @@ export default function ModelsScreen() {
               {item.multimodalProjector ? 'تغيير ملف mmproj' : 'ربط ملف mmproj للصور'}
             </Text>
           </TouchableOpacity>
+          <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 5, textAlign: 'right' }}>
+            أسماء الملفات لا تثبت توافق الرؤية ولا تنفيه؛ اربط الملف الاختياري، وسيُتحقق من دعم النموذج عند التفعيل.
+          </Text>
         ) : null}
       </LinearGradient>
     </View>
