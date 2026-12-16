@@ -111,7 +111,10 @@ export class ChatController {
   }
   async switchIdentity(identity: DataIdentity): Promise<void> {
     const active = this.state.activeModel;
-    const epoch = ++this.epoch; this.operation?.abort.abort(); // do not release native operation until its completion settles
+    // Route identity changes through the same cancellation path as the Stop button.
+    // Local inference must receive its native stop signal before the old operation releases admission.
+    this.cancelGeneration();
+    const epoch = ++this.epoch;
     this.set({ hydrated: false, namespace: namespaceFor(identity), store: EMPTY_STORE, pending: null, phase: 'idle', settingsByModel: {}, modelSettings: { ...DEFAULT_MODEL_SETTINGS }, error: null, notice: null });
     const namespace = namespaceFor(identity);
     try {
