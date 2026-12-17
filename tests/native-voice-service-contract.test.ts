@@ -43,6 +43,26 @@ describe("native voice service contract", () => {
     expect(api).toContain("بناء Android جديد");
   });
 
+  it("resolves native service starts with Unit instead of exposing ComponentName", () => {
+    const module = read(
+      "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarDeviceTelemetryModule.kt",
+    );
+    const update = module.slice(
+      module.indexOf('AsyncFunction("updateServerService")'),
+      module.indexOf('AsyncFunction("stopServerService")'),
+    );
+    const voice = module.slice(
+      module.indexOf('AsyncFunction("startVoiceService")'),
+      module.indexOf('AsyncFunction("stopVoiceService")'),
+    );
+    for (const definition of [update, voice]) {
+      expect(definition).toContain("startForegroundService(intent)");
+      expect(definition).toContain("startService(intent)");
+      expect(definition.trimEnd()).toMatch(/\n\s*Unit\s*\n\s*}/);
+    }
+    expect(voice).toContain("Modules cannot serialize as a JavaScript result");
+  });
+
   it("does not announce an active voice session when Android denies audio focus", () => {
     const service = read(
       "packages/gassar-device-telemetry/android/src/main/java/com/gassar/device/telemetry/GassarVoiceService.kt",
