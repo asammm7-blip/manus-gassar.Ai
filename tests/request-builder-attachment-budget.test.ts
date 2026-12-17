@@ -64,4 +64,35 @@ describe('request-builder shared actual attachment budget', () => {
     expect(result.context).toContain('first.txt');
     expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(4);
   });
+
+  it('shares the actual-size budget between the target and history before reading the crossing attachment', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 16 * 1024 * 1024 });
+    fileSystem.readAsStringAsync.mockReset().mockResolvedValue(Buffer.from('نص').toString('base64'));
+    const attachment = (name: string): ChatAttachment => ({
+      type: 'file', name, data: { uri: `file:///${name}`, name, mimeType: 'text/plain' },
+    });
+    const target = { id: 'target', role: 'user' as const, content: 'الهدف', timestamp: 1,
+      attachments: [attachment('target-a.txt'), attachment('target-b.txt')] };
+    const before = [{ id: 'history', role: 'user' as const, content: 'السابق', timestamp: 2,
+      attachments: [attachment('history-a.txt'), attachment('history-b.txt'), attachment('history-c.txt')] }];
+
+    await expect(buildRequest({ mode: 'online', model: cloudVision, settings: DEFAULT_MODEL_SETTINGS, target, before }))
+      .rejects.toThrow('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB)');
+    expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(4);
+  });
+
+  it('counts multiple cached snapshots in one request budget without reopening their source URIs', async () => {
+    fileSystem.getInfoAsync.mockReset();
+    fileSystem.readAsStringAsync.mockReset();
+    const cachedContext = (label: string) => `${label}${'x'.repeat(16 * 1024 * 1024 - label.length)}`;
+    const cachedMessage = (id: string, label: string) => ({ id, role: 'user' as const, content: id, timestamp: 1,
+      attachments: [{ type: 'file' as const, name: `${id}.txt`, data: { uri: `file:///${id}.txt`, mimeType: 'text/plain' } }],
+      attachmentSnapshot: { version: 1 as const, context: cachedContext(label), inline: [] } });
+
+    await expect(buildRequest({ mode: 'online', model: cloudVision, settings: DEFAULT_MODEL_SETTINGS,
+      target: cachedMessage('target', 'target-'), before: [cachedMessage('history-a', 'history-a-'), cachedMessage('history-b', 'history-b-')] }))
+      .rejects.toThrow('إجمالي أحجام المرفقات الفعلية في الطلب يتجاوز الحد المدعوم (64 MB)');
+    expect(fileSystem.getInfoAsync).not.toHaveBeenCalled();
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
 });
