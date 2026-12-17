@@ -435,8 +435,8 @@ export class LocalModelManager {
         throw new Error('لم يؤكد llama.rn تفعيل سياق الوسائط المتعددة بعد تحميل mmproj.');
       }
       const support = await context.getMultimodalSupport?.();
-      if (support && !support.vision) {
-        throw new Error('ملف mmproj المحمّل لا يوفّر دعم الصور لهذا النموذج.');
+      if (support && !support.vision && !support.audio) {
+        throw new Error('ملف mmproj المحمّل لا يوفّر دعم الصور أو الصوت لهذا النموذج.');
       }
       model.capabilities = {
         thinking: model.capabilities?.thinking ?? false,
