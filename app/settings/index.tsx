@@ -26,6 +26,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
+import { BackupTemporaryFileCleanupError, shareTemporaryBackupText } from '@/lib/temporary-backup-share';
 import { getAvailableTtsVoices, TTS_SETTINGS_KEYS, type TtsVoice } from '@/lib/tts-service';
 import { checkLocalSpeechRecognition, getSpeechEngineOption, openSpeechRecognitionSettings, openTextToSpeechSettings, SPEECH_ENGINE_OPTIONS, type LocalSpeechCheck } from '@/lib/speech-engine-service';
 import { deletePersona, getSelectedPersonaId, loadPersonas, savePersona, setSelectedPersonaId, type Persona } from '@/lib/person-prompts';
@@ -197,23 +198,15 @@ export default function SettingsScreen() {
   };
 
   const shareBackupText = async (text: string, encrypted: boolean) => {
-    const root = FileSystem.documentDirectory || FileSystem.cacheDirectory;
-    if (!root) throw new Error('التخزين غير متاح');
-    if (!(await Sharing.isAvailableAsync())) throw new Error('ميزة مشاركة الملفات غير متاحة على هذا الجهاز حالياً.');
-    const uri = `${root}gassar-backup-${Date.now()}.json`;
-    try {
-      await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 });
-      const info = await FileSystem.getInfoAsync(uri);
-      if (!info.exists || !info.size) throw new Error('لم يتم إنشاء ملف النسخة الاحتياطية بصورة سليمة.');
-      await Sharing.shareAsync(uri, {
-        mimeType: 'application/json',
-        dialogTitle: encrypted ? 'مشاركة النسخة المشفرة' : 'مشاركة النسخة الاحتياطية',
-      });
-      return uri;
-    } catch (error) {
-      await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
-      throw error;
+    await shareTemporaryBackupText(text, encrypted);
+  };
+
+  const showBackupExportError = (error: unknown, fallback: string) => {
+    if (error instanceof BackupTemporaryFileCleanupError) {
+      Alert.alert('تنبيه بشأن الملف المؤقت', error.message);
+      return;
     }
+    Alert.alert('تعذر التصدير', error instanceof Error ? error.message : fallback);
   };
 
   const sharePortableArchive = async (archive: Uint8Array) => {
@@ -235,7 +228,7 @@ export default function SettingsScreen() {
 
   const handleExportEncryptedBackup = async () => {
     try { if (backupPassword.length < 8) throw new Error('كلمة المرور يجب أن تحتوي 8 أحرف على الأقل'); await shareBackupText(await exportEncryptedPortableBackup(backupPassword), true); Alert.alert('تم التصدير', 'تم إنشاء نسخة محمولة مشفرة تشمل ملفات المرفقات. احتفظ بكلمة المرور؛ لا يمكن استعادتها من التطبيق.'); }
-    catch (error) { Alert.alert('تعذر التصدير', error instanceof Error ? error.message : 'تعذر إنشاء النسخة المشفرة.'); }
+    catch (error) { showBackupExportError(error, 'تعذر إنشاء النسخة المشفرة.'); }
   };
 
   const handleExportPortableBackup = async () => {
@@ -245,7 +238,7 @@ export default function SettingsScreen() {
 
   const handleExportLegacyBackup = async () => {
     try { await shareBackupText(exportBackup(), false); Alert.alert('تم التصدير', 'تم إنشاء نسخة JSON غير مشفرة للتوافق فقط.'); }
-    catch { Alert.alert('تعذر التصدير', 'تعذر إنشاء النسخة الاحتياطية.'); }
+    catch (error) { showBackupExportError(error, 'تعذر إنشاء النسخة الاحتياطية.'); }
   };
 
   const handleImportBackup = async () => {
