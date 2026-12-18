@@ -19,6 +19,7 @@ import type { CloudProvider } from './cloud-model-service';
 import { buildLocalRuntimeProfiles, hasRuntimeMemoryHeadroom, type LocalRuntimeProfile } from './local-runtime-config';
 import { LocalModelOperationGate } from './local-model-operation-gate';
 import { removeModelRecordTransaction } from './model-delete-transaction';
+import { supportsMultimodalInput } from './local-model-multimodal';
 
 export interface LocalModel {
   id: string;
@@ -435,7 +436,7 @@ export class LocalModelManager {
         throw new Error('لم يؤكد llama.rn تفعيل سياق الوسائط المتعددة بعد تحميل mmproj.');
       }
       const support = await context.getMultimodalSupport?.();
-      if (support && !support.vision && !support.audio) {
+      if (support && !supportsMultimodalInput(support)) {
         throw new Error('ملف mmproj المحمّل لا يوفّر دعم الصور أو الصوت لهذا النموذج.');
       }
       model.capabilities = {

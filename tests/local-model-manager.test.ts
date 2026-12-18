@@ -2,9 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { buildLocalRuntimeProfiles, hasRuntimeMemoryHeadroom } from '../lib/local-runtime-config';
 import { LocalModelOperationGate } from '../lib/local-model-operation-gate';
+import { supportsMultimodalInput } from '../lib/local-model-multimodal';
 import { removeModelRecordTransaction } from '../lib/model-delete-transaction';
 
 describe('adaptive GGUF runtime profiles', () => {
+  it('accepts audio-only projectors but rejects projectors without media support', () => {
+    expect(supportsMultimodalInput({ vision: false, audio: true })).toBe(true);
+    expect(supportsMultimodalInput({ vision: true, audio: false })).toBe(true);
+    expect(supportsMultimodalInput({ vision: false, audio: false })).toBe(false);
+    expect(supportsMultimodalInput(undefined)).toBe(false);
+  });
+
   it('uses bounded GPU layers and a CPU fallback on a capable device', () => {
     const profiles = buildLocalRuntimeProfiles({
       modelBytes: 3 * 1024 * 1024 * 1024,
