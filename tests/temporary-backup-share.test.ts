@@ -1,12 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   files: new Map<string, string>(),
+  modificationTimes: new Map<string, number>(),
+  directories: new Set<string>(),
   receivedCopies: new Map<string, string>(),
   isAvailableAsync: vi.fn(),
   shareAsync: vi.fn(),
   writeAsStringAsync: vi.fn(),
   getInfoAsync: vi.fn(),
+  readDirectoryAsync: vi.fn(),
   deleteAsync: vi.fn(),
 }));
 
@@ -16,6 +19,7 @@ vi.mock('expo-file-system/legacy', () => ({
   EncodingType: { UTF8: 'utf8' },
   writeAsStringAsync: m.writeAsStringAsync,
   getInfoAsync: m.getInfoAsync,
+  readDirectoryAsync: m.readDirectoryAsync,
   deleteAsync: m.deleteAsync,
 }));
 vi.mock('expo-sharing', () => ({
@@ -28,20 +32,54 @@ import {
   shareTemporaryBackupText,
 } from '@/lib/temporary-backup-share';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TEST_NOW = 1_800_000_000_000;
+
+afterEach(() => vi.restoreAllMocks());
+
+function seedFile(uri: string, ageMs: number, contents = 'private backup') {
+  m.files.set(uri, contents);
+  m.modificationTimes.set(uri, (TEST_NOW - ageMs) / 1000);
+}
+
 describe('temporary JSON backup sharing', () => {
   beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(TEST_NOW);
     m.files.clear();
+    m.modificationTimes.clear();
+    m.directories.clear();
     m.receivedCopies.clear();
     m.isAvailableAsync.mockReset().mockResolvedValue(true);
     m.writeAsStringAsync.mockReset().mockImplementation(async (uri: string, text: string) => {
       m.files.set(uri, text);
+      m.modificationTimes.set(uri, Date.now() / 1000);
     });
     m.getInfoAsync.mockReset().mockImplementation(async (uri: string) => {
+      if (uri === 'file:///cache/' || uri === 'file:///documents/') {
+        return { exists: true, isDirectory: true, modificationTime: TEST_NOW / 1000 };
+      }
+      if (m.directories.has(uri)) {
+        return { exists: true, isDirectory: true, modificationTime: m.modificationTimes.get(uri) ?? 0 };
+      }
       const text = m.files.get(uri);
-      return { exists: text !== undefined, size: text?.length ?? 0 };
+      if (text === undefined) return { exists: false, isDirectory: false };
+      return {
+        exists: true,
+        isDirectory: false,
+        size: text.length,
+        modificationTime: m.modificationTimes.get(uri) ?? TEST_NOW / 1000,
+      };
+    });
+    m.readDirectoryAsync.mockReset().mockImplementation(async (root: string) => {
+      return [...new Set([
+        ...[...m.files.keys()].filter(uri => uri.startsWith(root)).map(uri => uri.slice(root.length)),
+        ...[...m.directories].filter(uri => uri.startsWith(root)).map(uri => uri.slice(root.length)),
+      ])];
     });
     m.deleteAsync.mockReset().mockImplementation(async (uri: string) => {
       m.files.delete(uri);
+      m.modificationTimes.delete(uri);
+      m.directories.delete(uri);
     });
     m.shareAsync.mockReset().mockImplementation(async (uri: string) => {
       const text = m.files.get(uri);
@@ -78,6 +116,56 @@ describe('temporary JSON backup sharing', () => {
     });
   });
 
+  it('removes only expired matching backup files from cache and documents', async () => {
+    const expiredCache = 'file:///cache/gassar-backup-1700000000000.json';
+    const expiredDocuments = 'file:///documents/gassar-backup-1700000000000-2.json';
+    const recent = 'file:///cache/gassar-backup-1799999999000-3.json';
+    const unknownTime = 'file:///cache/gassar-backup-1700000000000-5.json';
+    const unrelated = 'file:///documents/gassar-portable-backup-1700000000000.zip';
+    const directory = 'file:///cache/gassar-backup-1700000000000-4.json';
+    seedFile(expiredCache, DAY_MS + 60_000);
+    seedFile(expiredDocuments, 3 * DAY_MS);
+    seedFile(recent, 10 * 60_000);
+    seedFile(unknownTime, 3 * DAY_MS);
+    m.modificationTimes.set(unknownTime, Number.NaN);
+    seedFile(unrelated, 3 * DAY_MS);
+    m.directories.add(directory);
+
+    await shareTemporaryBackupText('{"new":true}', true);
+
+    expect(m.files.has(expiredCache)).toBe(false);
+    expect(m.files.has(expiredDocuments)).toBe(false);
+    expect(m.files.has(recent)).toBe(true);
+    expect(m.files.has(unknownTime)).toBe(true);
+    expect(m.files.has(unrelated)).toBe(true);
+    expect(m.directories.has(directory)).toBe(true);
+  });
+
+  it('continues when a listed backup file has already disappeared', async () => {
+    m.readDirectoryAsync.mockImplementationOnce(async (root: string) => (
+      root === 'file:///cache/' ? ['gassar-backup-1700000000000.json'] : []
+    ));
+
+    await expect(shareTemporaryBackupText('{"new":true}', false)).resolves.toBeUndefined();
+    expect(m.writeAsStringAsync).toHaveBeenCalledOnce();
+    expect(m.shareAsync).toHaveBeenCalledOnce();
+  });
+
+  it('surfaces orphan cleanup failures before creating or sharing a new export', async () => {
+    const expired = 'file:///cache/gassar-backup-1700000000000.json';
+    seedFile(expired, 3 * DAY_MS);
+    m.deleteAsync.mockRejectedValueOnce(new Error('delete failed'));
+
+    await expect(shareTemporaryBackupText('{"new":true}', false)).rejects.toMatchObject({
+      name: BackupTemporaryFileCleanupError.name,
+      shareUiResolved: false,
+      cleanupPhase: 'orphan-recovery',
+    });
+    expect(m.files.has(expired)).toBe(true);
+    expect(m.writeAsStringAsync).not.toHaveBeenCalled();
+    expect(m.shareAsync).not.toHaveBeenCalled();
+  });
+
   it('removes the temporary file and preserves the sharing error when sharing fails', async () => {
     const shareError = new Error('share cancelled');
     m.shareAsync.mockRejectedValue(shareError);
@@ -88,7 +176,7 @@ describe('temporary JSON backup sharing', () => {
     expect(m.deleteAsync).toHaveBeenCalledWith(uri, { idempotent: true });
   });
 
-  it('checks sharing availability before creating a file', async () => {
+  it('checks sharing availability before creating or cleaning files', async () => {
     m.isAvailableAsync.mockResolvedValue(false);
 
     await expect(shareTemporaryBackupText('{"legacy":true}', false)).rejects.toThrow('ميزة مشاركة الملفات غير متاحة');
@@ -111,7 +199,7 @@ describe('temporary JSON backup sharing', () => {
     expect(m.shareAsync).not.toHaveBeenCalled();
   });
 
-  it('surfaces a cleanup failure instead of reporting a clean export', async () => {
+  it('surfaces current temporary-file cleanup failure instead of reporting a clean export', async () => {
     m.deleteAsync.mockRejectedValue(new Error('delete failed'));
 
     await expect(shareTemporaryBackupText('{"legacy":true}', false)).rejects.toMatchObject({
