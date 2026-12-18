@@ -120,12 +120,14 @@ describe('temporary JSON backup sharing', () => {
     const expiredCache = 'file:///cache/gassar-backup-1700000000000.json';
     const expiredDocuments = 'file:///documents/gassar-backup-1700000000000-2.json';
     const recent = 'file:///cache/gassar-backup-1799999999000-3.json';
+    const atThreshold = 'file:///cache/gassar-backup-1799999998000-6.json';
     const unknownTime = 'file:///cache/gassar-backup-1700000000000-5.json';
     const unrelated = 'file:///documents/gassar-portable-backup-1700000000000.zip';
     const directory = 'file:///cache/gassar-backup-1700000000000-4.json';
     seedFile(expiredCache, DAY_MS + 60_000);
     seedFile(expiredDocuments, 3 * DAY_MS);
     seedFile(recent, 10 * 60_000);
+    seedFile(atThreshold, DAY_MS);
     seedFile(unknownTime, 3 * DAY_MS);
     m.modificationTimes.set(unknownTime, Number.NaN);
     seedFile(unrelated, 3 * DAY_MS);
@@ -136,6 +138,7 @@ describe('temporary JSON backup sharing', () => {
     expect(m.files.has(expiredCache)).toBe(false);
     expect(m.files.has(expiredDocuments)).toBe(false);
     expect(m.files.has(recent)).toBe(true);
+    expect(m.files.has(atThreshold)).toBe(true);
     expect(m.files.has(unknownTime)).toBe(true);
     expect(m.files.has(unrelated)).toBe(true);
     expect(m.directories.has(directory)).toBe(true);

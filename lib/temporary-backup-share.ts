@@ -50,7 +50,7 @@ async function cleanupOrphanedTemporaryBackups(): Promise<void> {
       if (!info.exists || info.isDirectory || !Number.isFinite(info.modificationTime) || info.modificationTime <= 0) {
         continue;
       }
-      if (info.modificationTime * 1000 > cutoff) continue;
+      if (info.modificationTime * 1000 >= cutoff) continue;
 
       try {
         await FileSystem.deleteAsync(uri, { idempotent: true });
