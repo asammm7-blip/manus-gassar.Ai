@@ -37,6 +37,25 @@ describe('request-builder Arabic attachment integration', () => {
     expect(request.budgetWarnings).toEqual([]);
   });
 
+  it('enables URL context only for explicitly attached links on a supported Gemini model', async () => {
+    const linkedModel = { ...model, remoteModel: 'gemini-3.8-flash' };
+    const link: ChatAttachment = { type: 'link', name: 'مقال', data: { url: 'https://example.com/article' } };
+    const target: Message = { id: 'user-link', role: 'user', content: 'لخص هذا المقال', timestamp: 1, attachments: [link] };
+
+    const request = await buildRequest({ mode: 'online', model: linkedModel, settings: DEFAULT_MODEL_SETTINGS, target, before: [] });
+
+    expect(request.urlContext).toBe(true);
+    expect(request.prompt).toContain('https://example.com/article');
+  });
+
+  it('rejects link attachments when the selected model cannot retrieve URL context', async () => {
+    const link: ChatAttachment = { type: 'link', name: 'مقال', data: { url: 'https://example.com/article' } };
+    const target: Message = { id: 'user-link-unsupported', role: 'user', content: 'لخص هذا المقال', timestamp: 1, attachments: [link] };
+
+    await expect(buildRequest({ mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [] }))
+      .rejects.toThrow('قراءة محتوى الروابط تتطلب نموذج Gemini يدعم أداة URL Context');
+  });
+
   it('rejects an oversized current message before generation and preserves its original content', async () => {
     const content = 'س'.repeat(40000);
     const target: Message = { id: 'user-long', role: 'user', content, timestamp: 1 };
