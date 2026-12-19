@@ -98,6 +98,45 @@ function termFrequency(tokens: string[]): Map<string, number> {
   return frequencies;
 }
 
+function selectChunksWithSourceCoverage(
+  candidates: RetrievedTextChunk[],
+  maxChunks: number,
+  maxChars: number,
+): RetrievedTextChunk[] {
+  const selected: RetrievedTextChunk[] = [];
+  let totalChars = 0;
+  const add = (chunk: RetrievedTextChunk): boolean => {
+    if (selected.length >= maxChunks || totalChars + chunk.text.length > maxChars) return false;
+    const overlapsSelected = selected.some(item =>
+      item.sourceId === chunk.sourceId
+      && chunk.startOffset < item.endOffset
+      && item.startOffset < chunk.endOffset
+    );
+    if (overlapsSelected) return false;
+    selected.push(chunk);
+    totalChars += chunk.text.length;
+    return true;
+  };
+
+  // Reserve the strongest fitting chunk from each source before spending the
+  // remaining budget on globally higher-ranked chunks. This prevents a long
+  // attachment from crowding every other attachment out of the model context.
+  const firstBySource = new Map<string, RetrievedTextChunk>();
+  for (const chunk of candidates) {
+    if (!firstBySource.has(chunk.sourceId)) firstBySource.set(chunk.sourceId, chunk);
+  }
+  for (const chunk of firstBySource.values()) {
+    if (selected.length >= maxChunks) break;
+    add(chunk);
+  }
+
+  for (const chunk of candidates) {
+    if (selected.length >= maxChunks) break;
+    add(chunk);
+  }
+  return selected;
+}
+
 /**
  * On-demand BM25 retrieval for extracted attachment text. This is a lexical
  * retrieval stage, not a vector database or a persistent semantic index.
@@ -119,11 +158,7 @@ export function retrieveRelevantTextChunks(
   if (!chunks.length) return [];
   const queryTerms = [...new Set(tokenizeRetrievalText(query))];
   if (!queryTerms.length) {
-    return chunks.slice(0, config.maxChunks).reduce<RetrievedTextChunk[]>((selected, chunk) => {
-      if (selected.length >= config.maxChunks || selected.reduce((sum, item) => sum + item.text.length, 0) + chunk.text.length > config.maxChars) return selected;
-      selected.push(chunk);
-      return selected;
-    }, []);
+    return selectChunksWithSourceCoverage(chunks, config.maxChunks, config.maxChars);
   }
 
   const tokenized = chunks.map(chunk => tokenizeRetrievalText(chunk.text));
@@ -154,21 +189,5 @@ export function retrieveRelevantTextChunks(
   const candidates = ranked.some(chunk => chunk.score > 0)
     ? ranked.filter(chunk => chunk.score > 0).sort((a, b) => b.score - a.score || a.sourceId.localeCompare(b.sourceId) || a.chunkIndex - b.chunkIndex)
     : ranked;
-  const selected: RetrievedTextChunk[] = [];
-  let totalChars = 0;
-  for (const chunk of candidates) {
-    if (selected.length >= config.maxChunks) break;
-    // Adjacent chunks overlap by design. Do not spend the context budget on
-    // near-duplicates; retain the strongest chunk from each overlapping range.
-    const overlapsSelected = selected.some(item =>
-      item.sourceId === chunk.sourceId
-      && chunk.startOffset < item.endOffset
-      && item.startOffset < chunk.endOffset
-    );
-    if (overlapsSelected) continue;
-    if (totalChars + chunk.text.length > config.maxChars) continue;
-    selected.push(chunk);
-    totalChars += chunk.text.length;
-  }
-  return selected;
+  return selectChunksWithSourceCoverage(candidates, config.maxChunks, config.maxChars);
 }
