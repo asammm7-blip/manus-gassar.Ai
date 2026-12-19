@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "baselineCommit": "58f8d5e4eed664b51364944c911637e65be12343",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-14T22:28:01Z",
-  "currentStage": "10-context-budget-accounting-and-status-refresh",
+  "updatedAt": "2026-12-20T00:00:00Z",
+  "currentStage": "11-attachment-lexical-retrieval",
   "statusVocabulary": [
     "pending",
     "partially-implemented-source-tested",
@@ -20,8 +20,8 @@
     "pending": 47,
     "blocked": 0,
     "additions": 10,
-    "additionsPending": 8,
-    "additionsPartial": 2,
+    "additionsPending": 7,
+    "additionsPartial": 3,
     "additionsImplementedSourceTested": 0,
     "additionsBlocked": 0
   },
@@ -1436,12 +1436,22 @@
     },
     "ADD-06": {
       "title": "RAG للمستندات الكبيرة",
-      "status": "pending",
-      "sourceValidation": "not-implemented",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "awaiting-ci",
       "nativeValidation": "not-assessed",
-      "evidence": [],
-      "implementationCommit": null,
-      "prerequisitesImplemented": []
+      "evidence": [
+        "src/chat/attachment-retrieval.ts",
+        "lib/attachment-service.ts",
+        "src/chat/request-builder.ts",
+        "tests/attachment-retrieval.test.ts",
+        "tests/request-builder-attachments.test.ts",
+        "docs/implementation/2026-12-20-attachment-lexical-retrieval.md"
+      ],
+      "implementationCommit": "containing-commit",
+      "prerequisitesImplemented": [
+        "استرجاع معجمي BM25 محلي من النصوص المستخرجة، مع تطبيع عربي محدود وحدود 8 مقاطع/12000 حرف وربط اسم المصدر ورقم الجزء.",
+        "لا embeddings أو vector store أو فهرس دائم أو OCR؛ يلزم استكمال RAG الدلالي واختبارات جودة الاسترجاع."
+      ]
     },
     "ADD-07": {
       "title": "رؤية محلية اختيارية بحزم توافق",
@@ -1494,8 +1504,8 @@
       ]
     }
   },
-  "currentStageStatus": "completed-with-validation-gaps",
-  "readyForParentCheckpoint": true,
+  "currentStageStatus": "awaiting-ci",
+  "readyForParentCheckpoint": false,
   "stage02Evidence": {
     "report": "docs/implementation/02-chat-data.md",
     "tests": {
