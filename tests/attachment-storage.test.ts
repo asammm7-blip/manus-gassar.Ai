@@ -48,6 +48,21 @@ describe('persistent attachment storage', () => {
     expect(fileSystem.copyAsync).toHaveBeenCalledWith({ from: 'file:///cache/photo.png', to: saved.data.uri });
   });
 
+  it('rolls back a durable copy when the destination size differs from the source', async () => {
+    const { fileSystem, files } = createFileSystem();
+    fileSystem.copyAsync = vi.fn(async ({ from, to }) => {
+      files.set(to, Math.max(0, files.get(from)! - 1));
+    });
+    await expect(persistAttachmentFiles([
+      { type: 'image', name: 'photo.png', data: { uri: 'file:///cache/photo.png', mimeType: 'image/png', size: 120 } },
+    ], { fileSystem, idFactory: () => 'truncated-copy' })).rejects.toThrow('الحجم المحفوظ لا يطابق');
+    expect(files.has('file:///documents/gassar-attachments/attachment-truncated-copy.png')).toBe(false);
+    expect(fileSystem.deleteAsync).toHaveBeenCalledWith(
+      'file:///documents/gassar-attachments/attachment-truncated-copy.png',
+      { idempotent: true },
+    );
+  });
+
   it('does not copy links or recopy files already in managed durable storage', async () => {
     const { fileSystem } = createFileSystem();
     const uri = 'file:///documents/gassar-attachments/attachment-existing.png';
