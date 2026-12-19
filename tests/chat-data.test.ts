@@ -103,6 +103,32 @@ describe('production normalized reducer and selectors', () => {
     expect(selectConversations(s, { query: 'عبارة خاصة', queryScope: 'title' })).toEqual([]);
     expect(selectConversations(s, { query: 'عبارة خاصة' }).map(c => c.id)).toEqual(['جلسة عامة']);
   });
+  it('searches saved branch messages and attachment names/URLs while keeping title-only scope isolated', () => {
+    const item: Conversation = {
+      ...conversation('محادثة المشروع', [
+        { ...user('main-message', 'السؤال الأصلي'), attachments: [{
+          type: 'file', name: 'report-final.pdf',
+          data: { uri: 'file:///report-final.pdf', name: 'report-final.pdf', mimeType: 'application/pdf' },
+        }] },
+      ]),
+      branches: [{
+        id: 'branch-search',
+        label: 'فرع المراجعة',
+        createdAt: 3,
+        messages: [{
+          ...user('branch-message', 'تفاصيل داخل الفرع'),
+          attachments: [{ type: 'link', name: 'مصدر التقرير', data: { url: 'https://example.com/reference' } }],
+        }],
+      }],
+    };
+    const store = chatReducer(EMPTY_STORE, { type: 'hydrate', conversations: [item] });
+
+    expect(selectConversations(store, { query: 'تفاصيل داخل الفرع' }).map(value => value.id)).toEqual(['محادثة المشروع']);
+    expect(selectConversations(store, { query: 'report-final.pdf' }).map(value => value.id)).toEqual(['محادثة المشروع']);
+    expect(selectConversations(store, { query: 'https://example.com/reference' }).map(value => value.id)).toEqual(['محادثة المشروع']);
+    expect(selectConversations(store, { query: 'report-final.pdf', queryScope: 'title' })).toEqual([]);
+  });
+
   it('rejects bad activeVersion/duplicate message IDs and malformed times', () => {
     expect(conversationSchema.safeParse(conversation('A', [{ ...assistant(), versions: ['a'], activeVersion: 2 }])).success).toBe(false);
     expect(conversationSchema.safeParse(conversation('A', [user(), user()])).success).toBe(false);
