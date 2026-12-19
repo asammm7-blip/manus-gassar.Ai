@@ -115,6 +115,36 @@ describe('portable attachment backup archive', () => {
     expect(files.get(materialized.createdUris[0])).toEqual(new Uint8Array([1, 2, 3, 4]));
   });
 
+  it('rolls back restored files when read-back bytes differ despite matching size', async () => {
+    const sourceFiles = [
+      { uri: 'file:///private/report.pdf', name: 'report.pdf', mimeType: 'application/pdf', bytes: new Uint8Array([1, 2, 3, 4]) },
+      { uri: 'file:///private/photo.png', name: 'photo.png', mimeType: 'image/png', bytes: new Uint8Array([5, 6, 7]) },
+    ];
+    const restored = parsePortableBackupArchive(createPortableBackupArchive(data, sourceFiles));
+    const files = new Map<string, Uint8Array>();
+    const fs = {
+      documentDirectory: 'file:///app/',
+      getInfoAsync: async (uri: string): Promise<{ exists: boolean; size?: number; isDirectory?: boolean }> => ({
+        exists: files.has(uri), size: files.get(uri)?.byteLength,
+      }),
+      makeDirectoryAsync: async (_uri: string, _options?: { intermediates?: boolean }): Promise<void> => undefined,
+      readAsStringAsync: async (uri: string, _options: { encoding: 'base64' }): Promise<string> => {
+        const bytes = files.get(uri)!; let binary = '';
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        return btoa(binary);
+      },
+      writeAsStringAsync: async (uri: string, value: string, _options: { encoding: 'base64' }): Promise<void> => {
+        const binary = atob(value);
+        const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+        if (uri.includes('restored-')) bytes[0] ^= 0xff; // Corrupt content without changing its size.
+        files.set(uri, bytes);
+      },
+      deleteAsync: async (uri: string, _options?: { idempotent?: boolean }): Promise<void> => { files.delete(uri); },
+    };
+    await expect(persistPortableBackupFiles(restored, fs, () => 'readback')).rejects.toThrow('التحقق من محتوى المرفق');
+    expect([...files.keys()].filter(uri => uri.includes('restored-'))).toHaveLength(0);
+  });
+
   it('does not modify the original attachment references', () => {
     const before = data.conversations[0].messages[0].attachments?.[0].data.uri;
     createPortableBackupArchive(data, [
