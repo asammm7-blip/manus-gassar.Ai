@@ -121,13 +121,14 @@ function selectChunksWithSourceCoverage(
   // Reserve the strongest fitting chunk from each source before spending the
   // remaining budget on globally higher-ranked chunks. This prevents a long
   // attachment from crowding every other attachment out of the model context.
-  const firstBySource = new Map<string, RetrievedTextChunk>();
+  const reservedSources = new Set<string>();
   for (const chunk of candidates) {
-    if (!firstBySource.has(chunk.sourceId)) firstBySource.set(chunk.sourceId, chunk);
-  }
-  for (const chunk of firstBySource.values()) {
     if (selected.length >= maxChunks) break;
-    add(chunk);
+    if (reservedSources.has(chunk.sourceId)) continue;
+    // A source's top-ranked chunk may exceed the remaining character budget.
+    // Keep scanning that source so a shorter, non-overlapping chunk can still
+    // receive its reserved slot before other sources consume the budget.
+    if (add(chunk)) reservedSources.add(chunk.sourceId);
   }
 
   for (const chunk of candidates) {
