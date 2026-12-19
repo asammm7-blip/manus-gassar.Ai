@@ -73,7 +73,7 @@ describe('attachment-service', () => {
       name: 'long-report.txt',
       data: { uri: 'file:///long-report.txt', name: 'long-report.txt', mimeType: 'text/plain' },
     };
-    const extracted = `سياسة الاسترجاع والاسترداد. ${'تفاصيل عامة عن المستند. '.repeat(1200)}\\n\\n[تم اقتطاع النص المستخرج عند الحد المحلي 240000 حرف.]`;
+    const extracted = `سياسة الاسترجاع والاسترداد. ${'تفاصيل عامة عن المستند. '.repeat(1200)}\n\n[تم اقتطاع النص المستخرج عند الحد المحلي 240000 حرف.]`;
     const context = buildAttachmentContext([attachment], [{ name: 'long-report.txt', text: extracted }], 'سياسة الاسترجاع');
 
     expect(context).toContain('النص المستخرج من هذا المستند اقتُطع عند الحد المحلي');
