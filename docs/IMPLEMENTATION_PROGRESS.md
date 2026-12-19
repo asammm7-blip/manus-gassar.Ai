@@ -78,8 +78,9 @@
 - هذا ليس RAG دلالياً كاملاً: لا embeddings ولا vector store ولا فهرس دائم أو OCR عربي محلي. وثّق نطاقه وخطوات إكماله في `docs/implementation/2026-12-20-attachment-lexical-retrieval.md`.
 - نتائج CI الخاصة بأحدث SHA مطلوبة قبل تثبيت حالة التنفيذ المصدرية.
 
-### تثبيت نتيجة مرحلة الاسترجاع المعجمي — 2026-12-20
+### حالة تحقق مرحلة الاسترجاع المعجمي — 2026-12-20
 
-- اكتمل GitHub Actions run **601** بنجاح على SHA `4ab4d071da7996d83a0989532d0837dfd04f36db`، بما في ذلك مهمة source validation وAndroid prebuild دون Gradle build.
-- لذلك تم تحديث `docs/IMPLEMENTATION_STATUS.json` إلى `ADD-06: implemented-source-tested`؛ هذا يعني أن استرجاع BM25 المعجمي اجتاز تحقق المصدر، ولا يعني اكتمال RAG الدلالي أو اختبار Android.
-- لا تزال embeddings وvector store والفهرسة الدائمة وإعادة الفهرسة وOCR العربي المحلي خارج نطاق التنفيذ الحالي.
+- تشغيل GitHub Actions run **625** على SHA `cb4d81bd25b373ff298a6962ddc34bc73bb26a76` أُلغي قبل اكتمال التحقق.
+- تشغيل run **601** ناجح لكنه أقدم من تغيير المرحلة؛ لذلك لا يصلح دليلاً على نجاح اختبارات BM25 الجديدة.
+- بقيت `ADD-06` بحالة `partially-implemented-source-tested` و`awaiting-ci` حتى يكتمل تشغيل تحقق على SHA يتضمن تغييرات الاسترجاع.
+- لا توجد حتى الآن نتيجة موثقة لجودة RAG الدلالي أو اختبار Android؛ لا توجد embeddings أو vector store أو فهرسة دائمة أو OCR عربي محلي.
