@@ -160,6 +160,7 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
 
   const documents: { id: string; name: string; text: string }[] = [];
   const sourceByAttachment = new Map<number, string>();
+  const truncatedSources = new Set<string>();
   attachments.forEach((attachment, index) => {
     const name = attachment.name || attachment.data.name || 'مرفق';
     const matching = extractedByName.get(name) || [];
@@ -168,6 +169,7 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
       const id = String(index);
       documents.push({ id, name, text: extracted });
       sourceByAttachment.set(index, id);
+      if (extracted.includes('[تم اقتطاع النص المستخرج عند الحد المحلي')) truncatedSources.add(id);
     }
   });
 
@@ -184,10 +186,13 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
     const name = attachment.name || data.name || 'مرفق';
     const sourceId = sourceByAttachment.get(index);
     const chunks = sourceId ? retrievedBySource.get(sourceId) || [] : [];
+    const extractionWarning = sourceId && truncatedSources.has(sourceId)
+      ? '\\n  [تنبيه: النص المستخرج من هذا المستند اقتُطع عند الحد المحلي؛ قد توجد معلومات إضافية لم تدخل في التحليل.]'
+      : '';
     const extracted = chunks.length
       ? `\n  مقاطع مسترجعة ذات صلة (استرجاع نصي محلي BM25):\n${chunks.map(chunk => `  [المصدر: ${name} — الجزء ${chunk.chunkIndex}]\n${chunk.text}`).join('\n')}`
       : '';
-    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extracted}`;
+    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extractionWarning}${extracted}`;
   });
   return `\n\n[مرفقات الرسالة — استخدم المقاطع المسترجعة ذات الصلة مع التحقق من مصدرها. الاسترجاع الحالي نصي محلي وليس بحثاً دلالياً متجهياً.]\n${lines.join('\n')}`;
 }
