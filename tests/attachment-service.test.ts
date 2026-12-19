@@ -67,6 +67,20 @@ describe('attachment-service', () => {
     expect(context.indexOf('first')).toBeLessThan(context.indexOf('second'));
   });
 
+  it('keeps the extraction truncation warning visible even when retrieval omits the final chunk', () => {
+    const attachment = {
+      type: 'file' as const,
+      name: 'long-report.txt',
+      data: { uri: 'file:///long-report.txt', name: 'long-report.txt', mimeType: 'text/plain' },
+    };
+    const extracted = `سياسة الاسترجاع والاسترداد. ${'تفاصيل عامة عن المستند. '.repeat(1200)}\\n\\n[تم اقتطاع النص المستخرج عند الحد المحلي 240000 حرف.]`;
+    const context = buildAttachmentContext([attachment], [{ name: 'long-report.txt', text: extracted }], 'سياسة الاسترجاع');
+
+    expect(context).toContain('النص المستخرج من هذا المستند اقتُطع عند الحد المحلي');
+    expect(context).toContain('مقاطع مسترجعة ذات صلة');
+    expect(context).not.toContain('[تم اقتطاع النص المستخرج عند الحد المحلي 240000 حرف.]');
+  });
+
   it('creates a model-readable attachment context without embedding file bytes', () => {
     const context = buildAttachmentContext([{ type: 'file', data: { uri: 'file:///notes.txt', name: 'notes.txt', mimeType: 'text/plain', size: 2048 } }]);
     expect(context).toContain('notes.txt');
