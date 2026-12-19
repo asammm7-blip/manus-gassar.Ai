@@ -41,7 +41,7 @@ export function resolveRoute(mode: ConnectionMode, model: LocalModel | null): 'l
   if (cloud && (!model.provider || !model.remoteModel)) throw new Error('إعداد النموذج السحابي غير مكتمل.');
   return cloud ? 'cloud' : 'local';
 }
-export async function snapshotAttachments(attachments: ChatAttachment[], route: 'local' | 'cloud', model: LocalModel, reader: AttachmentReader, progress?: AttachmentProgressCallback, signal?: AbortSignal, budget: AttachmentPreparationBudget = createAttachmentPreparationBudget()): Promise<AttachmentSnapshot> {
+export async function snapshotAttachments(attachments: ChatAttachment[], route: 'local' | 'cloud', model: LocalModel, reader: AttachmentReader, progress?: AttachmentProgressCallback, signal?: AbortSignal, budget: AttachmentPreparationBudget = createAttachmentPreparationBudget(), query = ''): Promise<AttachmentSnapshot> {
   if (signal?.aborted) throw new Error('cancelled');
   const validated = validateAttachments(attachments);
   if (!validated.length) return { version: 1, context: '', inline: [] };
@@ -84,7 +84,7 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   if (signal?.aborted) throw new Error('cancelled');
   if (skipped || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length)
     throw new Error('تعذر تجهيز جميع مصادر الرسالة؛ أعد اختيار المرفق.');
-  return { version: 1, context: buildAttachmentContext(validated, extracted), inline };
+  return { version: 1, context: buildAttachmentContext(validated, extracted, query), inline };
 }
 export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures>; signal?: AbortSignal }): Promise<BuiltRequest> {
   if (options.signal?.aborted) throw new Error('cancelled');
@@ -120,7 +120,7 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
       reserveCachedSnapshotPayload(m.attachmentSnapshot, attachmentBudget);
       return m.attachmentSnapshot;
     }
-    return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal, attachmentBudget);
+    return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal, attachmentBudget, m.content);
   };
   const snapshot = await materialize(options.target);
   if (options.signal?.aborted) throw new Error('cancelled');
