@@ -44,7 +44,7 @@ const ARABIC_QUERY_STOPWORDS = new Set(['ما', 'هي', 'هو', 'من', 'في', 
 
 export function tokenizeRetrievalText(value: string): string[] {
   const normalized = normalizeRetrievalText(value);
-  return normalized ? normalized.split(/\\s+/).filter(token => token.length > 1 && !ARABIC_QUERY_STOPWORDS.has(token)) : [];
+  return normalized ? normalized.split(/\s+/).filter(token => token.length > 1 && !ARABIC_QUERY_STOPWORDS.has(token)) : [];
 }
 
 function splitDocument(document: RetrievalDocument, chunkChars: number, overlapChars: number): RetrievedTextChunk[] {
