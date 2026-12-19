@@ -110,6 +110,20 @@ describe('Arabic-aware attachment retrieval', () => {
     expect(chunks.map(chunk => chunk.sourceId)).toEqual(['first', 'second']);
   });
 
+
+  it('does not treat unrelated Arabic vocabulary as semantic synonyms', () => {
+    const chunks = retrieveRelevantTextChunks(
+      [{ id: 'fees', name: 'fees.txt', text: 'رسوم الاشتراك السنوية وشروط السداد.' }],
+      'تكلفة',
+      { chunkChars: 300, overlapChars: 30, maxChunks: 1, maxChars: 300 },
+    );
+
+    // BM25 has no synonym model: the fallback may preserve a sample, but its
+    // zero score must not be presented as a lexical or semantic match.
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].score).toBe(0);
+  });
+
   it('rejects unsafe retrieval budgets', () => {
     expect(() => retrieveRelevantTextChunks([], 'query', { chunkChars: 100, overlapChars: 10 }))
       .toThrow('إعدادات استرجاع المرفقات غير صالحة');
