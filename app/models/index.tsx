@@ -26,7 +26,7 @@ export default function ModelsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, selectModel, clearActiveModel } = useChatContext();
+  const { state, selectModel, clearActiveModel, cancelGeneration } = useChatContext();
   const [activeTab, setActiveTab] = useState<TabType>('installed');
   const [installedModels, setInstalledModels] = useState<LocalModel[]>([]);
   const [configuredCloudIds, setConfiguredCloudIds] = useState<string[]>([]);
@@ -199,6 +199,9 @@ export default function ModelsScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
+              // Cancel through ChatController first so the pending turn is marked cancelled,
+              // its AbortSignal is closed, and native stop is coordinated with the UI.
+              await cancelGeneration();
               await localModelManager.deactivateModel();
               // Keep ChatController and the persisted active-model preference in sync
               // with the native GGUF context that was just released.
@@ -213,7 +216,7 @@ export default function ModelsScreen() {
         },
       ],
     );
-  }, [clearActiveModel, refreshModels]);
+  }, [cancelGeneration, clearActiveModel, refreshModels]);
 
   const handleDeleteModel = useCallback((model: LocalModel) => {
     Alert.alert(
