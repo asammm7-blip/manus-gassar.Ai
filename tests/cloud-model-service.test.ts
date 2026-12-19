@@ -69,6 +69,25 @@ describe('CloudModelService', () => {
     expect(init.body as string).not.toContain('gemini-secret');
   });
 
+  it('requests URL context for a supported Gemini model only when explicitly enabled', async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ candidates: [{ content: { parts: [{ text: 'تم تحليل الصفحة' }] } }] }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await new CloudModelService().generateResponse({
+      provider: 'gemini',
+      model: 'gemini-3.8-flash',
+      userMessage: 'لخص https://example.com/article',
+      urlContext: true,
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
+    expect(body.tools).toEqual([{ url_context: {} }]);
+  });
+
   it('reports a missing key without making a network request', async () => {
     const service = new CloudModelService();
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
