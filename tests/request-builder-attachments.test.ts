@@ -104,4 +104,30 @@ describe('request-builder Arabic attachment integration', () => {
     expect(inlineCalled).toBe(false);
   });
 
+  it('retrieves relevant Arabic chunks from a long document using the user question', async () => {
+    const attachment: ChatAttachment = {
+      type: 'file',
+      name: 'سياسة-الشركة.txt',
+      data: { uri: 'file:///policy.txt', name: 'سياسة-الشركة.txt', mimeType: 'text/plain', size: 6000 },
+    };
+    const unrelated = 'مقدمة عامة عن تاريخ المؤسسة وخدماتها. '.repeat(100);
+    const relevant = 'سياسة استرداد المبلغ وإلغاء الطلب خلال سبعة أيام. '.repeat(100);
+    const reader: AttachmentReader = {
+      extract: async () => [{ name: attachment.name!, text: `${unrelated}\n\n${relevant}` }],
+      inline: async () => [],
+    };
+    const target: Message = {
+      id: 'user-rag', role: 'user', content: 'ما هي سياسة استرداد المبلغ؟', timestamp: 1, attachments: [attachment],
+    };
+
+    const request = await buildRequest({
+      mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader,
+    });
+
+    expect(request.prompt).toContain('سياسة استرداد المبلغ');
+    expect(request.prompt).not.toContain('مقدمة عامة عن تاريخ المؤسسة');
+    expect(request.prompt).toContain('الجزء');
+    expect(request.prompt).toContain('استرجاع نصي محلي');
+  });
+
 });
