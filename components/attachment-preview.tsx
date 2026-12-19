@@ -129,6 +129,9 @@ export function AttachmentPreview({ type, data, name, onRemove, isLoading, reado
           <Text style={[styles.linkLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
             اضغط لفتح الرابط
           </Text>
+          <Text style={[styles.linkPrivacyNote, { color: isDark ? '#C5A66B' : '#795B20' }]}>
+            عند إرساله إلى Gemini يدعم قراءة الروابط، سيُعالج الرابط ومحتوى الصفحة لدى Google. لا ترفق روابط خاصة أو سرية.
+          </Text>
         </TouchableOpacity>
         {!readonly && onRemove && (
           <TouchableOpacity style={styles.removeIcon} onPress={onRemove} disabled={isLoading}>
@@ -219,4 +222,5 @@ const styles = StyleSheet.create({
   linkInfo: { flex: 1 },
   linkText: { fontSize: 13, fontWeight: '600', marginBottom: 2 },
   linkLabel: { fontSize: 11 },
+  linkPrivacyNote: { fontSize: 10, lineHeight: 14, marginTop: 4 },
 });
