@@ -81,6 +81,22 @@ describe('attachment-service', () => {
     expect(context).not.toContain('[تم اقتطاع النص المستخرج عند الحد المحلي 240000 حرف.]');
   });
 
+  it('labels zero-score broad-query chunks as a sample rather than relevant matches', () => {
+    const attachment = {
+      type: 'file' as const,
+      name: 'guide.txt',
+      data: { uri: 'file:///guide.txt', name: 'guide.txt', mimeType: 'text/plain' },
+    };
+    const context = buildAttachmentContext(
+      [attachment],
+      [{ name: 'guide.txt', text: 'دليل الاستخدام وإعداد الحساب.' }],
+      'لخص هذا الملف',
+    );
+
+    expect(context).toContain('عينة أولية احتياطية');
+    expect(context).not.toContain('مقاطع مسترجعة بتطابق لفظي');
+  });
+
   it('creates a model-readable attachment context without embedding file bytes', () => {
     const context = buildAttachmentContext([{ type: 'file', data: { uri: 'file:///notes.txt', name: 'notes.txt', mimeType: 'text/plain', size: 2048 } }]);
     expect(context).toContain('notes.txt');
