@@ -40,9 +40,11 @@ export function normalizeRetrievalText(value: string): string {
     .trim();
 }
 
+const ARABIC_QUERY_STOPWORDS = new Set(['ما', 'هي', 'هو', 'من', 'في', 'على', 'عن', 'الي', 'الى', 'هذا', 'هذه', 'ذلك', 'تلك', 'الذي', 'التي', 'هل', 'كم', 'كيف', 'ماذا', 'لماذا', 'متى', 'اين', 'او', 'ثم', 'مع', 'لي', 'لك', 'له', 'لها', 'انا', 'انت', 'انتم', 'نحن', 'كان', 'كانت', 'يكون', 'يمكن', 'يرجى', 'فضلا', 'لخص', 'لخصه', 'اشرح', 'وضح']);
+
 export function tokenizeRetrievalText(value: string): string[] {
   const normalized = normalizeRetrievalText(value);
-  return normalized ? normalized.split(/\s+/).filter(token => token.length > 1) : [];
+  return normalized ? normalized.split(/\\s+/).filter(token => token.length > 1 && !ARABIC_QUERY_STOPWORDS.has(token)) : [];
 }
 
 function splitDocument(document: RetrievalDocument, chunkChars: number, overlapChars: number): RetrievedTextChunk[] {
