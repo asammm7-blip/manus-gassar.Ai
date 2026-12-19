@@ -117,6 +117,16 @@ endobj
     await expect(extractDocumentText({ name: 'cmap-range.pdf', mimeType: 'application/pdf', base64 })).resolves.toContain('نص PDF المستخرج');
   });
 
+  it('identifies scanned PDFs separately from encrypted PDFs when no text layer exists', async () => {
+    const scanned = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n%%EOF', 'binary').toString('base64');
+    await expect(extractDocumentText({ name: 'scan.pdf', mimeType: 'application/pdf', base64: scanned }))
+      .rejects.toThrow('قد يكون الملف صورة ممسوحة ضوئياً ويحتاج OCR');
+
+    const encrypted = Buffer.from('%PDF-1.4\n/Encrypt 4 0 R\n%%EOF', 'binary').toString('base64');
+    await expect(extractDocumentText({ name: 'locked.pdf', mimeType: 'application/pdf', base64: encrypted }))
+      .rejects.toThrow('ملف PDF مشفر');
+  });
+
   it('extracts text from a PDF content stream without a native PDF runtime', async () => {
     const pdf = '%PDF-1.4\n1 0 obj\n<< /Length 47 >>\nstream\nBT\n/F1 12 Tf\n(Local PDF text) Tj\nET\nendstream\nendobj\n%%EOF';
     const base64 = Buffer.from(pdf, 'binary').toString('base64');
