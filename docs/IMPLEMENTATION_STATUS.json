@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baselineCommit": "58f8d5e4eed664b51364944c911637e65be12343",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-20T01:22:16+03:00",
+  "updatedAt": "2026-12-20T01:40:00+03:00",
   "currentStage": "11-attachment-lexical-retrieval",
   "statusVocabulary": [
     "pending",
@@ -21,8 +21,8 @@
     "blocked": 0,
     "additions": 10,
     "additionsPending": 7,
-    "additionsPartial": 2,
-    "additionsImplementedSourceTested": 1,
+    "additionsPartial": 3,
+    "additionsImplementedSourceTested": 0,
     "additionsBlocked": 0
   },
   "releaseEvidence": {
@@ -204,14 +204,13 @@
       "targetedTests": "13 passed in tests/chat-stage02-ui.test.ts",
       "followupReport": "docs/audits/2026-12-13/Gassar_AI_Navigation_State_Performance_AR.md"
     },
-    "latestGithubActions": {
-      "runNumber": 601,
-      "runId": 50547337950,
-      "verifiedCommit": "4ab4d071da7996d83a0989532d0837dfd04f36db",
+    "latestGithubActionsAttempt": {
+      "runNumber": 625,
+      "runId": 50553568185,
+      "verifiedCommit": "cb4d81bd25b373ff298a6962ddc34bc73bb26a76",
       "status": "completed",
-      "conclusion": "success",
-      "job": "source",
-      "checks": "TypeScript, tests, sync tests, lint, server bundle, Expo config, Android prebuild, diff check"
+      "conclusion": "cancelled",
+      "note": "لا توجد نتيجة تحقق صالحة لمرحلة ADD-06 من هذا التشغيل."
     }
   },
   "auditIds": {
@@ -1445,8 +1444,8 @@
     },
     "ADD-06": {
       "title": "RAG للمستندات الكبيرة",
-      "status": "implemented-source-tested",
-      "sourceValidation": "passed-github-actions-run-601-on-main",
+      "status": "partially-implemented-source-tested",
+      "sourceValidation": "awaiting-ci",
       "nativeValidation": "not-assessed",
       "evidence": [
         "src/chat/attachment-retrieval.ts",
@@ -1456,10 +1455,10 @@
         "tests/request-builder-attachments.test.ts",
         "docs/implementation/2026-12-20-attachment-lexical-retrieval.md"
       ],
-      "implementationCommit": "4ab4d071da7996d83a0989532d0837dfd04f36db",
+      "implementationCommit": "containing-commit",
       "prerequisitesImplemented": [
         "استرجاع معجمي BM25 محلي من النصوص المستخرجة، مع تطبيع عربي محدود وحدود 8 مقاطع/12000 حرف وربط اسم المصدر ورقم الجزء.",
-        "نجح تحقق GitHub Actions (run 601) على main بعد دمج هذه التغييرات؛ النجاح يثبت فحوص المصدر ولا يثبت جودة RAG الدلالي أو أداء Android.",
+        "تشغيل GitHub Actions run 625 على SHA cb4d81bd25b373ff298a6962ddc34bc73bb26a76 أُلغي قبل اكتمال التحقق؛ لا تُعتمد نتائج run 601 لأنه أقدم من تغيير المرحلة.",
         "لا توجد embeddings أو vector store أو فهرسة دائمة أو OCR عربي محلي؛ يبقى RAG الدلالي مرحلة لاحقة مستقلة."
       ]
     },
@@ -1514,7 +1513,7 @@
       ]
     }
   },
-  "currentStageStatus": "implemented-source-tested",
+  "currentStageStatus": "awaiting-ci",
   "readyForParentCheckpoint": false,
   "stage02Evidence": {
     "report": "docs/implementation/02-chat-data.md",
