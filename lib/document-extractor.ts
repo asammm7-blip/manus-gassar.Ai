@@ -429,7 +429,10 @@ function extractPdf(base64: string): string {
     if (text.trim()) texts.push(text);
   }
   if (!texts.length) texts.push(...readPdfLiteralStrings(source), ...readPdfHexStrings(source, unicodeMap));
-  if (!texts.length) throw new Error('لم يعثر مستخرج PDF على نص قابل للقراءة؛ قد يكون الملف صورة ممسوحة أو مشفرًا.');
+  if (!texts.length) {
+    if (/\/Encrypt\b/.test(source)) throw new Error('ملف PDF مشفر؛ أزل الحماية أو أرفق نسخة مسموحاً بقراءتها.');
+    throw new Error('لم يعثر مستخرج PDF على طبقة نصية قابلة للاستخراج؛ قد يكون الملف صورة ممسوحة ضوئياً ويحتاج OCR.');
+  }
   return cleanText(`## نص PDF المستخرج\n${texts.join('\n')}`);
 }
 
