@@ -77,3 +77,9 @@
 - أضيفت اختبارات للوحدة والتكامل تشمل اختيار قسم ذي صلة من مستند طويل وحدود المقاطع.
 - هذا ليس RAG دلالياً كاملاً: لا embeddings ولا vector store ولا فهرس دائم أو OCR عربي محلي. وثّق نطاقه وخطوات إكماله في `docs/implementation/2026-12-20-attachment-lexical-retrieval.md`.
 - نتائج CI الخاصة بأحدث SHA مطلوبة قبل تثبيت حالة التنفيذ المصدرية.
+
+### تثبيت نتيجة مرحلة الاسترجاع المعجمي — 2026-12-20
+
+- اكتمل GitHub Actions run **601** بنجاح على SHA `4ab4d071da7996d83a0989532d0837dfd04f36db`، بما في ذلك مهمة source validation وAndroid prebuild دون Gradle build.
+- لذلك تم تحديث `docs/IMPLEMENTATION_STATUS.json` إلى `ADD-06: implemented-source-tested`؛ هذا يعني أن استرجاع BM25 المعجمي اجتاز تحقق المصدر، ولا يعني اكتمال RAG الدلالي أو اختبار Android.
+- لا تزال embeddings وvector store والفهرسة الدائمة وإعادة الفهرسة وOCR العربي المحلي خارج نطاق التنفيذ الحالي.
