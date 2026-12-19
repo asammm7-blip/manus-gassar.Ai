@@ -106,8 +106,8 @@ function makeController() {
       }
       return cloudModelService.generateResponse({ provider: request.model.provider!, model: request.model.remoteModel!,
         userMessage: promptWithWeb, systemPrompt: s.systemInstructions, history: request.history, attachments: request.attachments,
-        temperature: s.temperature, topP: s.topP, maxOutputTokens: s.nPredict, thinking: request.features.thinking, signal,
-        onDelta });
+        temperature: s.temperature, topP: s.topP, maxOutputTokens: s.nPredict, thinking: request.features.thinking,
+        urlContext: request.urlContext, signal, onDelta });
     },
   });
   return controller;
