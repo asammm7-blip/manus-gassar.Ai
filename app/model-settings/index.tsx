@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/use-colors';
 import { useChatContext, ModelSettings } from '@/lib/chat-context';
 import { DEFAULT_MODEL_SETTINGS } from '@/src/chat/chat-data';
+import { localModelManager } from '@/lib/local-model-manager';
 
 export default function ModelSettingsScreen() {
   const router = useRouter();
@@ -45,9 +46,11 @@ export default function ModelSettingsScreen() {
   const [attachmentTimeoutSeconds, setAttachmentTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.attachmentTimeoutSeconds);
   const [contextPreparationTimeoutSeconds, setContextPreparationTimeoutSeconds] = useState(DEFAULT_MODEL_SETTINGS.contextPreparationTimeoutSeconds);
   const [deviceMemory, setDeviceMemory] = useState<{ totalBytes?: number; usedBytes?: number; cpuUsage?: number | null; temperatureC?: number | null } | null>(null);
+  const [activeRuntimeProfile, setActiveRuntimeProfile] = useState<{ n_ctx: number; n_batch: number; n_ubatch: number; n_gpu_layers: number } | null>(null);
 
-  // تحميل إعدادات النموذج عند فتح الشاشة
+  // تحميل إعدادات النموذج وقراءة آخر ملف تهيئة نجح مع llama.rn.
   useEffect(() => {
+    setActiveRuntimeProfile(localModelManager.getActiveRuntimeProfile());
     const loadSettings = async () => {
       if (state.activeModel?.id) {
         const settings = state.modelSettings;
@@ -278,6 +281,19 @@ export default function ModelSettingsScreen() {
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.muted }]}>موارد التشغيل المحلي</Text>
           <Text style={[styles.sectionDescription, { color: colors.muted }]}>هذه القيم تُطبق عند تفعيل النموذج أو إعادة تهيئته. زيادة السياق والطبقات والرموز قد ترفع استهلاك الذاكرة والحرارة وتبطئ الجهاز أو تسبب فشل التحميل.</Text>
+          <View style={{ marginTop: 8, padding: 10, borderRadius: 8, backgroundColor: colors.surface }}>
+            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '600' }}>آخر إعداد تهيئة نجح مع المحرك</Text>
+            {activeRuntimeProfile ? (
+              <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 4 }}>
+                السياق: {activeRuntimeProfile.n_ctx} · GPU layers المرسلة: {activeRuntimeProfile.n_gpu_layers} · batch: {activeRuntimeProfile.n_batch} · micro-batch: {activeRuntimeProfile.n_ubatch}
+              </Text>
+            ) : (
+              <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>لا توجد جلسة GGUF نشطة حالياً.</Text>
+            )}
+            <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 4 }}>
+              نجاح التهيئة يؤكد قبول إنشاء الجلسة بهذه القيم، لكنه لا يثبت عدد الطبقات المنفذ فعلياً على GPU؛ إصدار llama.rn الحالي لا يعرض هذا القياس للتطبيق.
+            </Text>
+          </View>
           <IntegerInput label="حجم سياق المحادثة (n_ctx)" description="-1 يختار السياق تلقائياً حسب موارد الجهاز؛ القيم من 512 إلى 32768 تحدد حجماً يدوياً. السياق الأكبر يحتفظ بتاريخ أطول لكنه يزيد ذاكرة KV وقد يفشل إذا تجاوز ذاكرة الجهاز أو حد تدريب النموذج." value={nCtx} onValueChange={setNCtx} min={-1} max={32768} />
           <IntegerInput label="طبقات GPU (-1 تلقائي، 0 CPU فقط)" description="عدد طبقات النموذج المراد نقلها إلى GPU. الزيادة قد تسرّع التوليد لكنها تستهلك ذاكرة GPU وقد تسبب فشل التهيئة؛ القيمة -1 تترك الاختيار التلقائي المحافظ." value={nGpuLayers} onValueChange={setNGpuLayers} min={-1} max={99} />
           <IntegerInput label="مهلة التوليد المحلي بالثواني" description="أقصى مدة انتظار للتوليد قبل إلغاء الطلب تلقائياً. رفعها يمنع قطع التفكير البطيء لكنه قد يترك طلباً متعثراً مدة أطول؛ الإيقاف اليدوي يبقى متاحاً." value={localGenerationTimeoutSeconds} onValueChange={setLocalGenerationTimeoutSeconds} min={30} max={3600} />
