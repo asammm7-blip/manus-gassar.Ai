@@ -129,6 +129,19 @@ describe('production normalized reducer and selectors', () => {
     expect(selectConversations(store, { query: 'report-final.pdf', queryScope: 'title' })).toEqual([]);
   });
 
+  it('validates unique bounded tags and filters conversations by tag', () => {
+    const tagged = { ...conversation('مشروع البحث'), tags: ['مشروع', 'مهم'] };
+    const other = { ...conversation('محادثة أخرى'), tags: ['شخصي'] };
+    const store = chatReducer(EMPTY_STORE, { type: 'hydrate', conversations: [tagged, other] });
+
+    expect(selectConversations(store, { tag: 'مشروع' }).map(value => value.id)).toEqual(['مشروع البحث']);
+    expect(selectConversations(store, { query: 'مهم' }).map(value => value.id)).toEqual(['مشروع البحث']);
+    expect(selectConversations(store, { tag: 'مفقود' })).toEqual([]);
+    expect(conversationSchema.safeParse({ ...tagged, tags: ['مكرر', 'مكرر'] }).success).toBe(false);
+    expect(conversationSchema.safeParse({ ...tagged, tags: ['x'.repeat(33)] }).success).toBe(false);
+    expect(conversationSchema.safeParse({ ...tagged, tags: Array.from({ length: 13 }, (_, index) => `وسم-${index}`) }).success).toBe(false);
+  });
+
   it('rejects bad activeVersion/duplicate message IDs and malformed times', () => {
     expect(conversationSchema.safeParse(conversation('A', [{ ...assistant(), versions: ['a'], activeVersion: 2 }])).success).toBe(false);
     expect(conversationSchema.safeParse(conversation('A', [user(), user()])).success).toBe(false);
