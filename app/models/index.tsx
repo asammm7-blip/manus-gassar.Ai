@@ -188,6 +188,30 @@ export default function ModelsScreen() {
     );
   }, [handleLoadFromFile]);
 
+  const handleUnloadModel = useCallback((model: LocalModel) => {
+    Alert.alert(
+      'إلغاء تحميل النموذج',
+      `سيتم إيقاف أي توليد جارٍ ثم تحرير جلسة النموذج ومواردها من الذاكرة. سيبقى ملف GGUF المحفوظ ولن يُحذف. هل تريد المتابعة؟`,
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'إلغاء التحميل',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await localModelManager.deactivateModel();
+              refreshModels();
+              Alert.alert('تم إلغاء التحميل', `تم تحرير جلسة ${model.name}. بقي الملف محفوظاً ويمكن تفعيله مجدداً.`);
+            } catch (error) {
+              refreshModels();
+              Alert.alert('تعذر إلغاء التحميل', String(error).replace(/^Error:\\s*/i, ''));
+            }
+          },
+        },
+      ],
+    );
+  }, [refreshModels]);
+
   const handleDeleteModel = useCallback((model: LocalModel) => {
     Alert.alert(
       'حذف النموذج',
@@ -252,21 +276,52 @@ export default function ModelsScreen() {
             style={{
               flex: 1,
               paddingVertical: 8,
-              paddingHorizontal: 12,
+              paddingHorizontal: 10,
               borderRadius: 8,
-              backgroundColor: colors.primary,
+              backgroundColor: item.isActive ? colors.success : colors.primary,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 5,
             }}
+            disabled={Boolean(item.isActive)}
             onPress={() => activeTab === 'available' ? handleAvailableDownload(item) : handleActivateModel(item)}
           >
+            {item.isActive ? <MaterialIcons name="check-circle" size={16} color="#FFFFFF" /> : null}
             <Text style={{ color: 'white', textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
-              {activeTab === 'available' ? 'تحميل' : 'تفعيل'}
+              {activeTab === 'available' ? 'تحميل' : item.isActive ? 'النموذج نشط' : 'تفعيل'}
             </Text>
           </TouchableOpacity>
+          {activeTab === 'installed' && item.isActive ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`إلغاء تحميل ${item.name} من الذاكرة`}
+              style={{
+                flex: 1,
+                paddingVertical: 8,
+                paddingHorizontal: 10,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: colors.error,
+                backgroundColor: colors.background,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+              }}
+              onPress={() => handleUnloadModel(item as LocalModel)}
+            >
+              <MaterialIcons name="memory" size={16} color={colors.error} />
+              <Text style={{ color: colors.error, textAlign: 'center', fontWeight: '600', fontSize: 12 }}>
+                إلغاء التحميل
+              </Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={{
               flex: 1,
               paddingVertical: 8,
-              paddingHorizontal: 12,
+              paddingHorizontal: 10,
               borderRadius: 8,
               backgroundColor: colors.error,
             }}
