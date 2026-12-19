@@ -39,6 +39,26 @@ describe('request-builder shared actual attachment budget', () => {
     expect(fileSystem.readAsStringAsync).toHaveBeenCalledTimes(3);
   });
 
+  it('passes scanned PDFs to Gemini vision without pretending OCR extracted text', async () => {
+    const scannedPdf = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n%%EOF', 'binary').toString('base64');
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: Buffer.from(scannedPdf, 'base64').byteLength });
+    fileSystem.readAsStringAsync.mockReset().mockResolvedValue(scannedPdf);
+    const attachment: ChatAttachment = {
+      type: 'file',
+      name: 'مسح ضوئي.pdf',
+      data: { uri: 'file:///scan.pdf', name: 'مسح ضوئي.pdf', mimeType: 'application/pdf' },
+    };
+    const target = { id: 'scan', role: 'user' as const, content: 'اقرأ هذا المستند', timestamp: 1, attachments: [attachment] };
+
+    const request = await buildRequest({ mode: 'online', model: cloudVision, settings: DEFAULT_MODEL_SETTINGS, target, before: [] });
+
+    expect(request.attachments).toHaveLength(1);
+    expect(request.attachments[0]).toMatchObject({ type: 'file', mimeType: 'application/pdf', name: 'مسح ضوئي.pdf' });
+    expect(request.attachments[0].base64).toBe(scannedPdf);
+    expect(request.prompt).toContain('مسح ضوئي.pdf');
+    expect(request.prompt).not.toContain('نص مستخرج');
+  });
+
   it('reuses cached extracted text without reopening the original document URI', async () => {
     fileSystem.getInfoAsync.mockReset();
     const attachments = [{

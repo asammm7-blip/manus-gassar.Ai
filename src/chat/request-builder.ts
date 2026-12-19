@@ -47,6 +47,9 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
     }
     if (isDocumentExtractableMime(mime, a.name || a.data.name || '')) {
       if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('استخراج هذا المستند الكبير غير متاح حالياً؛ لم يُرسل الملف.');
+      if (mime === 'application/pdf' && route === 'cloud' && model.provider === 'gemini' && !model.capabilities?.vision) {
+        throw new Error('نموذج Gemini المحدد لا يعلن دعم تحليل المستندات المرئية؛ اختر نموذجاً يدعم الرؤية أو أرفق نسخة نصية.');
+      }
     } else if (mime.startsWith('image/')) {
       if (!model.capabilities?.vision) throw new Error('النموذج النشط لا يدعم إدخال الصور.');
       if (route === 'local' && !(model.multimodalProjector || model.capabilities.multimodalProjector)) throw new Error('اربط ملف mmproj بنموذج Vision قبل إرسال الصور محلياً.');
@@ -59,13 +62,17 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   }
   let skipped = false;
   const onProgress: AttachmentProgressCallback = p => { if (p.stage === 'skipped') skipped = true; progress?.(p); };
-  const extracted = await reader.extract(validated, onProgress, signal, budget);
+  const extracted = await reader.extract(validated, onProgress, signal, budget, {
+    allowScannedPdfFallback: route === 'cloud' && model.provider === 'gemini' && Boolean(model.capabilities?.vision),
+  });
   if (signal?.aborted) throw new Error('cancelled');
   const documentSources = validated.filter(a => a.type !== 'link' && isDocumentExtractableMime(a.data.mimeType ?? '', a.name || a.data.name || ''));
   const binary = validated.filter(a => a.type !== 'link' && !documentSources.includes(a));
   const inlineCandidates = route === 'local'
     ? binary.filter(a => (a.data.mimeType ?? '').startsWith('image/') || ((a.data.mimeType ?? '').startsWith('audio/') && model.capabilities?.audioInput))
-    : [...binary, ...documentSources.filter(a => a.data.mimeType === 'application/pdf')];
+    : [...binary, ...(model.provider === 'gemini' && model.capabilities?.vision
+      ? documentSources.filter(a => a.data.mimeType === 'application/pdf')
+      : [])];
   const inline = await reader.inline(inlineCandidates, onProgress, signal, budget);
   if (signal?.aborted) throw new Error('cancelled');
   if (skipped || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length)
