@@ -870,12 +870,22 @@ export default function SettingsScreen() {
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>النسخ الاحتياطي والخصوصية</Text>
             <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>النسخة المحمولة تشمل ملفات الصور والمستندات والمرفقات الفعلية. التشفير يتم محلياً؛ كلمة المرور لا تُحفظ داخل التطبيق وستحتاجها عند الاستعادة. لا تُرسل البيانات إلى خادم.</Text>
-            <TextInput style={[styles.personaInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={backupPassword} onChangeText={setBackupPassword} placeholder="كلمة المرور (8 أحرف على الأقل)" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} secureTextEntry textAlign="right" />
-            <TouchableOpacity style={styles.primaryModalButton} onPress={() => void handleExportEncryptedBackup()}><Text style={styles.primaryModalButtonText}>تصدير نسخة مشفرة ومشاركتها</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleExportPortableBackup()}><MaterialIcons name="archive" size={18} color="#4285F4" /><Text style={styles.secondaryModalButtonText}>تصدير نسخة محمولة غير مشفرة مع المرفقات</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleImportBackup()}><MaterialIcons name="file-upload" size={18} color="#4285F4" /><Text style={styles.secondaryModalButtonText}>استيراد نسخة JSON أو ZIP ودمجها</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleExportLegacyBackup()}><MaterialIcons name="description" size={18} color="#687076" /><Text style={[styles.secondaryModalButtonText, { color: '#687076' }]}>تصدير JSON غير مشفر للتوافق</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.modalClose} onPress={() => setShowBackupSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+            <TextInput style={[styles.personaInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={backupPassword} onChangeText={setBackupPassword} placeholder="كلمة المرور (8 أحرف على الأقل)" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} secureTextEntry textAlign="right" accessibilityLabel="كلمة مرور النسخة الاحتياطية المشفرة" />
+            <TouchableOpacity style={styles.primaryModalButton} onPress={() => void handleExportEncryptedBackup()} accessibilityRole="button" accessibilityLabel="تصدير نسخة احتياطية محمولة مشفرة ومشاركتها">
+              <Text style={styles.primaryModalButtonText}>تصدير نسخة مشفرة ومشاركتها</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleExportPortableBackup()} accessibilityRole="button" accessibilityLabel="تصدير نسخة احتياطية محمولة غير مشفرة مع المرفقات">
+              <MaterialIcons name="archive" size={18} color="#4285F4" /><Text style={styles.secondaryModalButtonText}>تصدير نسخة محمولة غير مشفرة مع المرفقات</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleImportBackup()} accessibilityRole="button" accessibilityLabel="استيراد نسخة احتياطية بصيغة JSON أو ZIP ودمجها">
+              <MaterialIcons name="file-upload" size={18} color="#4285F4" /><Text style={styles.secondaryModalButtonText}>استيراد نسخة JSON أو ZIP ودمجها</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleExportLegacyBackup()} accessibilityRole="button" accessibilityLabel="تصدير نسخة JSON غير مشفرة للتوافق">
+              <MaterialIcons name="description" size={18} color="#687076" /><Text style={[styles.secondaryModalButtonText, { color: '#687076' }]}>تصدير JSON غير مشفر للتوافق</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowBackupSettings(false)} accessibilityRole="button" accessibilityLabel="إغلاق إعدادات النسخ الاحتياطي">
+              <Text style={styles.modalCloseText}>تم</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
