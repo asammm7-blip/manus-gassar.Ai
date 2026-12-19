@@ -87,6 +87,7 @@ interface CachedModel {
   context: GgufContext;
   info: GgufModelInfo;
   loadedAt: number;
+  runtimeProfile: LocalRuntimeProfile;
 }
 
 const MODEL_STORAGE_KEY = 'localModels';
@@ -453,6 +454,9 @@ export class LocalModelManager {
         context,
         info,
         loadedAt: Date.now(),
+        // This is the profile successfully passed to llama.rn. The current
+        // native API does not report the actual number of GPU-offloaded layers.
+        runtimeProfile: selectedProfile,
       });
       this.updateState({ status: 'initializing', message: 'تمت تهيئة نموذج GGUF واستعد للتوليد', progress: 100 });
     } catch (error) {
@@ -697,6 +701,15 @@ export class LocalModelManager {
   getAvailableModels(): LocalModel[] { return Array.from(this.models.values()); }
   getActiveModel(): LocalModel | null { return this.activeModel; }
   getActiveSessionInfo(): GgufModelInfo | null { return this.activeModel ? this.modelCache.get(this.activeModel.id)?.info ?? null : null; }
+
+  /**
+   * Returns the profile from the successful llama.rn initialization attempt.
+   * This confirms the values passed to the native initializer, not the
+   * physical GPU offload count (which llama.rn does not expose here).
+   */
+  getActiveRuntimeProfile(): LocalRuntimeProfile | null {
+    return this.activeModel ? this.modelCache.get(this.activeModel.id)?.runtimeProfile ?? null : null;
+  }
 
   async deactivateModel(): Promise<void> {
     // The active-model cancel/unload action also stops an in-flight generation.
