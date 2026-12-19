@@ -15,4 +15,17 @@ describe('إمكانية الوصول لنافذة النسخ الاحتياطي
     expect(source).toContain('accessibilityRole="button" accessibilityLabel="تصدير نسخة JSON غير مشفرة للتوافق"');
     expect(source).toContain('accessibilityRole="button" accessibilityLabel="إغلاق إعدادات النسخ الاحتياطي"');
   });
+
+  it('يوجه تصدير ZIP إلى خدمة التنظيف ويعرض فشلها بدلاً من نجاح التصدير', async () => {
+    const source = await settingsSource();
+    const portableHandler = source.slice(
+      source.indexOf('const handleExportPortableBackup'),
+      source.indexOf('const handleExportLegacyBackup'),
+    );
+
+    expect(source).toContain('shareTemporaryBackupArchive(encodeBase64Bytes(archive))');
+    expect(portableHandler).toContain('await sharePortableArchive(await exportPortableBackup()); Alert.alert(\'تم التصدير\'');
+    expect(portableHandler).toContain('catch (error) { showBackupExportError(error, \'تعذر إنشاء النسخة المحمولة.\'); }');
+    expect(portableHandler.indexOf('await sharePortableArchive')).toBeLessThan(portableHandler.indexOf('Alert.alert(\'تم التصدير\''));
+  });
 });

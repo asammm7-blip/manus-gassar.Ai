@@ -4,19 +4,25 @@ import * as Sharing from 'expo-sharing';
 let temporaryFileSequence = 0;
 
 const ORPHAN_BACKUP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const TEMPORARY_BACKUP_FILENAME = /^gassar-backup-\d+(?:-\d+)?\.json$/;
+const TEMPORARY_BACKUP_FILENAME = /^(?:gassar-backup-\d+(?:-\d+)?\.json|gassar-portable-backup-\d+(?:-\d+)?\.zip)$/;
+
+type CleanupPhase = 'share' | 'orphan-recovery';
+type TemporaryBackupFormat = 'json' | 'portable-zip';
 
 export class BackupTemporaryFileCleanupError extends Error {
   constructor(
     public readonly shareUiResolved: boolean,
-    public readonly cleanupPhase: 'share' | 'orphan-recovery' = 'share',
+    public readonly cleanupPhase: CleanupPhase = 'share',
+    public readonly originalError?: unknown,
   ) {
     super(
       cleanupPhase === 'orphan-recovery'
         ? 'تعذر حذف ملف تصدير مؤقت قديم؛ أُوقف التصدير ولم يُنشأ ملف جديد.'
-        : shareUiResolved
-          ? 'انتهت واجهة المشاركة، لكن تعذر حذف ملف النسخة المؤقتة من مساحة التطبيق.'
-          : 'تعذر إكمال المشاركة أو حذف ملف النسخة المؤقتة من مساحة التطبيق.',
+        : originalError !== undefined
+          ? 'تعذر إكمال إنشاء النسخة أو مشاركتها، وتعذر حذف الملف المؤقت من مساحة التطبيق.'
+          : shareUiResolved
+            ? 'انتهت واجهة المشاركة، لكن تعذر حذف ملف النسخة المؤقتة من مساحة التطبيق.'
+            : 'تعذر إكمال المشاركة أو حذف ملف النسخة المؤقتة من مساحة التطبيق.',
     );
     this.name = 'BackupTemporaryFileCleanupError';
   }
@@ -47,6 +53,7 @@ async function cleanupOrphanedTemporaryBackups(): Promise<void> {
       } catch {
         throw new BackupTemporaryFileCleanupError(false, 'orphan-recovery');
       }
+      // Expo returns exists=false when the listed file disappears before this check.
       if (!info.exists || info.isDirectory || !Number.isFinite(info.modificationTime) || info.modificationTime <= 0) {
         continue;
       }
@@ -61,7 +68,11 @@ async function cleanupOrphanedTemporaryBackups(): Promise<void> {
   }
 }
 
-export async function shareTemporaryBackupText(text: string, encrypted: boolean): Promise<void> {
+async function shareTemporaryBackupFile(
+  contents: string,
+  format: TemporaryBackupFormat,
+  encrypted = false,
+): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error('ميزة مشاركة الملفات غير متاحة على هذا الجهاز حالياً.');
   }
@@ -72,22 +83,27 @@ export async function shareTemporaryBackupText(text: string, encrypted: boolean)
   await cleanupOrphanedTemporaryBackups();
 
   const separator = root.endsWith('/') ? '' : '/';
-  const filename = `gassar-backup-${Date.now()}-${++temporaryFileSequence}.json`;
+  const isPortableArchive = format === 'portable-zip';
+  const prefix = isPortableArchive ? 'gassar-portable-backup' : 'gassar-backup';
+  const extension = isPortableArchive ? 'zip' : 'json';
+  const filename = `${prefix}-${Date.now()}-${++temporaryFileSequence}.${extension}`;
   const uri = `${root}${separator}${filename}`;
+  const encoding = isPortableArchive ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8;
+  const mimeType = isPortableArchive ? 'application/zip' : 'application/json';
+  const dialogTitle = isPortableArchive
+    ? 'مشاركة النسخة المحمولة مع المرفقات'
+    : encrypted ? 'مشاركة النسخة المشفرة' : 'مشاركة النسخة الاحتياطية';
   let shareUiResolved = false;
   let operationFailed = false;
   let operationError: unknown;
 
   try {
-    await FileSystem.writeAsStringAsync(uri, text, { encoding: FileSystem.EncodingType.UTF8 });
+    await FileSystem.writeAsStringAsync(uri, contents, { encoding });
     const info = await FileSystem.getInfoAsync(uri);
-    if (!info.exists || info.size <= 0) {
+    if (!info.exists || !info.size) {
       throw new Error('لم يتم إنشاء ملف النسخة الاحتياطية بصورة سليمة.');
     }
-    await Sharing.shareAsync(uri, {
-      mimeType: 'application/json',
-      dialogTitle: encrypted ? 'مشاركة النسخة المشفرة' : 'مشاركة النسخة الاحتياطية',
-    });
+    await Sharing.shareAsync(uri, { mimeType, dialogTitle });
     shareUiResolved = true;
   } catch (error) {
     operationFailed = true;
@@ -95,12 +111,23 @@ export async function shareTemporaryBackupText(text: string, encrypted: boolean)
   }
 
   try {
-    // Expo Sharing settles when its native share UI completes, so the URI remains
-    // readable by the receiving activity until that handoff has finished.
+    // Keep the URI readable until the native share UI settles, then remove only our temp file.
     await FileSystem.deleteAsync(uri, { idempotent: true });
   } catch {
-    throw new BackupTemporaryFileCleanupError(shareUiResolved);
+    throw new BackupTemporaryFileCleanupError(
+      shareUiResolved,
+      'share',
+      operationFailed ? operationError : undefined,
+    );
   }
 
   if (operationFailed) throw operationError;
+}
+
+export async function shareTemporaryBackupText(text: string, encrypted: boolean): Promise<void> {
+  return shareTemporaryBackupFile(text, 'json', encrypted);
+}
+
+export async function shareTemporaryBackupArchive(archiveBase64: string): Promise<void> {
+  return shareTemporaryBackupFile(archiveBase64, 'portable-zip');
 }

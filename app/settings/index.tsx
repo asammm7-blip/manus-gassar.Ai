@@ -24,9 +24,8 @@ import { authService } from '@/lib/auth-service';
 import { useAppSettings, type FontFamily } from '@/lib/app-settings-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-import { BackupTemporaryFileCleanupError, shareTemporaryBackupText } from '@/lib/temporary-backup-share';
+import { BackupTemporaryFileCleanupError, shareTemporaryBackupArchive, shareTemporaryBackupText } from '@/lib/temporary-backup-share';
 import { getAvailableTtsVoices, TTS_SETTINGS_KEYS, type TtsVoice } from '@/lib/tts-service';
 import { checkLocalSpeechRecognition, getSpeechEngineOption, openSpeechRecognitionSettings, openTextToSpeechSettings, SPEECH_ENGINE_OPTIONS, type LocalSpeechCheck } from '@/lib/speech-engine-service';
 import { deletePersona, getSelectedPersonaId, loadPersonas, savePersona, setSelectedPersonaId, type Persona } from '@/lib/person-prompts';
@@ -210,20 +209,7 @@ export default function SettingsScreen() {
   };
 
   const sharePortableArchive = async (archive: Uint8Array) => {
-    // Keep the temporary export out of persistent documents storage when cache is available.
-    const root = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-    if (!root) throw new Error('التخزين غير متاح');
-    if (!(await Sharing.isAvailableAsync())) throw new Error('ميزة مشاركة الملفات غير متاحة على هذا الجهاز حالياً.');
-    const uri = `${root}gassar-portable-backup-${Date.now()}.zip`;
-    try {
-      await FileSystem.writeAsStringAsync(uri, encodeBase64Bytes(archive), { encoding: FileSystem.EncodingType.Base64 });
-      const info = await FileSystem.getInfoAsync(uri);
-      if (!info.exists || !info.size) throw new Error('لم يتم إنشاء أرشيف النسخة المحمولة بصورة سليمة.');
-      await Sharing.shareAsync(uri, { mimeType: 'application/zip', dialogTitle: 'مشاركة النسخة المحمولة مع المرفقات' });
-    } finally {
-      // Sharing resolves after the share sheet closes; remove the temporary archive on success or failure.
-      await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
-    }
+    await shareTemporaryBackupArchive(encodeBase64Bytes(archive));
   };
 
   const handleExportEncryptedBackup = async () => {
@@ -233,7 +219,7 @@ export default function SettingsScreen() {
 
   const handleExportPortableBackup = async () => {
     try { await sharePortableArchive(await exportPortableBackup()); Alert.alert('تم التصدير', 'تم إنشاء نسخة محمولة تشمل ملفات المرفقات. هذه النسخة غير مشفرة؛ احفظها في مكان آمن.'); }
-    catch (error) { Alert.alert('تعذر التصدير', error instanceof Error ? error.message : 'تعذر إنشاء النسخة المحمولة.'); }
+    catch (error) { showBackupExportError(error, 'تعذر إنشاء النسخة المحمولة.'); }
   };
 
   const handleExportLegacyBackup = async () => {

@@ -16,7 +16,7 @@ const m = vi.hoisted(() => ({
 vi.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
   documentDirectory: 'file:///documents/',
-  EncodingType: { UTF8: 'utf8' },
+  EncodingType: { UTF8: 'utf8', Base64: 'base64' },
   writeAsStringAsync: m.writeAsStringAsync,
   getInfoAsync: m.getInfoAsync,
   readDirectoryAsync: m.readDirectoryAsync,
@@ -29,6 +29,7 @@ vi.mock('expo-sharing', () => ({
 
 import {
   BackupTemporaryFileCleanupError,
+  shareTemporaryBackupArchive,
   shareTemporaryBackupText,
 } from '@/lib/temporary-backup-share';
 
@@ -116,13 +117,38 @@ describe('temporary JSON backup sharing', () => {
     });
   });
 
+  it('shares a portable ZIP from Base64 through the shared cleanup path', async () => {
+    const expiredZip = 'file:///cache/gassar-portable-backup-1700000000000.zip';
+    seedFile(expiredZip, 3 * DAY_MS);
+
+    await shareTemporaryBackupArchive('UEsDBA==');
+
+    const [uri, contents, options] = m.writeAsStringAsync.mock.calls[0];
+    expect(uri).toMatch(/^file:\/\/\/cache\/gassar-portable-backup-\d+-\d+\.zip$/);
+    expect(contents).toBe('UEsDBA==');
+    expect(options).toEqual({ encoding: 'base64' });
+    expect(m.files.has(expiredZip)).toBe(false);
+    expect(m.files.has(uri)).toBe(false);
+    expect(m.receivedCopies.get('user-selected-destination')).toBe('UEsDBA==');
+    expect(m.shareAsync).toHaveBeenCalledWith(uri, {
+      mimeType: 'application/zip',
+      dialogTitle: 'مشاركة النسخة المحمولة مع المرفقات',
+    });
+    expect(m.deleteAsync.mock.invocationCallOrder[0]).toBeLessThan(m.writeAsStringAsync.mock.invocationCallOrder[0]);
+  });
+
   it('removes only expired matching backup files from cache and documents', async () => {
     const expiredCache = 'file:///cache/gassar-backup-1700000000000.json';
     const expiredDocuments = 'file:///documents/gassar-backup-1700000000000-2.json';
     const recent = 'file:///cache/gassar-backup-1799999999000-3.json';
     const atThreshold = 'file:///cache/gassar-backup-1799999998000-6.json';
     const unknownTime = 'file:///cache/gassar-backup-1700000000000-5.json';
-    const unrelated = 'file:///documents/gassar-portable-backup-1700000000000.zip';
+    const unrelated = 'file:///documents/user-selected-backup-1700000000000.zip';
+    const expiredZip = 'file:///cache/gassar-portable-backup-1700000000000-7.zip';
+    const expiredDocumentsZip = 'file:///documents/gassar-portable-backup-1700000000000-11.zip';
+    const recentZip = 'file:///documents/gassar-portable-backup-1799999999000-8.zip';
+    const unknownZipTime = 'file:///documents/gassar-portable-backup-1700000000000-9.zip';
+    const zipAtThreshold = 'file:///cache/gassar-portable-backup-1799999998000-10.zip';
     const directory = 'file:///cache/gassar-backup-1700000000000-4.json';
     seedFile(expiredCache, DAY_MS + 60_000);
     seedFile(expiredDocuments, 3 * DAY_MS);
@@ -131,6 +157,12 @@ describe('temporary JSON backup sharing', () => {
     seedFile(unknownTime, 3 * DAY_MS);
     m.modificationTimes.set(unknownTime, Number.NaN);
     seedFile(unrelated, 3 * DAY_MS);
+    seedFile(expiredZip, 3 * DAY_MS);
+    seedFile(expiredDocumentsZip, 3 * DAY_MS);
+    seedFile(recentZip, 5 * 60_000);
+    seedFile(unknownZipTime, 3 * DAY_MS);
+    m.modificationTimes.set(unknownZipTime, Number.NaN);
+    seedFile(zipAtThreshold, DAY_MS);
     m.directories.add(directory);
 
     await shareTemporaryBackupText('{"new":true}', true);
@@ -141,6 +173,11 @@ describe('temporary JSON backup sharing', () => {
     expect(m.files.has(atThreshold)).toBe(true);
     expect(m.files.has(unknownTime)).toBe(true);
     expect(m.files.has(unrelated)).toBe(true);
+    expect(m.files.has(expiredZip)).toBe(false);
+    expect(m.files.has(expiredDocumentsZip)).toBe(false);
+    expect(m.files.has(recentZip)).toBe(true);
+    expect(m.files.has(unknownZipTime)).toBe(true);
+    expect(m.files.has(zipAtThreshold)).toBe(true);
     expect(m.directories.has(directory)).toBe(true);
   });
 
@@ -210,5 +247,29 @@ describe('temporary JSON backup sharing', () => {
       shareUiResolved: true,
     });
     expect(m.receivedCopies.get('user-selected-destination')).toBe('{"legacy":true}');
+  });
+
+  it('rejects a ZIP export when the share sheet resolves but cleanup fails', async () => {
+    m.deleteAsync.mockRejectedValueOnce(new Error('delete failed'));
+
+    await expect(shareTemporaryBackupArchive('UEsDBA==')).rejects.toMatchObject({
+      name: BackupTemporaryFileCleanupError.name,
+      shareUiResolved: true,
+      cleanupPhase: 'share',
+    });
+    expect(m.receivedCopies.get('user-selected-destination')).toBe('UEsDBA==');
+  });
+
+  it('preserves the original ZIP sharing error when temporary cleanup also fails', async () => {
+    const shareError = new Error('share failed');
+    m.shareAsync.mockRejectedValue(shareError);
+    m.deleteAsync.mockRejectedValueOnce(new Error('delete failed'));
+
+    await expect(shareTemporaryBackupArchive('UEsDBA==')).rejects.toMatchObject({
+      name: BackupTemporaryFileCleanupError.name,
+      shareUiResolved: false,
+      cleanupPhase: 'share',
+      originalError: shareError,
+    });
   });
 });
