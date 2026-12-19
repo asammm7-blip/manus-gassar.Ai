@@ -60,6 +60,7 @@ export default function HomeScreen() {
     deleteConversation,
     renameConversation,
     toggleConversationPinned,
+    updateConversation,
     listConversations,
   } = useChatContext();
   const [inputText, setInputText] = useState('');
@@ -73,6 +74,8 @@ export default function HomeScreen() {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showConversationMenu, setShowConversationMenu] = useState(false);
   const [showRenameDialog, setShowRenameDialog] = useState(false);
+  const [showTagsDialog, setShowTagsDialog] = useState(false);
+  const [tagInput, setTagInput] = useState('');
   const [renameText, setRenameText] = useState('');
   const [renameConversationId, setRenameConversationId] = useState<string | null>(null);
   const [isSendingTransition, setIsSendingTransition] = useState(false);
@@ -82,7 +85,7 @@ export default function HomeScreen() {
   const inputRef = useRef<TextInput>(null);
   const transitionOpacity = useRef(new Animated.Value(1)).current;
   const transitionTranslateY = useRef(new Animated.Value(0)).current;
-  useEffect(() => { setInputText(''); setAttachments([]); setShowRenameDialog(false); setShowConversationMenu(false); }, [state.namespace]);
+  useEffect(() => { setInputText(''); setAttachments([]); setShowRenameDialog(false); setShowTagsDialog(false); setTagInput(''); setShowConversationMenu(false); setSelectedConversationId(null); }, [state.namespace]);
   useEffect(() => {
     if (routeParams.openHistory === '1') {
       setIsSidebarOpen(true);
@@ -164,6 +167,33 @@ export default function HomeScreen() {
     setRenameText('');
     setRenameConversationId(null);
   }, [renameConversation, renameText, renameConversationId]);
+
+  const handleAddConversationTag = useCallback(async () => {
+    if (!selectedConversationId || !selectedConversation) return;
+    const tag = tagInput.trim().replace(/\\s+/g, ' ').slice(0, 32);
+    if (!tag) return;
+    const tags = selectedConversation.tags ?? [];
+    if (tags.length >= 12) { Alert.alert('تنبيه', 'الحد الأقصى 12 وسماً للمحادثة.'); return; }
+    if (tags.some(value => value.toLocaleLowerCase() === tag.toLocaleLowerCase())) {
+      Alert.alert('تنبيه', 'هذا الوسم موجود بالفعل.');
+      return;
+    }
+    try {
+      await updateConversation(selectedConversationId, { tags: [...tags, tag] });
+      setTagInput('');
+    } catch {
+      Alert.alert('خطأ', 'تعذر حفظ الوسم.');
+    }
+  }, [selectedConversation, selectedConversationId, tagInput, updateConversation]);
+
+  const handleRemoveConversationTag = useCallback(async (tag: string) => {
+    if (!selectedConversationId || !selectedConversation) return;
+    try {
+      await updateConversation(selectedConversationId, { tags: (selectedConversation.tags ?? []).filter(value => value !== tag) });
+    } catch {
+      Alert.alert('خطأ', 'تعذر حذف الوسم.');
+    }
+  }, [selectedConversation, selectedConversationId, updateConversation]);
 
   const handleDeleteConversation = useCallback(() => {
     if (!selectedConversationId || !selectedConversation) return;
@@ -383,6 +413,15 @@ export default function HomeScreen() {
                           <Text style={[styles.convTime, { color: colors.muted }]}>
                             {new Date(conv.updatedAt).toLocaleDateString('ar-SA')}
                           </Text>
+                          {!!conv.tags?.length && (
+                            <View style={styles.convTags}>
+                              {conv.tags.slice(0, 3).map(tag => (
+                                <View key={tag} style={[styles.convTag, { backgroundColor: colors.surfaceVariant }]}>
+                                  <Text style={[styles.convTagText, { color: colors.muted }]} numberOfLines={1}>{tag}</Text>
+                                </View>
+                              ))}
+                            </View>
+                          )}
                         </View>
                         <View style={styles.convActions}>
                           {conv.pinned && <MaterialIcons name="push-pin" size={16} color="#7C4DFF" />}
@@ -575,6 +614,14 @@ export default function HomeScreen() {
               <MaterialIcons name="edit" size={20} color="#00ACC1" />
               <Text style={[styles.historyMenuText, { color: colors.foreground }]}>إعادة تسمية</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={() => {
+              setShowConversationMenu(false);
+              setTagInput('');
+              setShowTagsDialog(true);
+            }}>
+              <MaterialIcons name="sell" size={20} color="#8E6AC8" />
+              <Text style={[styles.historyMenuText, { color: colors.foreground }]}>إدارة الوسوم ({selectedConversation?.tags?.length ?? 0})</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={styles.historyMenuItem} onPress={handlePinConversation}>
               <MaterialIcons name="push-pin" size={20} color="#7C4DFF" />
               <Text style={[styles.historyMenuText, { color: colors.foreground }]}>{selectedConversation?.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</Text>
@@ -591,6 +638,58 @@ export default function HomeScreen() {
               <MaterialIcons name="delete-outline" size={20} color="#EA4335" />
               <Text style={[styles.historyMenuText, { color: '#EA4335' }]}>حذف</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={showTagsDialog} transparent animationType="fade" onRequestClose={() => { setShowTagsDialog(false); setSelectedConversationId(null); }}>
+        <View style={styles.menuBackdrop}>
+          <View style={[styles.renameCard, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.historyMenuTitle, { color: colors.foreground }]}>وسوم المحادثة</Text>
+            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: 'right', marginTop: 6 }}>
+              أضف حتى 12 وسماً، بحد أقصى 32 حرفاً لكل وسم. يمكنك البحث عن المحادثة باستخدام اسم الوسم.
+            </Text>
+            <TextInput
+              style={[styles.renameInput, { color: colors.foreground, borderColor: colors.border }]}
+              value={tagInput}
+              onChangeText={setTagInput}
+              maxLength={32}
+              textAlign="right"
+              placeholder="مثال: دراسة، برمجة، مشروع"
+              placeholderTextColor={colors.muted}
+              returnKeyType="done"
+              onSubmitEditing={() => void handleAddConversationTag()}
+            />
+            <TouchableOpacity
+              onPress={() => void handleAddConversationTag()}
+              style={[styles.renameButton, styles.renameConfirmButton, { alignSelf: 'flex-start', marginTop: 10 }]}
+              accessibilityRole="button"
+              accessibilityLabel="إضافة وسم للمحادثة"
+            >
+              <Text style={styles.renameConfirmText}>إضافة وسم</Text>
+            </TouchableOpacity>
+            <View style={styles.tagEditorList}>
+              {(selectedConversation?.tags ?? []).map(tag => (
+                <View key={tag} style={[styles.tagEditorItem, { backgroundColor: colors.surfaceVariant }]}>
+                  <Text style={{ color: colors.foreground, fontSize: 13 }}>{tag}</Text>
+                  <TouchableOpacity
+                    onPress={() => void handleRemoveConversationTag(tag)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`حذف الوسم ${tag}`}
+                    hitSlop={8}
+                  >
+                    <MaterialIcons name="close" size={16} color={colors.muted} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              {!(selectedConversation?.tags?.length) && (
+                <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'right', marginTop: 12 }}>لا توجد وسوم لهذه المحادثة بعد.</Text>
+              )}
+            </View>
+            <View style={styles.renameActions}>
+              <TouchableOpacity onPress={() => { setShowTagsDialog(false); setSelectedConversationId(null); }} style={styles.renameButton}>
+                <Text style={[styles.renameButtonText, { color: colors.muted }]}>إغلاق</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -807,6 +906,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  convTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 5 },
+  convTag: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, maxWidth: 92 },
+  convTagText: { fontSize: 10 },
+  tagEditorList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  tagEditorItem: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
   convActions: {
     flexDirection: 'row',
     alignItems: 'center',
