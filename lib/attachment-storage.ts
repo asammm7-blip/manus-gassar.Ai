@@ -89,7 +89,9 @@ export async function persistAttachmentFiles(
       if (!shouldCommit()) throw new AttachmentPersistenceSkipped();
 
       const durableInfo = await fileSystem.getInfoAsync(destination);
-      if (!durableInfo.exists) throw new Error(`لم يتم تأكيد حفظ «${name}».`);
+      if (!durableInfo.exists || typeof durableInfo.size !== 'number' || !Number.isFinite(durableInfo.size) || durableInfo.size !== size) {
+        throw new Error(`تعذر التحقق من اكتمال حفظ «${name}»؛ الحجم المحفوظ لا يطابق حجم الملف الأصلي.`);
+      }
       output.push({
         ...attachment,
         data: { ...attachment.data, uri: destination, size: size ?? durableInfo.size },
