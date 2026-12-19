@@ -186,11 +186,12 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
     const name = attachment.name || data.name || 'مرفق';
     const sourceId = sourceByAttachment.get(index);
     const chunks = sourceId ? retrievedBySource.get(sourceId) || [] : [];
+    const hasLexicalMatch = chunks.some(chunk => chunk.score > 0);
     const extractionWarning = sourceId && truncatedSources.has(sourceId)
       ? '\n  [تنبيه: النص المستخرج من هذا المستند اقتُطع عند الحد المحلي؛ قد توجد معلومات إضافية لم تدخل في التحليل.]'
       : '';
     const extracted = chunks.length
-      ? `\n  مقاطع مسترجعة ذات صلة (استرجاع نصي محلي BM25):\n${chunks.map(chunk => `  [المصدر: ${name} — الجزء ${chunk.chunkIndex}]\n${chunk.text}`).join('\n')}`
+      ? `\\n  ${hasLexicalMatch ? 'مقاطع مسترجعة بتطابق لفظي (BM25)' : 'عينة أولية احتياطية؛ لم يعثر البحث النصي على تطابق لفظي كافٍ'}:\\n${chunks.map(chunk => `  [المصدر: ${name} — الجزء ${chunk.chunkIndex}]\\n${chunk.text}`).join('\\n')}`
       : '';
     return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extractionWarning}${extracted}`;
   });
