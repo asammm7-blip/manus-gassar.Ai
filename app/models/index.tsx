@@ -278,7 +278,7 @@ export default function ModelsScreen() {
               paddingVertical: 8,
               paddingHorizontal: 10,
               borderRadius: 8,
-              backgroundColor: item.isActive ? colors.success : colors.primary,
+              backgroundColor: colors.primary,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
