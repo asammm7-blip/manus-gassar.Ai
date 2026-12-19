@@ -283,7 +283,13 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
   return prepared;
 }
 
-export async function extractTextAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal, budget: AttachmentPreparationBudget = createAttachmentPreparationBudget()): Promise<ExtractedAttachmentText[]> {
+export async function extractTextAttachments(
+  attachments: ChatAttachment[],
+  onProgress?: AttachmentProgressCallback,
+  signal?: AbortSignal,
+  budget: AttachmentPreparationBudget = createAttachmentPreparationBudget(),
+  options: { allowScannedPdfFallback?: boolean } = {},
+): Promise<ExtractedAttachmentText[]> {
   const extracted: ExtractedAttachmentText[] = [];
   const textAttachments = attachments.filter((attachment) => isDocumentExtractableMime(attachment.data.mimeType || '', attachment.name || attachment.data.name || ''));
   for (const [index, attachment] of textAttachments.entries()) {
@@ -311,7 +317,18 @@ export async function extractTextAttachments(attachments: ChatAttachment[], onPr
     throwIfAttachmentAborted(signal);
     const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     throwIfAttachmentAborted(signal);
-    const text = await extractDocumentText({ name, mimeType: attachment.data.mimeType || 'text/plain', base64 });
+    let text: string;
+    try {
+      text = await extractDocumentText({ name, mimeType: attachment.data.mimeType || 'text/plain', base64 });
+    } catch (error) {
+      const isScannedPdf = (attachment.data.mimeType || '').toLowerCase() === 'application/pdf'
+        && error instanceof Error
+        && error.message.includes('طبقة نصية قابلة للاستخراج');
+      if (!options.allowScannedPdfFallback || !isScannedPdf) throw error;
+      // Gemini receives the original PDF inline; an empty text snapshot keeps
+      // the source counted without pretending OCR or text extraction succeeded.
+      text = '';
+    }
     throwIfAttachmentAborted(signal);
     extracted.push({ name, text });
     onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'ready' });
