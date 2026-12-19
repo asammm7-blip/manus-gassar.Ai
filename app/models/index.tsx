@@ -26,7 +26,7 @@ export default function ModelsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
-  const { state, selectModel } = useChatContext();
+  const { state, selectModel, clearActiveModel } = useChatContext();
   const [activeTab, setActiveTab] = useState<TabType>('installed');
   const [installedModels, setInstalledModels] = useState<LocalModel[]>([]);
   const [configuredCloudIds, setConfiguredCloudIds] = useState<string[]>([]);
@@ -200,6 +200,9 @@ export default function ModelsScreen() {
           onPress: async () => {
             try {
               await localModelManager.deactivateModel();
+              // Keep ChatController and the persisted active-model preference in sync
+              // with the native GGUF context that was just released.
+              await clearActiveModel();
               refreshModels();
               Alert.alert('تم إلغاء التحميل', `تم تحرير جلسة ${model.name}. بقي الملف محفوظاً ويمكن تفعيله مجدداً.`);
             } catch (error) {
@@ -210,7 +213,7 @@ export default function ModelsScreen() {
         },
       ],
     );
-  }, [refreshModels]);
+  }, [clearActiveModel, refreshModels]);
 
   const handleDeleteModel = useCallback((model: LocalModel) => {
     Alert.alert(
