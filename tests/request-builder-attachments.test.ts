@@ -129,7 +129,7 @@ ${relevant}` }],
     expect(request.prompt).toContain('سياسة استرداد المبلغ');
     expect(request.prompt).not.toContain('مقدمة عامة عن تاريخ المؤسسة');
     expect(request.prompt).toContain('الجزء');
-    expect(request.prompt).toContain('استرجاع نصي محلي');
+    expect(request.prompt).toContain('الاسترجاع الحالي نصي محلي وليس بحثاً دلالياً متجهياً');
   });
 
 });
