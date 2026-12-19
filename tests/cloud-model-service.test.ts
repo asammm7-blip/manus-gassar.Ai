@@ -71,7 +71,7 @@ describe('CloudModelService', () => {
 
   it('requests URL context for a supported Gemini model only when explicitly enabled', async () => {
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue('gemini-key');
-    const fetchMock = vi.fn(async () => ({
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({
       ok: true,
       json: async () => ({ candidates: [{ content: { parts: [{ text: 'تم تحليل الصفحة' }] } }] }),
     }));
