@@ -79,6 +79,26 @@ describe('request-builder Arabic attachment integration', () => {
     expect(target.attachments?.[0].name).toBe('كبيرة.png');
   });
 
+  it('names skipped inline attachments in the request error', async () => {
+    const attachment: ChatAttachment = {
+      type: 'image', name: 'صورة-غير-متاحة.png',
+      data: { uri: 'content://provider/missing-image', name: 'صورة-غير-متاحة.png', mimeType: 'image/png', size: 12 },
+    };
+    const target: Message = {
+      id: 'user-skipped-image', role: 'user', content: 'حلل الصورة', timestamp: 1, attachments: [attachment],
+    };
+    const reader: AttachmentReader = {
+      extract: async () => [],
+      inline: async (_attachments, progress) => {
+        progress?.({ current: 1, total: 1, name: 'صورة-غير-متاحة.png', stage: 'skipped' });
+        return [];
+      },
+    };
+
+    await expect(buildRequest({ mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader }))
+      .rejects.toThrow('تعذر تجهيز جميع مصادر الرسالة (الملفات: صورة-غير-متاحة.png)');
+  });
+
   it('stops attachment preparation before inline materialization when the request is cancelled', async () => {
     const attachment: ChatAttachment = {
       type: 'image', name: 'صورة.png',
