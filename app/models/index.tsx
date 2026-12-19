@@ -19,6 +19,7 @@ import { isMultimodalProjectorFile } from '@/src/ml/model-safety';
 import { shouldOfferProjectorLink } from '@/lib/model-capability-policy';
 import { cloudModelService } from '@/lib/cloud-model-service';
 import { ModelLoadingModal } from '@/components/model-loading-modal';
+import { unloadActiveLocalModel } from '@/lib/local-model-unload';
 
 type TabType = 'installed' | 'cloud' | 'available';
 
@@ -199,13 +200,14 @@ export default function ModelsScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              // Cancel through ChatController first so the pending turn is marked cancelled,
-              // its AbortSignal is closed, and native stop is coordinated with the UI.
-              await cancelGeneration();
-              await localModelManager.deactivateModel();
-              // Keep ChatController and the persisted active-model preference in sync
-              // with the native GGUF context that was just released.
-              await clearActiveModel();
+              await unloadActiveLocalModel({
+                // Cancel through ChatController first so the pending turn is marked cancelled,
+                // its AbortSignal is closed, and native stop is coordinated with the UI.
+                cancelGeneration,
+                deactivateModel: () => localModelManager.deactivateModel(),
+                // Clear selection only after native context release succeeds.
+                clearActiveModel,
+              });
               refreshModels();
               Alert.alert('تم إلغاء التحميل', `تم تحرير جلسة ${model.name}. بقي الملف محفوظاً ويمكن تفعيله مجدداً.`);
             } catch (error) {
