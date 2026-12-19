@@ -96,6 +96,10 @@ export async function persistPortableBackupFiles(
       await fileSystem.writeAsStringAsync(uri, encodeBase64Bytes(file.bytes), { encoding: 'base64' });
       const written = await fileSystem.getInfoAsync(uri);
       if (!written.exists || written.size !== file.bytes.byteLength) throw new Error(`تعذر تأكيد استعادة المرفق «${file.name}».`);
+      const persistedBytes = decodeBase64String(await fileSystem.readAsStringAsync(uri, { encoding: 'base64' }));
+      if (persistedBytes.byteLength !== file.bytes.byteLength || persistedBytes.some((byte, index) => byte !== file.bytes[index])) {
+        throw new Error(`تعذر التحقق من محتوى المرفق «${file.name}» بعد حفظه؛ أُلغي الاستيراد.`);
+      }
       idToUri.set(file.id, uri);
     }
     return { data: resolvePortableAttachmentUris(backup.data, idToUri), createdUris: [...created] };
