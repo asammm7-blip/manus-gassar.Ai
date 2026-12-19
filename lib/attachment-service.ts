@@ -28,6 +28,7 @@ export type PreparedInlineAttachment = {
 
 export type ExtractedAttachmentText = { name: string; text: string };
 import { extractDocumentText, isDocumentExtractableMime } from './document-extractor';
+import { retrieveRelevantTextChunks } from '../src/chat/attachment-retrieval';
 
 export type AttachmentProgressCallback = (progress: { current: number; total: number; name: string; stage: 'reading' | 'ready' | 'skipped' | 'cancelled' }) => void;
 
@@ -152,20 +153,43 @@ export function isSupportedMimeType(mimeType: string): boolean {
   return ALLOWED_MIME_TYPES.has(mimeType) || ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix));
 }
 
-export function buildAttachmentContext(attachments: ChatAttachment[], extractedText: ExtractedAttachmentText[] = []): string {
+export function buildAttachmentContext(attachments: ChatAttachment[], extractedText: ExtractedAttachmentText[] = [], query = ''): string {
   if (!attachments.length) return '';
   const extractedByName = new Map<string, string[]>();
   for (const item of extractedText) extractedByName.set(item.name, [...(extractedByName.get(item.name) || []), item.text]);
-  const lines = attachments.map((attachment) => {
+
+  const documents: { id: string; name: string; text: string }[] = [];
+  const sourceByAttachment = new Map<number, string>();
+  attachments.forEach((attachment, index) => {
+    const name = attachment.name || attachment.data.name || 'مرفق';
+    const matching = extractedByName.get(name) || [];
+    const extracted = matching.shift();
+    if (extracted?.trim()) {
+      const id = String(index);
+      documents.push({ id, name, text: extracted });
+      sourceByAttachment.set(index, id);
+    }
+  });
+
+  const retrieved = retrieveRelevantTextChunks(documents, query, { maxChunks: 8, maxChars: 12_000 });
+  const retrievedBySource = new Map<string, typeof retrieved>();
+  for (const chunk of retrieved) {
+    retrievedBySource.set(chunk.sourceId, [...(retrievedBySource.get(chunk.sourceId) || []), chunk]);
+  }
+
+  const lines = attachments.map((attachment, index) => {
     const data = attachment.data;
     if (attachment.type === 'link') return `- رابط: ${data.url}`;
     const size = typeof data.size === 'number' ? `، الحجم ${formatBytes(data.size)}` : '';
     const name = attachment.name || data.name || 'مرفق';
-    const matching = extractedByName.get(name) || [];
-    const extracted = matching.shift();
-    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extracted ? `\n  النص المستخرج:\n${formatExtractedText(extracted)}` : ''}`;
+    const sourceId = sourceByAttachment.get(index);
+    const chunks = sourceId ? retrievedBySource.get(sourceId) || [] : [];
+    const extracted = chunks.length
+      ? `\n  مقاطع مسترجعة ذات صلة (استرجاع نصي محلي BM25):\n${chunks.map(chunk => `  [المصدر: ${name} — الجزء ${chunk.chunkIndex}]\n${chunk.text}`).join('\n')}`
+      : '';
+    return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extracted}`;
   });
-  return `\n\n[مرفقات الرسالة — استخدمها في الإجابة إن كان النموذج يدعمها]\n${lines.join('\n')}`;
+  return `\n\n[مرفقات الرسالة — استخدم المقاطع المسترجعة ذات الصلة مع التحقق من مصدرها. الاسترجاع الحالي نصي محلي وليس بحثاً دلالياً متجهياً.]\n${lines.join('\n')}`;
 }
 
 /**
