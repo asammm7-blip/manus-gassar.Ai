@@ -289,7 +289,7 @@ export async function extractTextAttachments(attachments: ChatAttachment[], onPr
   for (const [index, attachment] of textAttachments.entries()) {
     throwIfAttachmentAborted(signal);
     const name = attachment.name || attachment.data.name || 'مرفق';
-    onProgress?.({ current: index, total: textAttachments.length, name, stage: 'reading' });
+    onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'reading' });
     const size = attachment.data.size;
     if (!attachment.data.uri || (typeof size === 'number' && size > 20 * 1024 * 1024)) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });

@@ -163,6 +163,23 @@ describe('attachment-service', () => {
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
   });
 
+  it('reports one-based consistent progress while extracting multiple documents', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 4 });
+    fileSystem.readAsStringAsync.mockReset().mockResolvedValue(Buffer.from('text').toString('base64'));
+    const progress: Array<{ current: number; total: number; stage: string }> = [];
+    const attachments = ['first.txt', 'second.txt'].map((name) => ({
+      type: 'file' as const,
+      data: { uri: `file:///${name}`, name, mimeType: 'text/plain' },
+    }));
+
+    await extractTextAttachments(attachments, (event) => progress.push(event));
+
+    expect(progress.filter((event) => event.stage === 'reading').map(({ current, total }) => [current, total]))
+      .toEqual([[1, 2], [2, 2]]);
+    expect(progress.filter((event) => event.stage === 'ready').map(({ current, total }) => [current, total]))
+      .toEqual([[1, 2], [2, 2]]);
+  });
+
   it('rejects documents whose verified aggregate size exceeds the total budget before reading the crossing file', async () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 17 * 1024 * 1024 });
     fileSystem.readAsStringAsync.mockReset().mockResolvedValue(Buffer.from('نص').toString('base64'));
