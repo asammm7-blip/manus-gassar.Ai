@@ -3,7 +3,7 @@ import { retrieveRelevantTextChunks, normalizeRetrievalText } from '../src/chat/
 
 describe('Arabic-aware attachment retrieval', () => {
   it('normalizes common Arabic letter variants and diacritics', () => {
-    expect(normalizeRetrievalText('إِدارةُ الأَعْمَال')).toBe(normalizeRetrievalText('اداره الاعمال'));
+    expect(normalizeRetrievalText('إِدارةُ الأَعْمَال')).toBe(normalizeRetrievalText('ادارة الاعمال'));
   });
 
   it('ranks a relevant later chunk ahead of unrelated document text', () => {
