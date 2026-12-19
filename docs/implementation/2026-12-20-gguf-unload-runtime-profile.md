@@ -11,7 +11,7 @@
 - توضيح أن n_gpu_layers هي القيمة المرسلة للمحرك وليست قياساً مؤكداً لعدد الطبقات المنفذة فعلياً على GPU؛ واجهة llama.rn الحالية لا توفر هذا القياس.
 
 ## الاختبارات والبوابة
-- نجح CI run 607 على SHA 2c1514824cbdbb942ab7e048c9610291ddd2a2ff2: Expo config، Android prebuild، pnpm verify، واختبار TypeScript وVitest وLint وبناء الخادم وفحص الفروقات.
+- نجح CI run 607 على SHA 2c1514820dc453439e00142f4acfa71baa2aed45: Expo config، Android prebuild، pnpm verify، واختبار TypeScript وVitest وLint وبناء الخادم وفحص الفروقات.
 - أضيفت اختبارات ترتيب unload: cancel → native release → clear selection، وفشل التحرير يمنع إزالة اختيار النموذج، وفشل الإلغاء يمنع بدء التحرير.
 - تحقق CI للتغييرات اللاحقة ما زال مطلوباً؛ لا تُنسب نتيجة run 607 إلى commits أضيفت بعده.
 - لم يُختبر تفريغ الذاكرة على جهاز Android فعلي. لا يوجد إثبات قياس CPU/GPU أو سلوك driver فعلي.
