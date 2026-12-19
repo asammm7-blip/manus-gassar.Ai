@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baselineCommit": "58f8d5e4eed664b51364944c911637e65be12343",
   "auditBaselineCommit": "5bbeab16221b04c55657b65aba910977f4a5f287",
-  "updatedAt": "2026-12-20T01:40:00+03:00",
+  "updatedAt": "2026-12-20T00:00:00Z",
   "currentStage": "11-attachment-lexical-retrieval",
   "statusVocabulary": [
     "pending",
@@ -29,7 +29,7 @@
     "nativeApk": "not-produced-or-proven",
     "nativeDevice": "not-tested",
     "sdk": "Expo SDK 57 retained; native build required, not Expo Go",
-    "githubActions": "workflow-source-added-execution-unverified",
+    "githubActions": "run-634-passed-on-main-SHA-72b925b29f28fa04370c2b3c5f0e4289dc135347; source validation only, no Gradle/APK/device validation",
     "checkpointTool": "parent-handled",
     "sourceCheckpoint": "context-budget-accounting-and-architecture-refresh-source-tested",
     "lastProvenSourceCommit": "69acaca42c5e6335ff12fb087721a073e58e5efe",
@@ -205,12 +205,12 @@
       "followupReport": "docs/audits/2026-12-13/Gassar_AI_Navigation_State_Performance_AR.md"
     },
     "latestGithubActionsAttempt": {
-      "runNumber": 625,
-      "runId": 50553568185,
-      "verifiedCommit": "cb4d81bd25b373ff298a6962ddc34bc73bb26a76",
+      "runNumber": 634,
+      "runId": 50554467955,
+      "verifiedCommit": "72b925b29f28fa04370c2b3c5f0e4289dc135347",
       "status": "completed",
-      "conclusion": "cancelled",
-      "note": "لا توجد نتيجة تحقق صالحة لمرحلة ADD-06 من هذا التشغيل."
+      "conclusion": "success",
+      "note": "اكتمل تحقق المصدر بنجاح: Expo config وAndroid prebuild دون Gradle ثم pnpm verify؛ لا يمثل ذلك بناء APK/AAB أو اختباراً على جهاز."
     }
   },
   "auditIds": {
@@ -1445,7 +1445,7 @@
     "ADD-06": {
       "title": "RAG للمستندات الكبيرة",
       "status": "partially-implemented-source-tested",
-      "sourceValidation": "awaiting-ci",
+      "sourceValidation": "passed-github-actions-run-634-pnpm-verify",
       "nativeValidation": "not-assessed",
       "evidence": [
         "src/chat/attachment-retrieval.ts",
@@ -1458,7 +1458,7 @@
       "implementationCommit": "containing-commit",
       "prerequisitesImplemented": [
         "استرجاع معجمي BM25 محلي من النصوص المستخرجة، مع تطبيع عربي محدود وحدود 8 مقاطع/12000 حرف وربط اسم المصدر ورقم الجزء.",
-        "تشغيل GitHub Actions run 625 على SHA cb4d81bd25b373ff298a6962ddc34bc73bb26a76 أُلغي قبل اكتمال التحقق؛ لا تُعتمد نتائج run 601 لأنه أقدم من تغيير المرحلة.",
+        "عزل المقاطع داخل حدود الفقرات؛ لا يمتد المقطع عبر فقرتين منفصلتين. تحقق GitHub Actions run 634 على SHA 72b925b29f28fa04370c2b3c5f0e4289dc135347 اكتمل بنجاح.",
         "لا توجد embeddings أو vector store أو فهرسة دائمة أو OCR عربي محلي؛ يبقى RAG الدلالي مرحلة لاحقة مستقلة."
       ]
     },
@@ -1513,7 +1513,7 @@
       ]
     }
   },
-  "currentStageStatus": "awaiting-ci",
+  "currentStageStatus": "source-validated-native-pending",
   "readyForParentCheckpoint": false,
   "stage02Evidence": {
     "report": "docs/implementation/02-chat-data.md",
