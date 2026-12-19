@@ -86,6 +86,30 @@ describe('Arabic-aware attachment retrieval', () => {
     expect(chunks.every(chunk => text.slice(chunk.startOffset, chunk.endOffset) === chunk.text)).toBe(true);
   });
 
+  it('reserves retrieval coverage for multiple attachments before filling the remaining budget', () => {
+    const first = 'سياسة الاسترداد وإلغاء الطلب. '.repeat(80);
+    const second = 'سياسة الاسترداد للطلبات الخاصة. '.repeat(12);
+    const chunks = retrieveRelevantTextChunks([
+      { id: 'large-source', name: 'large-policy.txt', text: first },
+      { id: 'small-source', name: 'small-policy.txt', text: second },
+    ], 'سياسة الاسترداد', { chunkChars: 300, overlapChars: 30, maxChunks: 3, maxChars: 900 });
+
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(new Set(chunks.map(chunk => chunk.sourceId))).toEqual(new Set(['large-source', 'small-source']));
+    expect(chunks.find(chunk => chunk.sourceId === 'small-source')?.sourceName).toBe('small-policy.txt');
+    expect(chunks.length).toBeLessThanOrEqual(3);
+    expect(chunks.reduce((total, chunk) => total + chunk.text.length, 0)).toBeLessThanOrEqual(900);
+  });
+
+  it('keeps broad no-keyword requests represented across multiple attachments', () => {
+    const chunks = retrieveRelevantTextChunks([
+      { id: 'first', name: 'first.txt', text: 'المحتوى الأول. '.repeat(40) },
+      { id: 'second', name: 'second.txt', text: 'المحتوى الثاني. '.repeat(40) },
+    ], 'لخص هذا الملف', { chunkChars: 300, overlapChars: 30, maxChunks: 2, maxChars: 600 });
+
+    expect(chunks.map(chunk => chunk.sourceId)).toEqual(['first', 'second']);
+  });
+
   it('rejects unsafe retrieval budgets', () => {
     expect(() => retrieveRelevantTextChunks([], 'query', { chunkChars: 100, overlapChars: 10 }))
       .toThrow('إعدادات استرجاع المرفقات غير صالحة');
