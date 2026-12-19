@@ -191,7 +191,7 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
       ? '\n  [تنبيه: النص المستخرج من هذا المستند اقتُطع عند الحد المحلي؛ قد توجد معلومات إضافية لم تدخل في التحليل.]'
       : '';
     const extracted = chunks.length
-      ? `\\n  ${hasLexicalMatch ? 'مقاطع مسترجعة بتطابق لفظي (BM25)' : 'عينة أولية احتياطية؛ لم يعثر البحث النصي على تطابق لفظي كافٍ'}:\\n${chunks.map(chunk => `  [المصدر: ${name} — الجزء ${chunk.chunkIndex}]\\n${chunk.text}`).join('\\n')}`
+      ? `\n  ${hasLexicalMatch ? 'مقاطع مسترجعة بتطابق لفظي (BM25)' : 'عينة أولية احتياطية؛ لم يعثر البحث النصي على تطابق لفظي كافٍ'}:\n${chunks.map(chunk => `  [المصدر: ${name} — الجزء ${chunk.chunkIndex}]\n${chunk.text}`).join('\n')}`
       : '';
     return `- ${name} (${data.mimeType || 'نوع غير معروف'}${size})${extractionWarning}${extracted}`;
   });
