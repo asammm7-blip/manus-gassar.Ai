@@ -193,6 +193,31 @@ describe('attachment-service', () => {
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
   });
 
+  it('reports a missing document URI instead of silently skipping the attachment', async () => {
+    const progress: Array<{ stage: string; name: string }> = [];
+    await expect(extractTextAttachments([{
+      type: 'file', data: { name: 'missing-report.pdf', mimeType: 'application/pdf', size: 10 },
+    }], event => progress.push(event))).rejects.toThrow('تعذر الوصول إلى المستند «missing-report.pdf»');
+    expect(progress.at(-1)).toMatchObject({ stage: 'skipped', name: 'missing-report.pdf' });
+  });
+
+  it('reports an oversized document by filename before reading its contents', async () => {
+    fileSystem.readAsStringAsync.mockReset();
+    await expect(extractTextAttachments([{
+      type: 'file', data: { uri: 'file:///oversized.pdf', name: 'oversized.pdf', mimeType: 'application/pdf', size: MAX_INLINE_ATTACHMENT_BYTES + 1 },
+    }])).rejects.toThrow('المستند «oversized.pdf» يتجاوز حد الاستخراج المحلي');
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('reports document read failures with the affected filename', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 12 });
+    fileSystem.readAsStringAsync.mockReset().mockRejectedValue(new Error('permission denied'));
+    await expect(extractTextAttachments([{
+      type: 'file', data: { uri: 'content://provider/private.txt', name: 'private.txt', mimeType: 'text/plain', size: 12 },
+    }])).rejects.toThrow('تعذرت قراءة المستند «private.txt»: permission denied');
+  });
+
+
   it('reports one-based consistent progress while extracting multiple documents', async () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 4 });
     fileSystem.readAsStringAsync.mockReset().mockResolvedValue(Buffer.from('text').toString('base64'));
