@@ -89,9 +89,9 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
 export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures>; signal?: AbortSignal }): Promise<BuiltRequest> {
   if (options.signal?.aborted) throw new Error('cancelled');
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
-  const linkedUrls = [options.target, ...options.before]
+  const linkedUrls = [...new Set([options.target, ...options.before]
     .filter(message => message.role === 'user')
-    .flatMap(message => (message.attachments ?? []).filter(attachment => attachment.type === 'link').map(attachment => attachment.data.url).filter((url): url is string => Boolean(url)));
+    .flatMap(message => (message.attachments ?? []).filter(attachment => attachment.type === 'link').map(attachment => attachment.data.url).filter((url): url is string => Boolean(url))))];
   if (linkedUrls.length > 20) throw new Error('الحد الأقصى لتحليل الروابط في الطلب الواحد هو 20 رابطاً.');
   const urlContext = linkedUrls.length > 0;
   if (urlContext && (route !== 'cloud' || model.provider !== 'gemini' || !GEMINI_URL_CONTEXT_MODELS.has(model.remoteModel || ''))) {
