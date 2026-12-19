@@ -145,6 +145,14 @@ export function retrieveRelevantTextChunks(
   let totalChars = 0;
   for (const chunk of candidates) {
     if (selected.length >= config.maxChunks) break;
+    // Adjacent chunks overlap by design. Do not spend the context budget on
+    // near-duplicates; retain the strongest chunk from each overlapping range.
+    const overlapsSelected = selected.some(item =>
+      item.sourceId === chunk.sourceId
+      && chunk.startOffset < item.endOffset
+      && item.startOffset < chunk.endOffset
+    );
+    if (overlapsSelected) continue;
     if (totalChars + chunk.text.length > config.maxChars) continue;
     selected.push(chunk);
     totalChars += chunk.text.length;
