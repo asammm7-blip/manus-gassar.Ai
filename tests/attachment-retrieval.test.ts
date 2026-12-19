@@ -52,6 +52,42 @@ describe('Arabic-aware attachment retrieval', () => {
     expect(chunks[0].chunkIndex).toBe(1);
   });
 
+
+  it('keeps chunk indices unique and offsets aligned to the exact returned text', () => {
+    const text = 'تفاصيل فنية '.repeat(90);
+    const chunks = retrieveRelevantTextChunks(
+      [{ id: 'offset-doc', name: 'details.txt', text }],
+      'تفاصيل فنية',
+      { chunkChars: 300, overlapChars: 30, maxChunks: 8, maxChars: 2400 },
+    );
+
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(new Set(chunks.map(chunk => chunk.chunkIndex)).size).toBe(chunks.length);
+    expect(chunks.map(chunk => chunk.chunkIndex)).toEqual(
+      [...chunks.map(chunk => chunk.chunkIndex)].sort((a, b) => a - b),
+    );
+    for (const chunk of chunks) {
+      expect(text.slice(chunk.startOffset, chunk.endOffset)).toBe(chunk.text);
+      expect(chunk.endOffset).toBeGreaterThan(chunk.startOffset);
+    }
+  });
+
+  it('never creates a chunk that spans separate blank-line paragraphs', () => {
+    const first = 'مقدمة عامة عن تاريخ المؤسسة. '.repeat(35);
+    const second = 'تفاصيل سياسة الاسترداد وإلغاء الطلب. '.repeat(35);
+    const text = `${first}\n\n${second}`;
+    const chunks = retrieveRelevantTextChunks(
+      [{ id: 'paragraph-doc', name: 'policy.txt', text }],
+      'سياسة الاسترداد',
+      { chunkChars: 300, overlapChars: 30, maxChunks: 8, maxChars: 2400 },
+    );
+
+    expect(chunks.length).toBeGreaterThan(0);
+    expect(chunks.every(chunk => chunk.text.includes('سياسة') || chunk.text.includes('الاسترداد'))).toBe(true);
+    expect(chunks.every(chunk => chunk.startOffset >= first.length + 2)).toBe(true);
+    expect(chunks.every(chunk => text.slice(chunk.startOffset, chunk.endOffset) === chunk.text)).toBe(true);
+  });
+
   it('rejects unsafe retrieval budgets', () => {
     expect(() => retrieveRelevantTextChunks([], 'query', { chunkChars: 100, overlapChars: 10 }))
       .toThrow('إعدادات استرجاع المرفقات غير صالحة');
