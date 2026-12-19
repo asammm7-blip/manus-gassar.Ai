@@ -6,7 +6,14 @@ import { displayedContent, type AttachmentSnapshot, type Message, type ModelSett
 import { applyContextBudget } from './context-budget';
 export interface RequestHistory { role: 'user' | 'assistant'; content: string; attachments?: PreparedInlineAttachment[]; }
 export interface RequestFeatures { thinking: boolean; web: boolean; }
-export interface BuiltRequest { route: 'local' | 'cloud'; model: LocalModel; settings: ModelSettings; features: RequestFeatures; prompt: string; history: RequestHistory[]; attachments: PreparedInlineAttachment[]; snapshot: AttachmentSnapshot; budgetWarnings: string[]; }
+export interface BuiltRequest { route: 'local' | 'cloud'; model: LocalModel; settings: ModelSettings; features: RequestFeatures; prompt: string; history: RequestHistory[]; attachments: PreparedInlineAttachment[]; snapshot: AttachmentSnapshot; budgetWarnings: string[]; urlContext: boolean; }
+
+const GEMINI_URL_CONTEXT_MODELS = new Set([
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-pro-preview',
+]);
 export interface AttachmentReader {
   extract: typeof extractTextAttachments; inline: typeof prepareInlineAttachments;
 }
@@ -82,6 +89,14 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
 export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures>; signal?: AbortSignal }): Promise<BuiltRequest> {
   if (options.signal?.aborted) throw new Error('cancelled');
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
+  const linkedUrls = [options.target, ...options.before]
+    .filter(message => message.role === 'user')
+    .flatMap(message => (message.attachments ?? []).filter(attachment => attachment.type === 'link').map(attachment => attachment.data.url).filter((url): url is string => Boolean(url)));
+  if (linkedUrls.length > 20) throw new Error('الحد الأقصى لتحليل الروابط في الطلب الواحد هو 20 رابطاً.');
+  const urlContext = linkedUrls.length > 0;
+  if (urlContext && (route !== 'cloud' || model.provider !== 'gemini' || !GEMINI_URL_CONTEXT_MODELS.has(model.remoteModel || ''))) {
+    throw new Error('قراءة محتوى الروابط تتطلب نموذج Gemini يدعم أداة URL Context؛ الرابط وحده لا يعني أن محتوى الصفحة قد تم جلبه.');
+  }
   const attachmentBudget = createAttachmentPreparationBudget();
   const materialize = async (m: Message): Promise<AttachmentSnapshot> => {
     const snapshotNeedsRebuild = Boolean(m.attachmentSnapshot && (
@@ -119,5 +134,5 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
   const settings = { ...options.settings, systemInstructions: budgeted.system };
   const boundedSnapshot = { ...snapshot, context: budgeted.attachmentsContext };
   return { route, model, settings, features, prompt: budgeted.target + boundedSnapshot.context + budgeted.featurePrompt, history: budgeted.history,
-    attachments: budgeted.inline, snapshot: { ...boundedSnapshot, inline: budgeted.inline }, budgetWarnings: budgeted.warnings };
+    attachments: budgeted.inline, snapshot: { ...boundedSnapshot, inline: budgeted.inline }, budgetWarnings: budgeted.warnings, urlContext };
 }
