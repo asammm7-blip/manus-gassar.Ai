@@ -77,7 +77,7 @@ describe('attachment-service', () => {
     const context = buildAttachmentContext([attachment], [{ name: 'long-report.txt', text: extracted }], 'سياسة الاسترجاع');
 
     expect(context).toContain('النص المستخرج من هذا المستند اقتُطع عند الحد المحلي');
-    expect(context).toContain('مقاطع مسترجعة ذات صلة');
+    expect(context).toContain('مقاطع مسترجعة بتطابق لفظي (BM25)');
     expect(context).not.toContain('[تم اقتطاع النص المستخرج عند الحد المحلي 240000 حرف.]');
   });
 
