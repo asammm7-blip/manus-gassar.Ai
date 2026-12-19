@@ -48,10 +48,13 @@ const branchSchema = z.object({ id, label: z.string().max(256), createdAt: time,
 export const conversationSchema = z.object({ id, title: z.string().max(1024), messages: z.array(messageSchema).max(10000),
   model: modelSchema.nullable(), createdAt: time, updatedAt: time, pinned: z.boolean().optional(), favorite: z.boolean().optional(),
   archived: z.boolean().optional(), branches: z.array(branchSchema).max(100).optional(),
+  tags: z.array(z.string().trim().min(1).max(32)).max(12).optional(),
   retention: z.enum(['saved', 'temporary']).optional(),
 }).superRefine((c, ctx) => { if (new Set(c.messages.map(m => m.id)).size !== c.messages.length)
   ctx.addIssue({ code: 'custom', message: 'معرف رسالة مكرر' });
-  if (new Set(c.branches?.map(b => b.id)).size !== (c.branches?.length ?? 0)) ctx.addIssue({ code: 'custom', message: 'معرف فرع مكرر' }); });
+  if (new Set(c.branches?.map(b => b.id)).size !== (c.branches?.length ?? 0)) ctx.addIssue({ code: 'custom', message: 'معرف فرع مكرر' });
+  const normalizedTags = (c.tags ?? []).map(tag => tag.toLocaleLowerCase());
+  if (new Set(normalizedTags).size !== normalizedTags.length) ctx.addIssue({ code: 'custom', message: 'وسم مكرر' }); });
 export type Conversation = z.infer<typeof conversationSchema> & { model: LocalModel | null };
 export interface ChatStore { byId: Record<string, Conversation>; currentId: string | null; }
 export type ChatAction = { type: 'hydrate'; conversations: Conversation[] } | { type: 'select'; id: string | null }
@@ -88,12 +91,14 @@ function conversationSearchText(conversation: Conversation): string {
     branch.label,
     ...branch.messages.flatMap(messageSearchValues),
   ]);
-  return [conversation.title, ...activeMessages, ...branchValues].join('\n').toLocaleLowerCase();
+  return [conversation.title, ...(conversation.tags ?? []), ...activeMessages, ...branchValues].join('\n').toLocaleLowerCase();
 }
 
-export function selectConversations(store: ChatStore, options: { query?: string; queryScope?: 'all' | 'title'; favorite?: boolean; archived?: boolean; limit?: number } = {}): Conversation[] {
+export function selectConversations(store: ChatStore, options: { query?: string; queryScope?: 'all' | 'title'; favorite?: boolean; archived?: boolean; tag?: string; limit?: number } = {}): Conversation[] {
   const query = options.query?.trim().toLocaleLowerCase();
+  const tag = options.tag?.trim().toLocaleLowerCase();
   return Object.values(store.byId).filter(c => Boolean(c.archived) === Boolean(options.archived) && (!options.favorite || c.favorite)
+    && (!tag || (c.tags ?? []).some(value => value.toLocaleLowerCase() === tag))
     && (!query || (options.queryScope === 'title'
       ? c.title.toLocaleLowerCase().includes(query)
       : conversationSearchText(c).includes(query))))
