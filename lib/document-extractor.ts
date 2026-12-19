@@ -58,10 +58,13 @@ function base64ToBytes(base64: string): Uint8Array {
 
 function decodeUtf8(base64: string): string {
   const bytes = base64ToBytes(base64);
+  if (bytes.some((byte) => byte === 0 || (byte < 0x20 && ![0x09, 0x0a, 0x0c, 0x0d].includes(byte)))) {
+    throw new Error('محتوى الملف ثنائي أو يحتوي محارف تحكم غير مسموحة؛ لا يمكن التعامل معه كمستند نصي.');
+  }
   try {
-    return new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/^\uFEFF/, '');
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '');
   } catch {
-    return Array.from(bytes, (byte) => String.fromCharCode(byte)).join('').replace(/^\uFEFF/, '');
+    throw new Error('ترميز المستند النصي غير صالح أو غير مدعوم؛ احفظه بترميز UTF-8 ثم أعد إرفاقه.');
   }
 }
 
@@ -383,6 +386,9 @@ function extractPdfStreamText(stream: Uint8Array<ArrayBufferLike>, compressed: b
 
 function extractPdf(base64: string): string {
   const bytes = base64ToBytes(base64);
+  const pdfHeader = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+  const headerOffset = bytes.findIndex((_, index) => index <= 1023 && pdfHeader.every((value, offset) => bytes[index + offset] === value));
+  if (headerOffset < 0) throw new Error('محتوى الملف لا يطابق PDF؛ تم رفض المستند قبل تحليله.');
   const source = decodeLatin1(bytes);
   const texts: string[] = [];
   const streams: { bytes: Uint8Array<ArrayBufferLike>; compressed: boolean; decoded?: Uint8Array<ArrayBufferLike> }[] = [];
