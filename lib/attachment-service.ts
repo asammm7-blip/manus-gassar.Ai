@@ -327,25 +327,39 @@ export async function extractTextAttachments(
     const name = attachment.name || attachment.data.name || 'مرفق';
     onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'reading' });
     const size = attachment.data.size;
-    if (!attachment.data.uri || (typeof size === 'number' && size > 20 * 1024 * 1024)) {
+    if (!attachment.data.uri) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
-      continue;
+      throw new Error(`تعذر الوصول إلى المستند «${name}»؛ أعد اختياره من الجهاز.`);
+    }
+    if (typeof size === 'number' && size > MAX_INLINE_ATTACHMENT_BYTES) {
+      onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+      throw new Error(`المستند «${name}» يتجاوز حد الاستخراج المحلي (20 MB).`);
     }
     const FileSystem = await import('expo-file-system/legacy');
     let readableSize: number | undefined;
     try { readableSize = await resolveReadableAttachmentSize(attachment.data.uri, size); }
-    catch {
+    catch (error) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
-      continue;
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      throw new Error(`تعذر فحص حجم المستند «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
     if (readableSize === undefined || readableSize > MAX_INLINE_ATTACHMENT_BYTES) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
-      continue;
+      throw new Error(readableSize === undefined
+        ? `تعذر تحديد حجم المستند «${name}» أو أن الملف لم يعد متاحاً؛ أعد اختياره.`
+        : `المستند «${name}» يتجاوز حد الاستخراج المحلي (20 MB).`);
     }
     try { reserveAttachmentBytes(budget, attachment, readableSize); }
     catch (error) { onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' }); throw error; }
     throwIfAttachmentAborted(signal);
-    const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
+    let base64: string;
+    try {
+      base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
+    } catch (error) {
+      onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      throw new Error(`تعذرت قراءة المستند «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
+    }
     throwIfAttachmentAborted(signal);
     let text: string;
     try {
@@ -354,7 +368,11 @@ export async function extractTextAttachments(
       const isScannedPdf = (attachment.data.mimeType || '').toLowerCase() === 'application/pdf'
         && error instanceof Error
         && error.message.includes('طبقة نصية قابلة للاستخراج');
-      if (!options.allowScannedPdfFallback || !isScannedPdf) throw error;
+      if (!options.allowScannedPdfFallback || !isScannedPdf) {
+        onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+        if (error instanceof Error && error.name === 'AbortError') throw error;
+        throw new Error(`فشل استخراج النص من المستند «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
+      }
       // Gemini receives the original PDF inline; an empty text snapshot keeps
       // the source counted without pretending OCR or text extraction succeeded.
       text = '';
