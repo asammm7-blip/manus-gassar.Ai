@@ -69,21 +69,25 @@ function splitDocument(document: RetrievalDocument, chunkChars: number, overlapC
         const boundary = paragraph.lastIndexOf(' ', localEnd);
         if (boundary > localStart + Math.floor(chunkChars * 0.6)) localEnd = boundary;
       }
-      const chunk = paragraph.slice(localStart, localEnd).trim();
-      if (chunk) chunks.push({
-        sourceId: document.id,
-        sourceName: document.name,
-        chunkIndex: index + 1,
-        startOffset: paragraphStart + localStart,
-        endOffset: paragraphStart + localEnd,
-        text: chunk,
-        score: 0,
-      });
+      const rawChunk = paragraph.slice(localStart, localEnd);
+      const chunk = rawChunk.trim();
+      if (chunk) {
+        const leadingTrim = rawChunk.length - rawChunk.trimStart().length;
+        const trailingTrim = rawChunk.length - rawChunk.trimEnd().length;
+        chunks.push({
+          sourceId: document.id,
+          sourceName: document.name,
+          chunkIndex: index + 1,
+          startOffset: paragraphStart + localStart + leadingTrim,
+          endOffset: paragraphStart + localEnd - trailingTrim,
+          text: chunk,
+          score: 0,
+        });
+        index += 1;
+      }
       if (localEnd >= paragraph.length) break;
       localStart = Math.max(localStart + 1, localEnd - overlapChars);
-      index += 1;
     }
-    index += 1;
   }
   return chunks;
 }
