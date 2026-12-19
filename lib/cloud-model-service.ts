@@ -26,6 +26,7 @@ export interface CloudGenerationOptions {
   timeoutMs?: number;
   attachments?: PreparedInlineAttachment[];
   thinking?: boolean;
+  urlContext?: boolean;
   onDelta?: (delta: { text?: string; reasoning?: string }) => void;
 }
 
@@ -142,6 +143,13 @@ const providerLabels: Record<CloudProvider, string> = {
   anthropic: 'Anthropic Claude',
   openrouter: 'OpenRouter',
 };
+
+const GEMINI_URL_CONTEXT_MODELS = new Set([
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-pro-preview',
+]);
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
 const MAX_GENERATION_RETRIES = 2;
@@ -459,6 +467,7 @@ export class CloudModelService {
             })),
           ],
         }],
+        ...(options.urlContext && GEMINI_URL_CONTEXT_MODELS.has(options.model) ? { tools: [{ url_context: {} }] } : {}),
         generationConfig: {
           temperature: options.temperature ?? 0.7,
           topP: options.topP ?? 0.95,
