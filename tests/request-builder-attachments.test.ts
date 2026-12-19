@@ -113,7 +113,9 @@ describe('request-builder Arabic attachment integration', () => {
     const unrelated = 'مقدمة عامة عن تاريخ المؤسسة وخدماتها. '.repeat(100);
     const relevant = 'سياسة استرداد المبلغ وإلغاء الطلب خلال سبعة أيام. '.repeat(100);
     const reader: AttachmentReader = {
-      extract: async () => [{ name: attachment.name!, text: `${unrelated}\n\n${relevant}` }],
+      extract: async () => [{ name: attachment.name!, text: `${unrelated}
+
+${relevant}` }],
       inline: async () => [],
     };
     const target: Message = {
