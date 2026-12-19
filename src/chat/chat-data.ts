@@ -73,12 +73,30 @@ export function chatReducer(state: ChatStore, action: ChatAction): ChatStore {
   else next = { ...old, ...action.patch, id: old.id, updatedAt: Date.now() };
   return { ...state, byId: { ...state.byId, [old.id]: next } };
 }
+function messageSearchValues(message: Message): string[] {
+  const attachmentValues = (message.attachments ?? []).flatMap(attachment => [
+    attachment.name,
+    attachment.data.name,
+    attachment.data.url,
+  ]);
+  return [message.content, ...attachmentValues].filter((value): value is string => typeof value === 'string' && value.length > 0);
+}
+
+function conversationSearchText(conversation: Conversation): string {
+  const activeMessages = conversation.messages.flatMap(messageSearchValues);
+  const branchValues = (conversation.branches ?? []).flatMap(branch => [
+    branch.label,
+    ...branch.messages.flatMap(messageSearchValues),
+  ]);
+  return [conversation.title, ...activeMessages, ...branchValues].join('\n').toLocaleLowerCase();
+}
+
 export function selectConversations(store: ChatStore, options: { query?: string; queryScope?: 'all' | 'title'; favorite?: boolean; archived?: boolean; limit?: number } = {}): Conversation[] {
   const query = options.query?.trim().toLocaleLowerCase();
   return Object.values(store.byId).filter(c => Boolean(c.archived) === Boolean(options.archived) && (!options.favorite || c.favorite)
     && (!query || (options.queryScope === 'title'
       ? c.title.toLocaleLowerCase().includes(query)
-      : [c.title, ...c.messages.map(m => m.content)].some(text => text.toLocaleLowerCase().includes(query)))))
+      : conversationSearchText(c).includes(query))))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
     .slice(0, options.limit ?? Infinity);
 }
