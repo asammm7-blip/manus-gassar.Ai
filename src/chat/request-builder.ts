@@ -67,8 +67,11 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
     else if (mime !== 'application/pdf' && !mime.startsWith('audio/') && !mime.startsWith('video/')) throw new Error('محتوى هذا المرفق غير مدعوم في المزود المختار؛ لم يُرسل.');
     if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('المرفق أكبر من ميزانية الطلب المضمن؛ لم يُرسل.');
   }
-  let skipped = false;
-  const onProgress: AttachmentProgressCallback = p => { if (p.stage === 'skipped') skipped = true; progress?.(p); };
+  const skippedNames = new Set<string>();
+  const onProgress: AttachmentProgressCallback = p => {
+    if (p.stage === 'skipped') skippedNames.add(p.name);
+    progress?.(p);
+  };
   const extracted = await reader.extract(validated, onProgress, signal, budget, {
     allowScannedPdfFallback: route === 'cloud' && model.provider === 'gemini' && Boolean(model.capabilities?.vision),
   });
@@ -82,8 +85,10 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
       : [])];
   const inline = await reader.inline(inlineCandidates, onProgress, signal, budget);
   if (signal?.aborted) throw new Error('cancelled');
-  if (skipped || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length)
-    throw new Error('تعذر تجهيز جميع مصادر الرسالة؛ أعد اختيار المرفق.');
+  if (skippedNames.size || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length) {
+    const skippedLabel = skippedNames.size ? ` (الملفات: ${[...skippedNames].join('، ')})` : '';
+    throw new Error(`تعذر تجهيز جميع مصادر الرسالة${skippedLabel}؛ أعد اختيار المرفقات وحاول مجدداً.`);
+  }
   return { version: 1, context: buildAttachmentContext(validated, extracted, query), inline };
 }
 export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures>; signal?: AbortSignal }): Promise<BuiltRequest> {
