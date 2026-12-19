@@ -4,6 +4,24 @@ import { strToU8, zipSync, zlibSync } from 'fflate';
 import { extractDocumentText, isDocumentExtractableMime, MAX_DOCUMENT_INPUT_BYTES, MAX_DOCUMENT_EXPANDED_BYTES } from '../lib/document-extractor';
 
 describe('document-extractor', () => {
+  it('rejects a non-PDF payload even when the MIME type and extension claim PDF', async () => {
+    const base64 = Buffer.from('This is not a PDF document', 'utf8').toString('base64');
+    await expect(extractDocumentText({ name: 'fake.pdf', mimeType: 'application/pdf', base64 }))
+      .rejects.toThrow('محتوى الملف لا يطابق PDF');
+  });
+
+  it('rejects binary bytes mislabeled as UTF-8 text', async () => {
+    const base64 = Buffer.from([0x41, 0x00, 0x42, 0x43]).toString('base64');
+    await expect(extractDocumentText({ name: 'fake.txt', mimeType: 'text/plain', base64 }))
+      .rejects.toThrow('محتوى الملف ثنائي');
+  });
+
+  it('rejects malformed UTF-8 rather than silently replacing invalid bytes', async () => {
+    const base64 = Buffer.from([0xc3, 0x28]).toString('base64');
+    await expect(extractDocumentText({ name: 'broken.txt', mimeType: 'text/plain', base64 }))
+      .rejects.toThrow('ترميز المستند النصي غير صالح');
+  });
+
   it('extracts UTF-8 text while removing a BOM', async () => {
     const base64 = Buffer.from('\uFEFFسؤال محلي\nالسطر الثاني', 'utf8').toString('base64');
     await expect(extractDocumentText({ name: 'notes.txt', mimeType: 'text/plain', base64 })).resolves.toContain('سؤال محلي');
