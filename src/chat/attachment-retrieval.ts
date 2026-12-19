@@ -1,0 +1,151 @@
+export interface RetrievalDocument {
+  id: string;
+  name: string;
+  text: string;
+}
+
+export interface RetrievedTextChunk {
+  sourceId: string;
+  sourceName: string;
+  chunkIndex: number;
+  startOffset: number;
+  endOffset: number;
+  text: string;
+  score: number;
+}
+
+export interface RetrievalOptions {
+  chunkChars?: number;
+  overlapChars?: number;
+  maxChunks?: number;
+  maxChars?: number;
+}
+
+const DEFAULT_OPTIONS: Required<RetrievalOptions> = {
+  chunkChars: 1800,
+  overlapChars: 180,
+  maxChunks: 8,
+  maxChars: 12_000,
+};
+
+export function normalizeRetrievalText(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/[\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/[^\u0600-\u06FF\u0750-\u077F\u08A0-\u08FFa-z0-9]+/gi, ' ')
+    .trim();
+}
+
+export function tokenizeRetrievalText(value: string): string[] {
+  const normalized = normalizeRetrievalText(value);
+  return normalized ? normalized.split(/\s+/).filter(token => token.length > 1) : [];
+}
+
+function splitDocument(document: RetrievalDocument, chunkChars: number, overlapChars: number): RetrievedTextChunk[] {
+  const text = document.text.replace(/\r\n/g, '\n').trim();
+  if (!text) return [];
+  const chunks: RetrievedTextChunk[] = [];
+  let start = 0;
+  let index = 0;
+  while (start < text.length) {
+    let end = Math.min(text.length, start + chunkChars);
+    if (end < text.length) {
+      const boundary = text.lastIndexOf(' ', end);
+      const paragraphBoundary = text.lastIndexOf('\n', end);
+      const cut = Math.max(boundary, paragraphBoundary);
+      if (cut > start + Math.floor(chunkChars * 0.6)) end = cut;
+    }
+    const chunk = text.slice(start, end).trim();
+    if (chunk) chunks.push({
+      sourceId: document.id,
+      sourceName: document.name,
+      chunkIndex: index + 1,
+      startOffset: start,
+      endOffset: end,
+      text: chunk,
+      score: 0,
+    });
+    if (end >= text.length) break;
+    const next = Math.max(start + 1, end - overlapChars);
+    start = next;
+    index += 1;
+  }
+  return chunks;
+}
+
+function termFrequency(tokens: string[]): Map<string, number> {
+  const frequencies = new Map<string, number>();
+  for (const token of tokens) frequencies.set(token, (frequencies.get(token) ?? 0) + 1);
+  return frequencies;
+}
+
+/**
+ * On-demand BM25 retrieval for extracted attachment text. This is a lexical
+ * retrieval stage, not a vector database or a persistent semantic index.
+ */
+export function retrieveRelevantTextChunks(
+  documents: RetrievalDocument[],
+  query: string,
+  options: RetrievalOptions = {},
+): RetrievedTextChunk[] {
+  const config = { ...DEFAULT_OPTIONS, ...options };
+  if (!Number.isInteger(config.chunkChars) || config.chunkChars < 256
+    || !Number.isInteger(config.overlapChars) || config.overlapChars < 0 || config.overlapChars >= config.chunkChars
+    || !Number.isInteger(config.maxChunks) || config.maxChunks < 1
+    || !Number.isInteger(config.maxChars) || config.maxChars < 256) {
+    throw new Error('إعدادات استرجاع المرفقات غير صالحة.');
+  }
+
+  const chunks = documents.flatMap(document => splitDocument(document, config.chunkChars, config.overlapChars));
+  if (!chunks.length) return [];
+  const queryTerms = [...new Set(tokenizeRetrievalText(query))];
+  if (!queryTerms.length) {
+    return chunks.slice(0, config.maxChunks).reduce<RetrievedTextChunk[]>((selected, chunk) => {
+      if (selected.length >= config.maxChunks || selected.reduce((sum, item) => sum + item.text.length, 0) + chunk.text.length > config.maxChars) return selected;
+      selected.push(chunk);
+      return selected;
+    }, []);
+  }
+
+  const tokenized = chunks.map(chunk => tokenizeRetrievalText(chunk.text));
+  const frequencies = tokenized.map(termFrequency);
+  const documentFrequency = new Map<string, number>();
+  for (const term of queryTerms) {
+    documentFrequency.set(term, frequencies.reduce((count, frequency) => count + (frequency.has(term) ? 1 : 0), 0));
+  }
+  const averageLength = tokenized.reduce((sum, tokens) => sum + tokens.length, 0) / tokenized.length || 1;
+  const k1 = 1.2;
+  const b = 0.75;
+  const ranked = chunks.map((chunk, index) => {
+    const length = tokenized[index].length;
+    let score = 0;
+    for (const term of queryTerms) {
+      const tf = frequencies[index].get(term) ?? 0;
+      if (!tf) continue;
+      const df = documentFrequency.get(term) ?? 0;
+      const idf = Math.log(1 + (chunks.length - df + 0.5) / (df + 0.5));
+      score += idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * length / averageLength));
+    }
+    return { ...chunk, score };
+  });
+
+  // For broad requests such as "summarize this file", a query may contain no
+  // discriminative terms. Preserve a small leading sample instead of returning
+  // an empty attachment context.
+  const candidates = ranked.some(chunk => chunk.score > 0)
+    ? ranked.filter(chunk => chunk.score > 0).sort((a, b) => b.score - a.score || a.sourceId.localeCompare(b.sourceId) || a.chunkIndex - b.chunkIndex)
+    : ranked;
+  const selected: RetrievedTextChunk[] = [];
+  let totalChars = 0;
+  for (const chunk of candidates) {
+    if (selected.length >= config.maxChunks) break;
+    if (totalChars + chunk.text.length > config.maxChars) continue;
+    selected.push(chunk);
+    totalChars += chunk.text.length;
+  }
+  return selected;
+}
