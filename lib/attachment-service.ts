@@ -187,7 +187,7 @@ export function buildAttachmentContext(attachments: ChatAttachment[], extractedT
     const sourceId = sourceByAttachment.get(index);
     const chunks = sourceId ? retrievedBySource.get(sourceId) || [] : [];
     const extractionWarning = sourceId && truncatedSources.has(sourceId)
-      ? '\\n  [تنبيه: النص المستخرج من هذا المستند اقتُطع عند الحد المحلي؛ قد توجد معلومات إضافية لم تدخل في التحليل.]'
+      ? '\n  [تنبيه: النص المستخرج من هذا المستند اقتُطع عند الحد المحلي؛ قد توجد معلومات إضافية لم تدخل في التحليل.]'
       : '';
     const extracted = chunks.length
       ? `\n  مقاطع مسترجعة ذات صلة (استرجاع نصي محلي BM25):\n${chunks.map(chunk => `  [المصدر: ${name} — الجزء ${chunk.chunkIndex}]\n${chunk.text}`).join('\n')}`
