@@ -51,29 +51,38 @@ function splitDocument(document: RetrievalDocument, chunkChars: number, overlapC
   const text = document.text.replace(/\r\n/g, '\n').trim();
   if (!text) return [];
   const chunks: RetrievedTextChunk[] = [];
-  let start = 0;
+  const paragraphs = text.split(/\n{2,}/);
+  let searchFrom = 0;
   let index = 0;
-  while (start < text.length) {
-    let end = Math.min(text.length, start + chunkChars);
-    if (end < text.length) {
-      const boundary = text.lastIndexOf(' ', end);
-      const paragraphBoundary = text.lastIndexOf('\n', end);
-      const cut = Math.max(boundary, paragraphBoundary);
-      if (cut > start + Math.floor(chunkChars * 0.6)) end = cut;
+
+  for (const rawParagraph of paragraphs) {
+    const paragraph = rawParagraph.trim();
+    if (!paragraph) continue;
+    const paragraphStart = text.indexOf(paragraph, searchFrom);
+    if (paragraphStart < 0) continue;
+    searchFrom = paragraphStart + paragraph.length;
+
+    let localStart = 0;
+    while (localStart < paragraph.length) {
+      let localEnd = Math.min(paragraph.length, localStart + chunkChars);
+      if (localEnd < paragraph.length) {
+        const boundary = paragraph.lastIndexOf(' ', localEnd);
+        if (boundary > localStart + Math.floor(chunkChars * 0.6)) localEnd = boundary;
+      }
+      const chunk = paragraph.slice(localStart, localEnd).trim();
+      if (chunk) chunks.push({
+        sourceId: document.id,
+        sourceName: document.name,
+        chunkIndex: index + 1,
+        startOffset: paragraphStart + localStart,
+        endOffset: paragraphStart + localEnd,
+        text: chunk,
+        score: 0,
+      });
+      if (localEnd >= paragraph.length) break;
+      localStart = Math.max(localStart + 1, localEnd - overlapChars);
+      index += 1;
     }
-    const chunk = text.slice(start, end).trim();
-    if (chunk) chunks.push({
-      sourceId: document.id,
-      sourceName: document.name,
-      chunkIndex: index + 1,
-      startOffset: start,
-      endOffset: end,
-      text: chunk,
-      score: 0,
-    });
-    if (end >= text.length) break;
-    const next = Math.max(start + 1, end - overlapChars);
-    start = next;
     index += 1;
   }
   return chunks;
