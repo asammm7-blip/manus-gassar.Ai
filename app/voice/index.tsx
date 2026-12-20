@@ -236,7 +236,16 @@ export default function VoiceScreen() {
     }
     if (voiceState === 'speaking') {
       asyncSessionGuardRef.current.invalidate();
+      autoResumeRef.current = false;
       if (Platform.OS !== 'web') void stopSpeaking();
+      const speakingSessionId = liveSessionIdRef.current;
+      if (speakingSessionId) {
+        try {
+          liveVoiceEngineRef.current.finishSpeaking(speakingSessionId, liveTurnIdRef.current);
+        } catch {
+          // The session may have ended while speech output was being stopped.
+        }
+      }
       setVoiceState('idle');
       return;
     }
