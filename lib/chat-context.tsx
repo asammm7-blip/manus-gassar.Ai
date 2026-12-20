@@ -18,6 +18,7 @@ import { formatWebContext, searchWeb } from './web-search-service';
 import { generateMockResponse } from './mock-model-service';
 import { cleanupOrphanedAttachmentFiles, persistAttachmentFiles } from './attachment-storage';
 import { resolveLocalAudioFormat } from './local-audio-format';
+import { cleanupLocalChatTempFiles } from './local-chat-temp-files';
 export type { Message, Conversation, ModelSettings } from '@/src/chat/chat-data';
 export type { SendResult } from '@/src/chat/chat-controller';
 
@@ -58,6 +59,11 @@ function makeController() {
       throwIfChatAborted(signal);
       const promptWithWeb = request.prompt + webContext;
       if (request.route === 'local') {
+        const mediaRoot = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+        const staleCleanup = await cleanupLocalChatTempFiles(FileSystem, mediaRoot);
+        if (staleCleanup.scanFailed || staleCleanup.failed.length > 0) {
+          console.warn('[Gassar] Local media cleanup incomplete', { failedCount: staleCleanup.failed.length, scanFailed: staleCleanup.scanFailed });
+        }
         const materializedPaths: string[] = [];
         let resolveLocalCleanup!: () => void;
         const localCleanup = new Promise<void>((resolve) => { resolveLocalCleanup = resolve; });
@@ -124,7 +130,10 @@ function makeController() {
           });
         } finally {
           try {
-            await Promise.all(materializedPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+            const cleanup = await cleanupLocalChatTempFiles(FileSystem, mediaRoot, materializedPaths);
+            if (cleanup.failed.length > 0) {
+              console.warn('[Gassar] Local media files could not be removed after retry', { failedCount: cleanup.failed.length });
+            }
           } finally {
             if (localCleanupSettled === localCleanup) localCleanupSettled = null;
             resolveLocalCleanup();
