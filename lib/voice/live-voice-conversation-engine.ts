@@ -56,6 +56,12 @@ export class LiveVoiceConversationEngine {
     return this.snapshot();
   }
 
+  finishTurn(sessionId: string, turnId: number): LiveVoiceTransition {
+    this.assertCurrentTurn(sessionId, turnId);
+    if (this.state === 'thinking') this.transition('listening');
+    return this.snapshot();
+  }
+
   beginSpeaking(sessionId: string, turnId: number): LiveVoiceTransition {
     this.assertCurrentTurn(sessionId, turnId);
     if (this.state !== 'thinking') return this.snapshot();

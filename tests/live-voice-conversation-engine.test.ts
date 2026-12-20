@@ -11,6 +11,27 @@ describe('LiveVoiceConversationEngine', () => {
     expect(engine.finishSpeaking('session-1', turn.turnId).state).toBe('listening');
   });
 
+  it('returns a thinking turn to listening when no speech output is requested', () => {
+    const engine = new LiveVoiceConversationEngine();
+    engine.start('session-no-tts');
+    const turn = engine.beginTurn('session-no-tts');
+    expect(engine.finishTurn('session-no-tts', turn.turnId)).toMatchObject({
+      state: 'listening',
+      sessionId: 'session-no-tts',
+      turnId: turn.turnId,
+    });
+  });
+
+  it('does not change a completed or speaking turn when finishTurn is called', () => {
+    const engine = new LiveVoiceConversationEngine();
+    engine.start('session-finish-idempotent');
+    const turn = engine.beginTurn('session-finish-idempotent');
+    engine.beginSpeaking('session-finish-idempotent', turn.turnId);
+    expect(engine.finishTurn('session-finish-idempotent', turn.turnId).state).toBe('speaking');
+    expect(engine.finishSpeaking('session-finish-idempotent', turn.turnId).state).toBe('listening');
+    expect(engine.finishTurn('session-finish-idempotent', turn.turnId).state).toBe('listening');
+  });
+
   it('ignores repeated start calls without creating overlapping sessions', () => {
     const engine = new LiveVoiceConversationEngine();
     engine.start('session-1');

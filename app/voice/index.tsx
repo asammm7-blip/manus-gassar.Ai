@@ -361,6 +361,9 @@ export default function VoiceScreen() {
             const ttsSettings = await getTtsSettings();
             if (!isCurrent()) return;
             if (!shouldReadResponseAutomatically(ttsSettings)) {
+              if (liveSessionIdRef.current) {
+                try { liveVoiceEngineRef.current.finishTurn(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* stale session cleanup is best effort */ }
+              }
               if (handsFreeEnabled && liveSessionIdRef.current) autoResumeRef.current = true;
               setVoiceState('idle');
               return;
@@ -377,13 +380,30 @@ export default function VoiceScreen() {
             }
             if (handsFreeEnabled) autoResumeRef.current = true;
             setVoiceState('idle');
-          } else setVoiceState('idle');
+          } else {
+            if (liveSessionIdRef.current) {
+              try { liveVoiceEngineRef.current.finishTurn(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* stale session cleanup is best effort */ }
+            }
+            setVoiceState('idle');
+          }
         }
-        else Alert.alert('لم يكتمل الطلب', result.reason);
+        else {
+          if (liveSessionIdRef.current) {
+            try { liveVoiceEngineRef.current.finishTurn(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* stale session cleanup is best effort */ }
+          }
+          Alert.alert('لم يكتمل الطلب', result.reason);
+        }
       } catch (error) {
         if (!isCurrent()) return;
         const detail = error instanceof Error ? error.message : String(error);
         Alert.alert('تعذر تشغيل المحادثة الصوتية', detail || 'تعذر إرسال النص أو تشغيل محرك الكلام؛ أعد المحاولة.');
+        if (!startedSpeaking && liveSessionIdRef.current) {
+          try {
+            liveVoiceEngineRef.current.finishTurn(liveSessionIdRef.current, liveTurnIdRef.current);
+          } catch {
+            // The session may have ended while the request was settling.
+          }
+        }
         if (startedSpeaking) {
           // A rejected TTS promise must not leave either the screen or engine in speaking.
           // Do not auto-resume recognition after an audio-output failure.

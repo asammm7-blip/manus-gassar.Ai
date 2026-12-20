@@ -21,6 +21,17 @@ describe('voice TTS failure lifecycle contract', () => {
     expect(sendVoiceMessage).toContain('if (!isCurrent()) return');
   });
 
+  it('settles non-TTS completion, non-complete results, and request errors back to listening', () => {
+    const screen = read('app/voice/index.tsx');
+    const sendVoiceMessage = screen.slice(
+      screen.indexOf('const handleSendVoiceMessage'),
+      screen.indexOf('useEffect(() => {\\n    if (handsFreeEnabled && finalTranscriptPendingRef.current'),
+    );
+    expect(sendVoiceMessage).toContain('liveVoiceEngineRef.current.finishTurn(liveSessionIdRef.current, liveTurnIdRef.current)');
+    expect(sendVoiceMessage).toContain("if (!startedSpeaking && liveSessionIdRef.current)");
+    expect(sendVoiceMessage).toContain("Alert.alert('لم يكتمل الطلب', result.reason)");
+  });
+
   it('keeps the engine transition valid when speech output fails', async () => {
     const { LiveVoiceConversationEngine } = await import('../lib/voice/live-voice-conversation-engine');
     const engine = new LiveVoiceConversationEngine();
