@@ -119,6 +119,17 @@ describe('attachment-service', () => {
     expect(chunks.every(chunk => chunk.length <= 256)).toBe(true);
   });
 
+  it('reports inline read failures with the attachment filename', async () => {
+    fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: 12 });
+    fileSystem.readAsStringAsync.mockReset().mockRejectedValue(new Error('permission denied'));
+    const progress: Array<{ stage: string; name: string }> = [];
+    await expect(prepareInlineAttachments([{
+      type: 'image', name: 'private-image.png',
+      data: { uri: 'content://provider/private-image', mimeType: 'image/png', size: 12 },
+    }], event => progress.push(event))).rejects.toThrow('تعذرت قراءة المرفق «private-image.png»: permission denied');
+    expect(progress.at(-1)).toMatchObject({ stage: 'skipped', name: 'private-image.png' });
+  });
+
   it('checks the actual file size before reading an inline attachment', async () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: MAX_INLINE_ATTACHMENT_BYTES + 1 });
     fileSystem.readAsStringAsync.mockReset();
