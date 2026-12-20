@@ -21,6 +21,15 @@ describe('local chat temporary media cleanup', () => {
     expect(report).toEqual({ scanned: 2, deleted: 2, failed: [], scanFailed: false });
   });
 
+  it('normalizes a staging directory without a trailing slash', async () => {
+    const fileSystem = createFileSystem();
+    await cleanupLocalChatTempFiles(fileSystem, 'file:///cache');
+
+    expect(fileSystem.readDirectoryAsync).toHaveBeenCalledWith('file:///cache');
+    expect(fileSystem.deleteAsync).toHaveBeenNthCalledWith(1, 'file:///cache/gassar-chat-old.jpg', { idempotent: true });
+    expect(fileSystem.deleteAsync).toHaveBeenNthCalledWith(2, 'file:///cache/gassar-chat-audio.wav', { idempotent: true });
+  });
+
   it('retries transient delete failures and reports files that remain unavailable', async () => {
     const fileSystem = createFileSystem({
       deleteAsync: vi.fn()
