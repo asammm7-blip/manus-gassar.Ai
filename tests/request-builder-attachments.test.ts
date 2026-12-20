@@ -48,6 +48,15 @@ describe('request-builder Arabic attachment integration', () => {
     expect(request.prompt).toContain('https://example.com/article');
   });
 
+  it('does not re-enable URL context from a historical link on an unrelated follow-up', async () => {
+    const historicalLink: ChatAttachment = { type: 'link', name: 'مقال قديم', data: { url: 'https://example.com/old' } };
+    const target: Message = { id: 'user-follow-up', role: 'user', content: 'سؤال جديد غير مرتبط', timestamp: 2 };
+    const request = await buildRequest({ mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target,
+      before: [{ id: 'old-link', role: 'user', content: 'لخص المقال', timestamp: 1, attachments: [historicalLink] }] });
+
+    expect(request.urlContext).toBe(false);
+  });
+
   it('rejects link attachments when the selected model cannot retrieve URL context', async () => {
     const link: ChatAttachment = { type: 'link', name: 'مقال', data: { url: 'https://example.com/article' } };
     const target: Message = { id: 'user-link-unsupported', role: 'user', content: 'لخص هذا المقال', timestamp: 1, attachments: [link] };

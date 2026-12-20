@@ -101,9 +101,13 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
 export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures>; signal?: AbortSignal }): Promise<BuiltRequest> {
   throwIfRequestAborted(options.signal);
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
-  const linkedUrls = [...new Set([options.target, ...options.before]
-    .filter(message => message.role === 'user')
-    .flatMap(message => (message.attachments ?? []).filter(attachment => attachment.type === 'link').map(attachment => attachment.data.url).filter((url): url is string => Boolean(url))))];
+  // URL Context is explicit consent for the current message's link only.
+  // Historical links remain visible in conversation history but must not
+  // silently re-enable external retrieval for an unrelated follow-up.
+  const linkedUrls = [...new Set((options.target.attachments ?? [])
+    .filter(attachment => attachment.type === 'link')
+    .map(attachment => attachment.data.url)
+    .filter((url): url is string => Boolean(url)))];
   if (linkedUrls.length > 20) throw new Error('الحد الأقصى لتحليل الروابط في الطلب الواحد هو 20 رابطاً.');
   const urlContext = linkedUrls.length > 0;
   if (urlContext && (route !== 'cloud' || model.provider !== 'gemini' || !GEMINI_URL_CONTEXT_MODELS.has(model.remoteModel || ''))) {
