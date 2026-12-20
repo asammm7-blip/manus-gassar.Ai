@@ -21,7 +21,7 @@ const ALLOWED: Record<LiveVoiceState, LiveVoiceState[]> = {
   listening: ['thinking', 'paused', 'ending', 'error'],
   thinking: ['speaking', 'listening', 'error', 'ending'],
   speaking: ['listening', 'paused', 'ending', 'error'],
-  paused: ['listening', 'ending'],
+  paused: ['listening', 'speaking', 'ending'],
   ending: ['ended'],
   ended: ['initializing'],
   error: ['initializing', 'ending'],
@@ -72,6 +72,13 @@ export class LiveVoiceConversationEngine {
   finishSpeaking(sessionId: string, turnId: number): LiveVoiceTransition {
     this.assertCurrentTurn(sessionId, turnId);
     if (this.state === 'speaking') this.transition('listening');
+    return this.snapshot();
+  }
+
+  beginReplay(sessionId: string): LiveVoiceTransition {
+    this.assertCurrentSession(sessionId);
+    if (this.state === 'listening') this.transition('paused');
+    if (this.state === 'paused') this.transition('speaking');
     return this.snapshot();
   }
 
