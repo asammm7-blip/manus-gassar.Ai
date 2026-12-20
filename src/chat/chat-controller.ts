@@ -20,7 +20,7 @@ export interface ChatDependencies { repository: ChatRepository; uuid(): string; 
   readSettings?(modelId: string, namespace: string): Promise<ModelSettings>; saveSettings?(modelId: string, settings: ModelSettings, namespace: string): Promise<void>;
 }
 
-type GenerationOperation = { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud'; assistantId?: string; pacer?: StreamPacer; stopPromise?: Promise<void> };
+type GenerationOperation = { requestId: string; conversationId: string; epoch: number; abort: AbortController; route?: 'local' | 'cloud'; assistantId?: string; pacer?: StreamPacer; generation?: Promise<string | { text: string; reasoning?: string }>; stopPromise?: Promise<void> };
 
 /**
  * Attachment readers may be waiting on native file I/O that cannot itself be
@@ -384,6 +384,7 @@ export class ChatController {
         op.abort.signal.addEventListener('abort', abortListener, { once: true });
       });
       const generation = this.deps.generate(request, op.abort.signal, onDelta);
+      op.generation = generation;
       const generated = await Promise.race([
         generation,
         abortPromise,
@@ -449,6 +450,13 @@ export class ChatController {
       return { status: cancelled ? 'cancelled' : 'failed', accepted, reason: cancelled ? 'ألغي الطلب' : this.state.error ?? 'فشل الطلب', requestId: op.requestId, conversationId: c.id, userMessageId: accepted ? target.id : undefined };
     } finally {
       if (op.stopPromise) await op.stopPromise;
+      // A local cancellation can arrive while attachment staging is still
+      // unwinding and before the native manager has registered its generation.
+      // In that window cancelLocal() may settle immediately; keep admission
+      // locked until the local generate() promise has also completed cleanup.
+      if (op.route === 'local' && op.abort.signal.aborted && this.deps.cancelLocal && op.generation) {
+        await op.generation.catch(() => undefined);
+      }
       op.pacer?.close();
       op.pacer = undefined;
       if (this.operation === op) { this.operation = null;
