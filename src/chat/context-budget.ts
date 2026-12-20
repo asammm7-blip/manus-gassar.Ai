@@ -27,7 +27,12 @@ export type BudgetedContext = {
 };
 
 const charsPerToken = 4;
-const clamp = (value: string, max: number) => value.length <= max ? value : `${value.slice(0, Math.max(0, max - 32))}\n[… تم اختصار السياق …]`;
+const truncationMarker = '\n[… تم اختصار السياق …]';
+const clamp = (value: string, max: number) => {
+  if (value.length <= max) return value;
+  if (max <= truncationMarker.length) return value.slice(0, max);
+  return `${value.slice(0, max - truncationMarker.length)}${truncationMarker}`;
+};
 const inlineCost = (attachment: PreparedInlineAttachment) => Math.ceil((attachment.base64?.length ?? 0) / 64) + (attachment.text?.length ?? 0) + attachment.name.length + attachment.mimeType.length;
 const historyAttachmentCost = (item: RequestHistory) => item.attachments?.reduce((total, attachment) => total + inlineCost(attachment), 0) ?? 0;
 const historyCost = (item: RequestHistory) => item.content.length + historyAttachmentCost(item);
@@ -83,16 +88,17 @@ export function applyContextBudget(input: {
   // Keep the newest messages first, then restore chronological order.
   for (let index = input.history.length - 1; index >= 0; index -= 1) {
     const item = input.history[index];
-    const cost = historyCost(item);
-    // Never retain a history item whose inline payload alone exceeds the
-    // remaining allowance; dropping it is explicit through the warning below.
-    if (historyAttachmentCost(item) > remaining || (history.length > 0 && cost > remaining)) { omitted += 1; continue; }
-    const contentBudget = Math.max(512, remaining - (cost - item.content.length));
+    if (remaining <= 0) { omitted += index + 1; break; }
+    const attachmentCost = historyAttachmentCost(item);
+    // Preserve inline payloads as an atomic unit, then give message text only
+    // the budget that remains. Never force a 512-character minimum that can
+    // push the assembled history beyond its explicit allowance.
+    if (attachmentCost > remaining) { omitted += 1; continue; }
+    const contentBudget = remaining - attachmentCost;
     const content = clamp(item.content, contentBudget);
     if (content.length < item.content.length) omitted += 1;
     history.unshift({ ...item, content });
-    remaining -= historyCost({ ...item, content });
-    if (remaining <= 0) break;
+    remaining -= content.length + attachmentCost;
   }
   if (omitted > 0 || history.length < input.history.length) warnings.push(`تم اختصار سجل المحادثة وإسقاط ${Math.max(omitted, input.history.length - history.length)} رسالة أقدم لتجنب تجاوز نافذة النموذج.`);
 
