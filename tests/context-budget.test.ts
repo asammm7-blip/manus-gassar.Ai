@@ -55,6 +55,22 @@ describe('full request context budget', () => {
     expect(result.warnings.join(' ')).toMatch(/إسقاط/);
   });
 
+  it('keeps the combined history text and inline payload within the history allowance', () => {
+    const budget = getContextBudget(model, DEFAULT_MODEL_SETTINGS);
+    const base64 = 'A'.repeat(Math.floor(budget.historyChars * 32));
+    const attachment = inline(base64);
+    const result = applyContextBudget({
+      model, settings: DEFAULT_MODEL_SETTINGS, system: '',
+      history: [{ role: 'user', content: 'سجل قديم '.repeat(500), attachments: [attachment] }],
+      attachmentsContext: '', target: 'سؤال', featurePrompt: '', inline: [],
+    });
+    const attachmentCost = Math.ceil(base64.length / 64) + attachment.name.length + attachment.mimeType.length;
+    const retainedCost = result.history.reduce((sum, item) => sum + item.content.length
+      + (item.attachments?.reduce((total, media) => total + Math.ceil(media.base64.length / 64) + media.name.length + media.mimeType.length, 0) ?? 0), 0);
+    expect(retainedCost).toBeLessThanOrEqual(budget.historyChars);
+    expect(result.history[0].content.length).toBeLessThanOrEqual(budget.historyChars - attachmentCost);
+  });
+
   it('accounts for feature instructions and rejects them when they exceed the feature budget', () => {
     const budget = getContextBudget(model, DEFAULT_MODEL_SETTINGS);
     expect(() => applyContextBudget({
