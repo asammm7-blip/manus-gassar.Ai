@@ -233,6 +233,31 @@ describe('production controller additional async ownership edges', () => {
     gate.resolve('نتيجة متأخرة لا يجب حفظها');
   });
 
+  it('local cancellation keeps the admission lock until the generate promise finishes staging cleanup', async () => {
+    const gate = deferred<string>();
+    const repo = new ChatRepository(mocked.storage);
+    const generate = vi.fn(async () => gate.promise);
+    const cancelLocal = vi.fn(async () => undefined);
+    const c = new ChatController({
+      repository: repo,
+      uuid: (() => { let n = 0; return () => `local-cancel-${++n}`; })(),
+      generate,
+      cancelLocal,
+    });
+    await c.switchIdentity({ kind: 'guest' }); c.restoreModel(model, 'auto');
+    const conversationId = c.createNewConversation();
+    const pending = c.sendMessage('سؤال محلي');
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    await c.cancelGeneration();
+    expect(cancelLocal).toHaveBeenCalledTimes(1);
+    expect(c.getSnapshot().store.byId[conversationId].messages.find(message => message.role === 'assistant')?.generationStatus).toBe('cancelled');
+    const overlapping = await c.sendMessage('طلب ثانٍ');
+    expect(overlapping).toMatchObject({ status: 'refused', accepted: false });
+    gate.resolve('نتيجة متأخرة لا تحفظ');
+    await expect(pending).resolves.toMatchObject({ status: 'cancelled' });
+    expect((await c.sendMessage('بعد اكتمال التنظيف')).status).not.toBe('refused');
+  });
+
   it('A failure never puts its error onto B while A failed question remains retryable', async () => {
     const gate = deferred<string>(); const repo = new ChatRepository(mocked.storage); let n = 0;
     const c = new ChatController({ repository: repo, uuid: () => `r-${++n}`, generate: () => gate.promise });
