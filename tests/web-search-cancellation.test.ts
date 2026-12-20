@@ -8,10 +8,12 @@ afterEach(() => {
 describe('web search cancellation', () => {
   it('rejects immediately when the chat signal is already aborted', async () => {
     const controller = new AbortController();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
     controller.abort();
     await expect(searchWeb('اختبار', 8_000, controller.signal))
       .rejects.toMatchObject({ name: 'AbortError' });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('aborts the in-flight network request when the chat is cancelled', async () => {
