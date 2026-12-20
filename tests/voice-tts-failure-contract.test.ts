@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+const read = (relative: string) => readFileSync(resolve(root, relative), 'utf8');
+
+describe('voice TTS failure lifecycle contract', () => {
+  it('returns the current voice screen and engine from speaking without auto-resuming', () => {
+    const screen = read('app/voice/index.tsx');
+    const sendVoiceMessage = screen.slice(
+      screen.indexOf('const handleSendVoiceMessage'),
+      screen.indexOf('useEffect(() => {\n    if (handsFreeEnabled && finalTranscriptPendingRef.current'),
+    );
+    const failure = sendVoiceMessage.slice(sendVoiceMessage.indexOf('} catch (error) {'));
+    expect(failure).toContain('if (startedSpeaking)');
+    expect(failure).toContain('autoResumeRef.current = false');
+    expect(failure).toContain('liveVoiceEngineRef.current.finishSpeaking(failedSpeechSessionId, liveTurnIdRef.current)');
+    expect(failure).toContain("setVoiceState('idle')");
+    expect(failure).not.toContain('autoResumeRef.current = true');
+    expect(sendVoiceMessage).toContain('if (!isCurrent()) return');
+  });
+
+  it('keeps the engine transition valid when speech output fails', async () => {
+    const { LiveVoiceConversationEngine } = await import('../lib/voice/live-voice-conversation-engine');
+    const engine = new LiveVoiceConversationEngine();
+    engine.start('session-tts-failure');
+    const turn = engine.beginTurn('session-tts-failure');
+    engine.beginSpeaking('session-tts-failure', turn.turnId);
+    expect(engine.finishSpeaking('session-tts-failure', turn.turnId).state).toBe('listening');
+  });
+});

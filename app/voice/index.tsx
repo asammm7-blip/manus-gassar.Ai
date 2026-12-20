@@ -384,6 +384,20 @@ export default function VoiceScreen() {
         if (!isCurrent()) return;
         const detail = error instanceof Error ? error.message : String(error);
         Alert.alert('تعذر تشغيل المحادثة الصوتية', detail || 'تعذر إرسال النص أو تشغيل محرك الكلام؛ أعد المحاولة.');
+        if (startedSpeaking) {
+          // A rejected TTS promise must not leave either the screen or engine in speaking.
+          // Do not auto-resume recognition after an audio-output failure.
+          autoResumeRef.current = false;
+          const failedSpeechSessionId = liveSessionIdRef.current;
+          if (failedSpeechSessionId) {
+            try {
+              liveVoiceEngineRef.current.finishSpeaking(failedSpeechSessionId, liveTurnIdRef.current);
+            } catch {
+              // The session may have ended while TTS was settling.
+            }
+          }
+          setVoiceState('idle');
+        }
       }
       finally { if (isCurrent() && !startedSpeaking) setVoiceState('idle'); }
     } else {
