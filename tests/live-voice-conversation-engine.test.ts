@@ -52,7 +52,6 @@ describe('LiveVoiceConversationEngine', () => {
     expect(engine.end('session-1').state).toBe('ended');
     expect(engine.start('session-2')).toMatchObject({ state: 'listening', sessionId: 'session-2', turnId: 0 });
   });
-});
 
 
   it('supports replay playback without creating a new conversational turn', () => {
@@ -69,3 +68,4 @@ describe('LiveVoiceConversationEngine', () => {
       turnId: before.turnId,
     });
   });
+});
