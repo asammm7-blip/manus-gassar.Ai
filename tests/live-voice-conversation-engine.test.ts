@@ -53,3 +53,19 @@ describe('LiveVoiceConversationEngine', () => {
     expect(engine.start('session-2')).toMatchObject({ state: 'listening', sessionId: 'session-2', turnId: 0 });
   });
 });
+
+
+  it('supports replay playback without creating a new conversational turn', () => {
+    const engine = new LiveVoiceConversationEngine();
+    engine.start('session-replay');
+    const before = engine.snapshot();
+    expect(engine.beginReplay('session-replay')).toMatchObject({
+      state: 'speaking',
+      sessionId: 'session-replay',
+      turnId: before.turnId,
+    });
+    expect(engine.finishSpeaking('session-replay', before.turnId)).toMatchObject({
+      state: 'listening',
+      turnId: before.turnId,
+    });
+  });
