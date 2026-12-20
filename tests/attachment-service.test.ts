@@ -182,6 +182,32 @@ describe('attachment-service', () => {
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
   });
 
+  it('reports cancelled progress when cancellation occurs during inline metadata lookup', async () => {
+    const controller = new AbortController();
+    fileSystem.getInfoAsync.mockReset().mockImplementation(async () => {
+      controller.abort();
+      throw new Error('permission denied');
+    });
+    const progress: Array<{ stage: string; name: string }> = [];
+    await expect(prepareInlineAttachments([{
+      type: 'image', name: 'cancelled-photo.png', data: { uri: 'content://provider/photo', mimeType: 'image/png', size: 10 },
+    }], event => progress.push(event), controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(progress.at(-1)).toMatchObject({ stage: 'cancelled', name: 'cancelled-photo.png' });
+  });
+
+  it('reports cancelled progress when document metadata lookup rejects after abort', async () => {
+    const controller = new AbortController();
+    fileSystem.getInfoAsync.mockReset().mockImplementation(async () => {
+      controller.abort();
+      throw new Error('permission denied');
+    });
+    const progress: Array<{ stage: string; name: string }> = [];
+    await expect(extractTextAttachments([{
+      type: 'file', name: 'cancelled-report.pdf', data: { uri: 'content://provider/report', mimeType: 'application/pdf', size: 10 },
+    }], event => progress.push(event), controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(progress.at(-1)).toMatchObject({ stage: 'cancelled', name: 'cancelled-report.pdf' });
+  });
+
   it('preserves cancellation when inline metadata lookup rejects after abort', async () => {
     const controller = new AbortController();
     fileSystem.getInfoAsync.mockReset().mockImplementation(async () => {
