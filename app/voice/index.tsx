@@ -115,8 +115,21 @@ export default function VoiceScreen() {
     if (!recognitionSessionGuardRef.current?.()) return;
     recognitionSessionGuardRef.current = null;
     speechSessionRef.current = false;
-    setVoiceState('idle');
+    autoResumeRef.current = false;
+    finalTranscriptPendingRef.current = false;
     setInterimTranscript('');
+    if (Platform.OS !== 'web') {
+      ExpoSpeechRecognitionModule.abort();
+      void stopSpeaking();
+    }
+    const failedSessionId = liveSessionIdRef.current;
+    if (failedSessionId) {
+      try { liveVoiceEngineRef.current.end(failedSessionId); } catch { /* recognition failure cleanup is idempotent */ }
+    }
+    liveSessionIdRef.current = null;
+    liveTurnIdRef.current = 0;
+    void stopNativeVoiceSession();
+    setVoiceState('idle');
     if (event.error !== 'aborted' && event.error !== 'no-speech') {
       Alert.alert(
         'التعرف الصوتي المحلي غير جاهز',
