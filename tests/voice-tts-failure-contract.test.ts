@@ -32,6 +32,17 @@ describe('voice TTS failure lifecycle contract', () => {
     expect(sendVoiceMessage).toContain("Alert.alert('لم يكتمل الطلب', result.reason)");
   });
 
+  it('fully releases voice resources when the microphone is muted', () => {
+    const screen = read('app/voice/index.tsx');
+    const toggleMute = screen.slice(screen.indexOf('const toggleMute'), screen.indexOf('const endSession'));
+    expect(toggleMute).toContain('ExpoSpeechRecognitionModule.abort()');
+    expect(toggleMute).toContain('liveVoiceEngineRef.current.end(sessionId)');
+    expect(toggleMute).toContain('liveSessionIdRef.current = null');
+    expect(toggleMute).toContain('liveTurnIdRef.current = 0');
+    expect(toggleMute).toContain('void stopNativeVoiceSession()');
+    expect(toggleMute).toContain('finalTranscriptPendingRef.current = false');
+  });
+
   it('keeps the engine transition valid when speech output fails', async () => {
     const { LiveVoiceConversationEngine } = await import('../lib/voice/live-voice-conversation-engine');
     const engine = new LiveVoiceConversationEngine();

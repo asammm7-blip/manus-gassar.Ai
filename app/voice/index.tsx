@@ -435,12 +435,24 @@ export default function VoiceScreen() {
     if (isMuted) { setIsMuted(false); return; }
     asyncSessionGuardRef.current.invalidate();
     recognitionSessionGuardRef.current = null;
+    speechSessionRef.current = false;
     autoResumeRef.current = false;
-    if (voiceState === 'listening') { speechSessionRef.current = false; ExpoSpeechRecognitionModule.stop(); }
-    if (Platform.OS !== 'web') void stopSpeaking();
+    finalTranscriptPendingRef.current = false;
+    setInterimTranscript('');
+    if (Platform.OS !== 'web') {
+      ExpoSpeechRecognitionModule.abort();
+      void stopSpeaking();
+    }
+    const sessionId = liveSessionIdRef.current;
+    if (sessionId) {
+      try { liveVoiceEngineRef.current.end(sessionId); } catch { /* mute cleanup is best effort */ }
+    }
+    liveSessionIdRef.current = null;
+    liveTurnIdRef.current = 0;
+    void stopNativeVoiceSession();
     setIsMuted(true);
     setVoiceState('idle');
-  }, [isMuted, voiceState]);
+  }, [isMuted, stopNativeVoiceSession]);
 
   const endSession = useCallback(() => {
     asyncSessionGuardRef.current.invalidate();
