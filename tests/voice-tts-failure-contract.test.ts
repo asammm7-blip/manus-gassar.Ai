@@ -43,6 +43,18 @@ describe('voice TTS failure lifecycle contract', () => {
     expect(toggleMute).toContain('finalTranscriptPendingRef.current = false');
   });
 
+  it('returns the live engine to listening when the user stops TTS playback', () => {
+    const screen = read('app/voice/index.tsx');
+    const stopSpeaking = screen.slice(
+      screen.indexOf("if (voiceState === 'speaking')"),
+      screen.indexOf("if (voiceState === 'processing')"),
+    );
+    expect(stopSpeaking).toContain('asyncSessionGuardRef.current.invalidate()');
+    expect(stopSpeaking).toContain('autoResumeRef.current = false');
+    expect(stopSpeaking).toContain('liveVoiceEngineRef.current.finishSpeaking(speakingSessionId, liveTurnIdRef.current)');
+    expect(stopSpeaking).toContain("setVoiceState('idle')");
+  });
+
   it('releases the live voice session and native service after recognition errors', () => {
     const screen = read('app/voice/index.tsx');
     const handler = screen.slice(
