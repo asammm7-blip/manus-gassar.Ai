@@ -194,13 +194,12 @@ describe('attachment-service', () => {
     }], undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
   });
 
-  it('checks a document URI size before extracting its contents', async () => {
+  it('reports a document URI that exceeds the extraction limit by filename before reading', async () => {
     fileSystem.getInfoAsync.mockReset().mockResolvedValue({ exists: true, size: MAX_INLINE_ATTACHMENT_BYTES + 1 });
     fileSystem.readAsStringAsync.mockReset();
-    const extracted = await extractTextAttachments([{
+    await expect(extractTextAttachments([{
       type: 'file', data: { uri: 'content://provider/large.pdf', name: 'large.pdf', mimeType: 'application/pdf', size: 1 },
-    }]);
-    expect(extracted).toEqual([]);
+    }])).rejects.toThrow('المستند «large.pdf» يتجاوز حد الاستخراج المحلي');
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
   });
 
