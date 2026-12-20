@@ -37,6 +37,8 @@ export async function searchWeb(query: string, timeoutMs = 8_000, signal?: Abort
   const controller = new AbortController();
   const abortFromCaller = () => controller.abort();
   signal?.addEventListener('abort', abortFromCaller, { once: true });
+  // Close the small race between the initial aborted check and listener setup.
+  if (signal?.aborted) controller.abort();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${SEARCH_ENDPOINT}?q=${encodeURIComponent(cleanQuery)}&format=json&no_html=1&skip_disambig=1`, {
