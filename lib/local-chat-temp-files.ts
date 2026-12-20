@@ -35,9 +35,10 @@ export async function cleanupLocalChatTempFiles(
   } else if (root) {
     try {
       const names = await fileSystem.readDirectoryAsync(root);
+      const directory = root.endsWith('/') ? root : `${root}/`;
       targets = names
         .filter((name) => name.startsWith(LOCAL_CHAT_TEMP_FILE_PREFIX))
-        .map((name) => `${root}${name}`);
+        .map((name) => `${directory}${name}`);
     } catch {
       targets = [];
       scanFailed = true;
