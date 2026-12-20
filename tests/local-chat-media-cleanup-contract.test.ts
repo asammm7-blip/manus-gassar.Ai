@@ -23,6 +23,15 @@ describe("local chat media temporary-file lifecycle", () => {
     expect(localRoute).toContain("materializedPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true })");
   });
 
+  it("waits for local temporary-media cleanup after native stop returns", () => {
+    const source = read("lib/chat-context.tsx");
+    expect(source).toContain("const cleanup = localCleanupSettled;");
+    expect(source).toContain("await localModelManager.stopGeneration();");
+    expect(source).toContain("if (cleanup) await cleanup;");
+    expect(source).toContain("if (localCleanupSettled === localCleanup) localCleanupSettled = null;");
+    expect(source).toContain("resolveLocalCleanup();");
+  });
+
   it("registers each temporary file only after the write succeeds", () => {
     const source = read("lib/chat-context.tsx");
     const write = source.indexOf("await FileSystem.writeAsStringAsync(path, base64");
