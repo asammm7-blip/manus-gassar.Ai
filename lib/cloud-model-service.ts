@@ -248,6 +248,9 @@ async function waitBeforeRetry(attempt: number, signal?: AbortSignal): Promise<v
       reject(new Error('تم إلغاء طلب النموذج السحابي.'));
     };
     signal?.addEventListener('abort', abort, { once: true });
+    // Close the race where cancellation occurs after the first check but
+    // before this retry-delay listener is registered.
+    if (signal?.aborted) abort();
   });
 }
 
