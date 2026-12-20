@@ -35,7 +35,6 @@ const clamp = (value: string, max: number) => {
 };
 const inlineCost = (attachment: PreparedInlineAttachment) => Math.ceil((attachment.base64?.length ?? 0) / 64) + (attachment.text?.length ?? 0) + attachment.name.length + attachment.mimeType.length;
 const historyAttachmentCost = (item: RequestHistory) => item.attachments?.reduce((total, attachment) => total + inlineCost(attachment), 0) ?? 0;
-const historyCost = (item: RequestHistory) => item.content.length + historyAttachmentCost(item);
 
 export function getContextBudget(model: LocalModel, settings: ModelSettings): ContextBudget {
   const isLocalModel = model.source !== 'cloud' && model.source !== 'mock';
