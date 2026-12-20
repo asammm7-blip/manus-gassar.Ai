@@ -492,17 +492,33 @@ export default function VoiceScreen() {
   }, [router, stopNativeVoiceSession]);
 
   const replayResponse = useCallback(async () => {
-    if (Platform.OS === 'web' || !aiResponse) return;
+    if (Platform.OS === 'web' || !aiResponse || isMuted || voiceState !== 'idle' || speechSessionRef.current || finalTranscriptPendingRef.current) return;
     const isCurrent = asyncSessionGuardRef.current.begin();
+    let startedPlayback = false;
     try {
       const settings = await getTtsSettings();
       if (!isCurrent()) return;
+      const sessionId = liveSessionIdRef.current;
+      if (sessionId) liveVoiceEngineRef.current.beginReplay(sessionId);
+      startedPlayback = true;
+      setVoiceState('speaking');
       await speakResponse(aiResponse, settings);
+      if (!isCurrent()) return;
+      if (sessionId) {
+        try { liveVoiceEngineRef.current.finishSpeaking(sessionId, liveTurnIdRef.current); } catch { /* session may have ended during playback */ }
+      }
+      if (handsFreeEnabled && sessionId) autoResumeRef.current = true;
+      setVoiceState('idle');
     } catch (error) {
       if (!isCurrent()) return;
+      autoResumeRef.current = false;
+      if (startedPlayback && liveSessionIdRef.current) {
+        try { liveVoiceEngineRef.current.finishSpeaking(liveSessionIdRef.current, liveTurnIdRef.current); } catch { /* playback cleanup is best effort */ }
+      }
+      setVoiceState('idle');
       Alert.alert('تعذر تشغيل الرد الصوتي', error instanceof Error ? error.message : 'تحقق من إعدادات محرك تحويل النص إلى كلام.');
     }
-  }, [aiResponse]);
+  }, [aiResponse, handsFreeEnabled, isMuted, voiceState]);
 
   const getStateLabel = () => {
     switch (voiceState) {
