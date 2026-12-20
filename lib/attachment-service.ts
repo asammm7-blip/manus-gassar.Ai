@@ -273,7 +273,11 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
     throwIfAttachmentAborted(signal);
     const name = attachment.name || attachment.data.name || 'مرفق';
     onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'reading' });
-    if (attachment.type === 'link' || !attachment.data.uri) continue;
+    if (attachment.type === 'link') continue;
+    if (!attachment.data.uri) {
+      onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
+      throw new Error(`تعذر الوصول إلى المرفق «${name}»؛ أعد اختياره من الجهاز.`);
+    }
     const mimeType = attachment.data.mimeType || 'application/octet-stream';
     const size = attachment.data.size;
     if (typeof size === 'number' && size > MAX_INLINE_ATTACHMENT_BYTES) {
@@ -285,12 +289,17 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       continue;
     }
     const FileSystem = await import('expo-file-system/legacy');
+    throwIfAttachmentAborted(signal);
     let readableSize: number | undefined;
-    try { readableSize = await resolveReadableAttachmentSize(attachment.data.uri, size); }
-    catch {
+    try {
+      readableSize = await resolveReadableAttachmentSize(attachment.data.uri, size);
+    } catch (error) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
-      continue;
+      if (signal?.aborted) throwIfAttachmentAborted(signal);
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      throw new Error(`تعذر فحص المرفق «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
+    throwIfAttachmentAborted(signal);
     if (readableSize === undefined || readableSize > MAX_INLINE_ATTACHMENT_BYTES) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
       continue;
@@ -303,6 +312,7 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     } catch (error) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
+      if (signal?.aborted) throwIfAttachmentAborted(signal);
       if (error instanceof Error && error.name === 'AbortError') throw error;
       throw new Error(`تعذرت قراءة المرفق «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
@@ -343,13 +353,16 @@ export async function extractTextAttachments(
       throw new Error(`المستند «${name}» يتجاوز حد الاستخراج المحلي (20 MB).`);
     }
     const FileSystem = await import('expo-file-system/legacy');
+    throwIfAttachmentAborted(signal);
     let readableSize: number | undefined;
     try { readableSize = await resolveReadableAttachmentSize(attachment.data.uri, size); }
     catch (error) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+      if (signal?.aborted) throwIfAttachmentAborted(signal);
       if (error instanceof Error && error.name === 'AbortError') throw error;
       throw new Error(`تعذر فحص حجم المستند «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
+    throwIfAttachmentAborted(signal);
     if (readableSize === undefined || readableSize > MAX_INLINE_ATTACHMENT_BYTES) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
       throw new Error(readableSize === undefined
@@ -364,6 +377,7 @@ export async function extractTextAttachments(
       base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     } catch (error) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
+      if (signal?.aborted) throwIfAttachmentAborted(signal);
       if (error instanceof Error && error.name === 'AbortError') throw error;
       throw new Error(`تعذرت قراءة المستند «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
