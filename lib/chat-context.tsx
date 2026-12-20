@@ -21,6 +21,13 @@ import { resolveLocalAudioFormat } from './local-audio-format';
 export type { Message, Conversation, ModelSettings } from '@/src/chat/chat-data';
 export type { SendResult } from '@/src/chat/chat-controller';
 
+function throwIfChatAborted(signal: AbortSignal): void {
+  if (!signal.aborted) return;
+  const error = new Error('cancelled');
+  error.name = 'AbortError';
+  throw error;
+}
+
 function makeController() {
   const repository = new ChatRepository(AsyncStorage);
   const controller: ChatController = new ChatController({ repository, uuid: () => Crypto.randomUUID(),
@@ -35,12 +42,13 @@ function makeController() {
     },
     saveSettings: (id, settings, namespace) => saveModelSettings(id, settings, namespace),
     generate: async (request, signal, onDelta) => {
-      if (signal.aborted) throw new Error('cancelled');
+      throwIfChatAborted(signal);
       const s = request.settings;
       if (request.route === 'local' && request.model.source === 'mock') {
         return generateMockResponse(request.prompt, signal, onDelta);
       }
-      const webContext = request.features.web ? formatWebContext(await searchWeb(request.prompt)) : '';
+      const webContext = request.features.web ? formatWebContext(await searchWeb(request.prompt, 8_000, signal)) : '';
+      throwIfChatAborted(signal);
       const promptWithWeb = request.prompt + webContext;
       if (request.route === 'local') {
         const materializedPaths: string[] = [];
@@ -50,14 +58,18 @@ function makeController() {
           const extension = attachment.mimeType.split('/')[1]?.split(/[;+]/)[0]?.replace(/[^a-z0-9]/gi, '') || 'bin';
           const path = `${root}gassar-chat-${Crypto.randomUUID()}.${extension}`;
           const base64 = attachment.base64.replace(/^data:[^,]+,/, '');
+          throwIfChatAborted(signal);
           await FileSystem.writeAsStringAsync(path, base64, { encoding: FileSystem.EncodingType.Base64 });
+          // Register immediately after a successful write so cancellation can
+          // never bypass the finally cleanup for a newly materialized file.
           materializedPaths.push(path);
+          throwIfChatAborted(signal);
           return path;
         };
         const asFileUri = (path: string) => path.startsWith('file://') ? path : `file://${path}`;
         const assertDeadline = (startedAt: number, timeoutMs: number, label: string) => {
           if (Date.now() - startedAt > timeoutMs) throw new Error(`تجاوز ${label} المهلة المحددة؛ لم يبدأ الاستدلال. يمكنك زيادة المهلة أو تقليل حجم المرفقات/السياق.`);
-          if (signal.aborted) throw new Error('cancelled');
+          throwIfChatAborted(signal);
         };
         const makeContent = async (text: string, attachments?: { type: 'image' | 'file' | 'audio' | 'video'; name: string; mimeType: string; base64: string }[], deadline?: { startedAt: number; timeoutMs: number; label: string }) => {
           const images = (attachments ?? []).filter((attachment) => attachment.type === 'image');
@@ -82,13 +94,13 @@ function makeController() {
           const history = [] as { role: 'user' | 'assistant'; content: string | import('@/src/ml/gguf-runtime').GgufContentPart[] }[];
           const contextStartedAt = Date.now();
           for (const item of request.history) {
-            if (signal.aborted) throw new Error('cancelled');
+            throwIfChatAborted(signal);
             history.push({ ...item, content: await makeContent(item.content, item.attachments, { startedAt: Date.now(), timeoutMs: s.attachmentTimeoutSeconds * 1000, label: 'تجهيز المرفق' }) });
             assertDeadline(contextStartedAt, s.contextPreparationTimeoutSeconds * 1000, 'تجهيز سياق المحادثة');
           }
           const userContent = await makeContent(promptWithWeb, request.attachments, { startedAt: Date.now(), timeoutMs: s.attachmentTimeoutSeconds * 1000, label: 'تجهيز المرفق' });
           assertDeadline(contextStartedAt, s.contextPreparationTimeoutSeconds * 1000, 'تجهيز سياق المحادثة');
-          if (signal.aborted) throw new Error('cancelled');
+          throwIfChatAborted(signal);
           return await localModelManager.generateResponseWithModelDetailed(promptWithWeb, {
             systemInstructions: s.systemInstructions, temperature: s.temperature, topK: s.topK, topP: s.topP,
             minP: s.minP, typicalP: s.typicalP, xtcThreshold: s.xtcThreshold, xtcProbability: s.xtcProbability,
