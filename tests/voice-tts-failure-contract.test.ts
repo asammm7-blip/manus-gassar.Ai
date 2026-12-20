@@ -43,6 +43,22 @@ describe('voice TTS failure lifecycle contract', () => {
     expect(toggleMute).toContain('finalTranscriptPendingRef.current = false');
   });
 
+  it('releases the live voice session and native service after recognition errors', () => {
+    const screen = read('app/voice/index.tsx');
+    const handler = screen.slice(
+      screen.indexOf("useSpeechRecognitionEvent('error'"),
+      screen.indexOf('useEffect(() => {', screen.indexOf("useSpeechRecognitionEvent('error'")),
+    );
+    expect(handler).toContain('autoResumeRef.current = false');
+    expect(handler).toContain('finalTranscriptPendingRef.current = false');
+    expect(handler).toContain('ExpoSpeechRecognitionModule.abort()');
+    expect(handler).toContain('liveVoiceEngineRef.current.end(failedSessionId)');
+    expect(handler).toContain('liveSessionIdRef.current = null');
+    expect(handler).toContain('liveTurnIdRef.current = 0');
+    expect(handler).toContain('void stopNativeVoiceSession()');
+    expect(handler).toContain("setVoiceState('idle')");
+  });
+
   it('keeps the engine transition valid when speech output fails', async () => {
     const { LiveVoiceConversationEngine } = await import('../lib/voice/live-voice-conversation-engine');
     const engine = new LiveVoiceConversationEngine();
