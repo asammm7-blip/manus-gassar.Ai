@@ -120,7 +120,7 @@ describe('request-builder Arabic attachment integration', () => {
 
     await expect(buildRequest({
       mode: 'online', model, settings: DEFAULT_MODEL_SETTINGS, target, before: [], reader, signal: abort.signal,
-    })).rejects.toThrow('cancelled');
+    })).rejects.toMatchObject({ name: 'AbortError', message: 'cancelled' });
     expect(inlineCalled).toBe(false);
   });
 
