@@ -6,8 +6,8 @@
 - **الفرع:** `main`
 - **SHA البداية:** `3b381ab42fc7c40e75d54dc610de5509817d5f45`
 - **وقت البدء:** `2026-12-20T11:11:58+03:00 Asia/Aden`
-- **وقت الانتهاء الأقصى:** `2026-12-20T11:55:00+03:00 Asia/Aden`
-- **الحالة:** `ACTIVE`
-- **المسارات المحجوزة:** `agents/queue/GAI-20261220-17-url-context-history-privacy-scope.md`، `agents/reports/agent-12/2026-12-20_run.md`، `agents/handoffs/2026-12-20-GAI-20261220-12-agent-12-to-agent-02-04-url-context-history-scope.md`، هذا القفل، وقفل التكامل.
-- **النطاق:** فحص مصدرّي لحدود تفعيل أداة Gemini URL Context مع روابط الرسائل السابقة، وتسجيل متابعة مقترحة؛ لا تعديل لملفات التطبيق أو الاختبارات المملوكة لوكلاء آخرين.
-- **القيود:** لا اختبار خدمة أو حساب حقيقي، لا إنشاء طلبات خارجية، لا بناء Android/APK/AAB أو توقيع أو تثبيت، ولا force-push أو reset --hard.
+- **وقت التحرير:** `2026-12-20T11:16:37+03:00 Asia/Aden`
+- **الحالة:** `RELEASED` — نُشر التقرير والبطاقة والتسليم عند SHA `9b4ed1c324e3422475b76619bd523f555f05f8c9`، وتحقق وجودها على `github/main`.
+- **المسارات:** بطاقة `agents/queue/GAI-20261220-17-url-context-history-privacy-scope.md`، التقرير `agents/reports/agent-12/2026-12-20_run.md`، التسليم `agents/handoffs/2026-12-20-GAI-20261220-12-agent-12-to-agent-02-04-url-context-history-scope.md`، وهذا القفل وقفل التكامل.
+- **النطاق:** فحص مصدرّي لتفعيل أداة Gemini URL Context عند وجود روابط في سجل المستخدم؛ لم تُعدل ملفات التطبيق أو الاختبارات.
+- **القيود:** لم يُختبر مزود حقيقي ولم يُرسل رابط خاص؛ لا بناء Android/APK/AAB أو توقيع أو تثبيت، ولا force-push أو reset --hard.
