@@ -26,10 +26,17 @@ function flattenTopics(topics: unknown[], output: WebSearchResult[]): void {
   }
 }
 
-export async function searchWeb(query: string, timeoutMs = 8_000): Promise<WebSearchResult[]> {
+export async function searchWeb(query: string, timeoutMs = 8_000, signal?: AbortSignal): Promise<WebSearchResult[]> {
   const cleanQuery = query.replace(/\n?\[وضع الويب مفعّل[^\]]*\]/g, '').trim().slice(0, 500);
   if (!cleanQuery) throw new Error('لا يمكن إجراء بحث ويب دون سؤال واضح.');
+  if (signal?.aborted) {
+    const error = new Error('تم إلغاء البحث الويب.');
+    error.name = 'AbortError';
+    throw error;
+  }
   const controller = new AbortController();
+  const abortFromCaller = () => controller.abort();
+  signal?.addEventListener('abort', abortFromCaller, { once: true });
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${SEARCH_ENDPOINT}?q=${encodeURIComponent(cleanQuery)}&format=json&no_html=1&skip_disambig=1`, {
@@ -45,10 +52,16 @@ export async function searchWeb(query: string, timeoutMs = 8_000): Promise<WebSe
     if (Array.isArray(data.RelatedTopics)) flattenTopics(data.RelatedTopics, results);
     return results.slice(0, MAX_RESULTS);
   } catch (error) {
+    if (signal?.aborted) {
+      const cancelled = new Error('تم إلغاء البحث الويب.');
+      cancelled.name = 'AbortError';
+      throw cancelled;
+    }
     if (error instanceof Error && error.name === 'AbortError') throw new Error('انتهت مهلة البحث الويب؛ تحقق من الاتصال وحاول مجدداً.');
     throw error instanceof Error ? error : new Error('تعذر تنفيذ البحث الويب.');
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', abortFromCaller);
   }
 }
 
