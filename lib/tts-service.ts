@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
+import { DEFAULT_TTS_VOICE, normalizeTtsVoice } from './tts-settings-values';
 
 export const TTS_SETTINGS_KEYS = {
   enabled: 'gassar_tts_enabled',
@@ -34,7 +35,7 @@ export type TtsVoice = {
 };
 
 function speechOptionsForVoice(voice: string, text: string, preferredLanguage?: string): Pick<Speech.SpeechOptions, 'voice' | 'language'> {
-  if (voice === 'default') {
+  if (voice === DEFAULT_TTS_VOICE) {
     // Android still uses the selected system engine, while the language hint
     // makes Arabic responses use the installed Arabic voice instead of being
     // silently skipped by an English-only default locale.
@@ -66,7 +67,7 @@ const DEFAULT_TTS_SETTINGS: TtsSettings = {
   enabled: false,
   autoRead: false,
   rate: 0.95,
-  voice: 'default',
+  voice: DEFAULT_TTS_VOICE,
   volume: 1,
   engine: 'system-default',
   language: 'ar-SA',
@@ -123,7 +124,7 @@ export async function getTtsSettings(): Promise<TtsSettings> {
     enabled: stored[TTS_SETTINGS_KEYS.enabled] === 'true',
     autoRead: stored[TTS_SETTINGS_KEYS.autoRead] === 'true',
     rate: readStoredNumber(stored[TTS_SETTINGS_KEYS.rate], DEFAULT_TTS_SETTINGS.rate, 0.5, 1.5),
-    voice: voice && voice.trim().length > 0 ? voice : DEFAULT_TTS_SETTINGS.voice,
+    voice: normalizeTtsVoice(voice),
     volume: readStoredNumber(stored[TTS_SETTINGS_KEYS.volume], DEFAULT_TTS_SETTINGS.volume, 0, 1),
     engine: stored[TTS_SETTINGS_KEYS.engine] || DEFAULT_TTS_SETTINGS.engine,
     language: language === 'ar-SA' || language === 'en-US' || language === 'fr-FR' ? language : DEFAULT_TTS_SETTINGS.language,

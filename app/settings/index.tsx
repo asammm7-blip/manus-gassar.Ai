@@ -27,6 +27,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import { BackupTemporaryFileCleanupError, shareTemporaryBackupArchive, shareTemporaryBackupText } from '@/lib/temporary-backup-share';
 import { getAvailableTtsVoices, TTS_SETTINGS_KEYS, type TtsVoice } from '@/lib/tts-service';
+import { DEFAULT_TTS_VOICE, isTtsVoiceAvailableForLanguage, normalizeTtsVoice } from '@/lib/tts-settings-values';
 import { checkLocalSpeechRecognition, getSpeechEngineOption, openSpeechRecognitionSettings, openTextToSpeechSettings, SPEECH_ENGINE_OPTIONS, type LocalSpeechCheck } from '@/lib/speech-engine-service';
 import { deletePersona, getSelectedPersonaId, loadPersonas, savePersona, setSelectedPersonaId, type Persona } from '@/lib/person-prompts';
 import { decodeBase64String, encodeBase64Bytes } from '@/lib/portable-backup-files';
@@ -49,7 +50,7 @@ export default function SettingsScreen() {
   const [ttsAutoRead, setTtsAutoRead] = useState(false);
   const [ttsRate, setTtsRate] = useState(0.95);
   const [ttsVolume, setTtsVolume] = useState(1);
-  const [ttsVoice, setTtsVoice] = useState('default');
+  const [ttsVoice, setTtsVoice] = useState(DEFAULT_TTS_VOICE);
   const [ttsEngine, setTtsEngine] = useState('system-default');
   const [ttsLanguage, setTtsLanguage] = useState('ar-SA');
   const [ttsGender, setTtsGender] = useState<'male' | 'female' | 'system'>('system');
@@ -74,6 +75,7 @@ export default function SettingsScreen() {
   const [backupPassword, setBackupPassword] = useState('');
 
   const isDark = colors.background === '#0D0D1A';
+  const savedTtsVoiceAvailableForLanguage = isTtsVoiceAvailableForLanguage(ttsVoice, ttsLanguage, availableTtsVoices);
 
   useEffect(() => { setSaveHistory(state.saveHistory); }, [state.saveHistory]);
   useEffect(() => {
@@ -134,7 +136,7 @@ export default function SettingsScreen() {
       setTtsAutoRead(savedAutoRead === 'true');
       const parsedRate = Number(savedTtsRate);
       if (Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 1.5) setTtsRate(parsedRate);
-      if (savedTtsVoice === 'default' || savedTtsVoice === 'ar-SA' || savedTtsVoice === 'en-US') setTtsVoice(savedTtsVoice);
+      setTtsVoice(normalizeTtsVoice(savedTtsVoice));
       if (savedTtsEngine && getSpeechEngineOption(savedTtsEngine).id === savedTtsEngine) setTtsEngine(savedTtsEngine);
       if (savedTtsLanguage === 'ar-SA' || savedTtsLanguage === 'en-US' || savedTtsLanguage === 'fr-FR') setTtsLanguage(savedTtsLanguage);
       if (savedTtsGender === 'male' || savedTtsGender === 'female' || savedTtsGender === 'system') setTtsGender(savedTtsGender);
@@ -304,11 +306,16 @@ export default function SettingsScreen() {
     ]);
   };
 
+  const handleOpenTextToSpeechSettings = async () => {
+    await openTextToSpeechSettings();
+    setAvailableTtsVoices(await getAvailableTtsVoices());
+  };
+
   const handleSpeechEngineSelect = async (engineId: string) => {
     const engine = getSpeechEngineOption(engineId);
     await saveSpeechPreferences({ engine: engine.id });
     if (engine.supportedByExpoSpeech && (engine.kind === 'system' || engine.kind === 'local-download')) {
-      await openTextToSpeechSettings();
+      await handleOpenTextToSpeechSettings();
       return;
     }
     Alert.alert('المحرك غير مفعّل داخل التطبيق', engine.availabilityAr);
@@ -913,7 +920,7 @@ export default function SettingsScreen() {
                 ))}
               </View>
             )}
-            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void openTextToSpeechSettings()}>
+            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleOpenTextToSpeechSettings()}>
               <MaterialIcons name="open-in-new" size={18} color="#4285F4" />
               <Text style={styles.secondaryModalButtonText}>فتح إعدادات محركات Android</Text>
             </TouchableOpacity>
@@ -941,12 +948,17 @@ export default function SettingsScreen() {
             >
               <View style={styles.engineOptionText}>
                 <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: 13, fontWeight: '700', textAlign: 'right' }}>
-                  {ttsVoice === 'default' ? 'افتراضي (محرك Android)' : (availableTtsVoices.find((voice) => voice.identifier === ttsVoice)?.name || ttsVoice)}
+                  {ttsVoice === DEFAULT_TTS_VOICE ? 'افتراضي (محرك Android)' : (availableTtsVoices.find((voice) => voice.identifier === ttsVoice)?.name || ttsVoice)}
                 </Text>
                 <Text style={{ color: isDark ? '#9AA0A6' : '#687076', fontSize: 11, textAlign: 'right' }}>اضغط لاختيار صوت مثبت</Text>
               </View>
               <MaterialIcons name={showTtsVoiceOptions ? 'keyboard-arrow-up' : 'keyboard-arrow-down'} size={24} color={isDark ? '#E8EAED' : '#5F6368'} />
             </TouchableOpacity>
+            {!savedTtsVoiceAvailableForLanguage && (
+              <Text style={[styles.modalHint, { color: isDark ? '#F1B26B' : '#8A4B08' }]}>
+                الصوت المحفوظ غير ظاهر ضمن أصوات هذه اللغة. سيبقى محفوظاً ويمرره التطبيق للمحرك كما هو؛ إذا لم يعمل، اختر الافتراضي أو صوتاً متاحاً.
+              </Text>
+            )}
             {showTtsVoiceOptions && (
               <View style={styles.choiceRow}>
                 {[
