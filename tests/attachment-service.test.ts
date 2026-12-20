@@ -172,6 +172,28 @@ describe('attachment-service', () => {
     expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
   });
 
+  it('reports filename-aware metadata lookup failures instead of silently skipping inline media', async () => {
+    fileSystem.getInfoAsync.mockReset().mockRejectedValue(new Error('permission denied'));
+    const progress: Array<{ stage: string; name: string }> = [];
+    await expect(prepareInlineAttachments([{
+      type: 'image', name: 'private-photo.png', data: { uri: 'content://provider/photo', mimeType: 'image/png', size: 10 },
+    }], event => progress.push(event))).rejects.toThrow('تعذر فحص المرفق «private-photo.png»: permission denied');
+    expect(progress.at(-1)).toMatchObject({ stage: 'skipped', name: 'private-photo.png' });
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('preserves cancellation when inline metadata lookup rejects after abort', async () => {
+    const controller = new AbortController();
+    fileSystem.getInfoAsync.mockReset().mockImplementation(async () => {
+      controller.abort();
+      throw new Error('permission denied');
+    });
+    await expect(prepareInlineAttachments([{
+      type: 'image', name: 'cancelled-photo.png', data: { uri: 'content://provider/photo', mimeType: 'image/png', size: 10 },
+    }], undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fileSystem.readAsStringAsync).not.toHaveBeenCalled();
+  });
+
   it('stops inline attachment preparation when the request is aborted', async () => {
     const controller = new AbortController();
     controller.abort();
