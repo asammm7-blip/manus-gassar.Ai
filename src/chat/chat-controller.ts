@@ -28,7 +28,11 @@ type GenerationOperation = { requestId: string; conversationId: string; epoch: n
  * the chat operation can settle; the reader still checks the signal after I/O.
  */
 function awaitAbortablePreparation<T>(task: Promise<T>, signal: AbortSignal, timeoutMs: number, onTimeout: () => void): Promise<T> {
-  if (signal.aborted) return Promise.reject(new Error('cancelled'));
+  if (signal.aborted) {
+    const error = new Error('cancelled');
+    error.name = 'AbortError';
+    return Promise.reject(error);
+  }
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let abortListener: (() => void) | undefined;
   let timedOut = false;
@@ -40,6 +44,8 @@ function awaitAbortablePreparation<T>(task: Promise<T>, signal: AbortSignal, tim
       reject(error);
     };
     signal.addEventListener('abort', abortListener, { once: true });
+    // Handle aborts that occur between the initial check and listener setup.
+    if (signal.aborted) abortListener();
   });
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeout = setTimeout(() => {
