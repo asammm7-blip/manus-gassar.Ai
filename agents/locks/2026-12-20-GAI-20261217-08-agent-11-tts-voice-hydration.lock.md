@@ -6,8 +6,8 @@
 - **SHA البداية:** `2d604d57d250b1cb65e4b2ecba793a210335301b`
 - **وقت بدء الحجز:** `2026-12-20T10:05:00+03:00 Asia/Aden`
 - **وقت الانتهاء الأقصى:** `2026-12-20T10:55:00+03:00 Asia/Aden`
-- **الحالة:** `ACTIVE` — فحص مصدر وتغيير واختبار مصدرّي فقط؛ لا بناء Android.
-- **الملفات المحجوزة:** `app/settings/index.tsx`, `lib/tts-settings.ts` (إضافة), `lib/tts-service.ts`, `tests/tts-settings.test.ts` (إضافة), `tests/settings-tts-voice.test.ts` (إضافة), `agents/queue/GAI-20261217-08-tts-voice-hydration.md`, `agents/handoffs/2026-12-20-GAI-20261217-08-agent-11-to-agent-08-tts-voice-policy.md`, `agents/reports/agent-11/2026-12-20_run.md`, هذا القفل، وقفل التكامل.
+- **الحالة:** `RELEASED` — نُشر تقرير الدورة عند `bfacfb302dd3f122ffba59b13d6d5a9d71a11fae` بعد التحقق من وجوده على `github/main`؛ نُشر المصدر والبطاقة عند `db0d249f4aeed96b87233182c19179e95a6fafe9`.
+- **الملفات المحجوزة:** `app/settings/index.tsx`, `lib/tts-settings-values.ts` (إضافة), `lib/tts-service.ts`, `tests/tts-settings-values.test.ts` (إضافة), `tests/settings-tts-voice.test.ts` (إضافة), `agents/queue/GAI-20261217-08-tts-voice-hydration.md`, `agents/handoffs/2026-12-20-GAI-20261217-08-agent-11-to-agent-08-tts-voice-policy.md`, `agents/reports/agent-11/2026-12-20_run.md`, هذا القفل، وقفل التكامل.
 - **النطاق:** توحيد تطبيع قيمة الصوت المحفوظة بين شاشة الإعدادات وخدمة TTS؛ حفظ أي معرف غير فارغ كما هو، بما فيه معرفات Android المزودة؛ عدم استبدال الاختيار عند تعديل السرعة/المستوى أو اللغة/المحرك؛ إظهار تنبيه واضح إذا لم يظهر المعرف ضمن الأصوات المتاحة للغة الحالية؛ إضافة اختبارات مصدرية.
 - **المستبعد:** تغيير صيغة التخزين، تغيير سلوك native أو تثبيت صوت، تعديل بيانات المستخدم، بناء/توقيع/تثبيت APK/AAB، واختبار Android اليدوي.
-- **شرط التحرير:** بعد نجاح الفحوص المصدرية ومزامنة التقرير والبطاقة والتحقق من ظهورها على GitHub؛ وإلا يوثق سبب `BLOCKED` أو يبقى القفل محجوزاً بحالة واضحة قبل الانتهاء.
+- **التحقق:** اجتازت تغييرات المصدر `pnpm verify` ونُشر التقرير والبطاقة؛ بقي تحقق Android اليدوي `ANDROID_VALIDATION_PENDING` خارج نافذة هذا القفل.
