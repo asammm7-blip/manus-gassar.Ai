@@ -20,7 +20,8 @@ describe("local chat media temporary-file lifecycle", () => {
     expect(historyPreparation).toBeGreaterThan(cleanupScope);
     expect(currentPreparation).toBeGreaterThan(historyPreparation);
     expect(cleanup).toBeGreaterThan(currentPreparation);
-    expect(localRoute).toContain("materializedPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true })");
+    expect(localRoute).toContain("cleanupLocalChatTempFiles(FileSystem, mediaRoot, materializedPaths)");
+    expect(localRoute).toContain("cleanup.failed.length > 0");
   });
 
   it("waits for local temporary-media cleanup after native stop returns", () => {
