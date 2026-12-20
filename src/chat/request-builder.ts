@@ -19,6 +19,13 @@ export interface AttachmentReader {
 }
 export const defaultAttachmentReader: AttachmentReader = { extract: extractTextAttachments, inline: prepareInlineAttachments };
 
+function throwIfRequestAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  const error = new Error('cancelled');
+  error.name = 'AbortError';
+  throw error;
+}
+
 function reserveCachedSnapshotPayload(snapshot: AttachmentSnapshot, budget: AttachmentPreparationBudget): void {
   // Cached snapshots no longer need their source files to be reopened. Budget the
   // materialized payload actually retained for this request: UTF-16 text plus decoded inline bytes.
@@ -42,7 +49,7 @@ export function resolveRoute(mode: ConnectionMode, model: LocalModel | null): 'l
   return cloud ? 'cloud' : 'local';
 }
 export async function snapshotAttachments(attachments: ChatAttachment[], route: 'local' | 'cloud', model: LocalModel, reader: AttachmentReader, progress?: AttachmentProgressCallback, signal?: AbortSignal, budget: AttachmentPreparationBudget = createAttachmentPreparationBudget(), query = ''): Promise<AttachmentSnapshot> {
-  if (signal?.aborted) throw new Error('cancelled');
+  throwIfRequestAborted(signal);
   const validated = validateAttachments(attachments);
   if (!validated.length) return { version: 1, context: '', inline: [] };
   // Until the document stage supplies extraction/capabilities, never silently send metadata as file content.
@@ -75,7 +82,7 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   const extracted = await reader.extract(validated, onProgress, signal, budget, {
     allowScannedPdfFallback: route === 'cloud' && model.provider === 'gemini' && Boolean(model.capabilities?.vision),
   });
-  if (signal?.aborted) throw new Error('cancelled');
+  throwIfRequestAborted(signal);
   const documentSources = validated.filter(a => a.type !== 'link' && isDocumentExtractableMime(a.data.mimeType ?? '', a.name || a.data.name || ''));
   const binary = validated.filter(a => a.type !== 'link' && !documentSources.includes(a));
   const inlineCandidates = route === 'local'
@@ -84,7 +91,7 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
       ? documentSources.filter(a => a.data.mimeType === 'application/pdf')
       : [])];
   const inline = await reader.inline(inlineCandidates, onProgress, signal, budget);
-  if (signal?.aborted) throw new Error('cancelled');
+  throwIfRequestAborted(signal);
   if (skippedNames.size || extracted.length !== documentSources.length || inline.length !== inlineCandidates.length) {
     const skippedLabel = skippedNames.size ? ` (الملفات: ${[...skippedNames].join('، ')})` : '';
     throw new Error(`تعذر تجهيز جميع مصادر الرسالة${skippedLabel}؛ أعد اختيار المرفقات وحاول مجدداً.`);
@@ -92,7 +99,7 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
   return { version: 1, context: buildAttachmentContext(validated, extracted, query), inline };
 }
 export async function buildRequest(options: { mode: ConnectionMode; model: LocalModel | null; settings: ModelSettings; target: Message; before: Message[]; reader?: AttachmentReader; progress?: AttachmentProgressCallback; features?: Partial<RequestFeatures>; signal?: AbortSignal }): Promise<BuiltRequest> {
-  if (options.signal?.aborted) throw new Error('cancelled');
+  throwIfRequestAborted(options.signal);
   const route = resolveRoute(options.mode, options.model); const model = options.model!;
   const linkedUrls = [...new Set([options.target, ...options.before]
     .filter(message => message.role === 'user')
@@ -128,14 +135,16 @@ export async function buildRequest(options: { mode: ConnectionMode; model: Local
     return snapshotAttachments(m.attachments ?? [], route, model, options.reader ?? defaultAttachmentReader, options.progress, options.signal, attachmentBudget, m.content);
   };
   const snapshot = await materialize(options.target);
-  if (options.signal?.aborted) throw new Error('cancelled');
+  throwIfRequestAborted(options.signal);
   const history: RequestHistory[] = [];
-  for (const m of options.before) { if (options.signal?.aborted) throw new Error('cancelled'); const s = m.role === 'user' ? await materialize(m) : undefined;
+  for (const m of options.before) { throwIfRequestAborted(options.signal); const s = m.role === 'user' ? await materialize(m) : undefined;
     history.push({ role: m.role, content: displayedContent(m) + (s?.context ?? ''), ...(s?.inline.length ? { attachments: s.inline } : {}) }); }
   const features: RequestFeatures = { thinking: Boolean(options.features?.thinking), web: Boolean(options.features?.web) };
   const featurePrompt = [features.thinking ? '\n[وضع التفكير مفعّل: استخدم reasoning الداخلي للنموذج إن كان مدعوماً.]' : '', features.web ? '\n[وضع الويب مفعّل: استخدم أداة البحث المهيأة إن كانت متاحة، ولا تخترع نتائج أو روابط.]' : ''].join('');
+  throwIfRequestAborted(options.signal);
   const budgeted = applyContextBudget({ model, settings: options.settings, system: options.settings.systemInstructions, history,
     attachmentsContext: snapshot.context, target: options.target.content, featurePrompt, inline: snapshot.inline });
+  throwIfRequestAborted(options.signal);
   const settings = { ...options.settings, systemInstructions: budgeted.system };
   const boundedSnapshot = { ...snapshot, context: budgeted.attachmentsContext };
   return { route, model, settings, features, prompt: budgeted.target + boundedSnapshot.context + budgeted.featurePrompt, history: budgeted.history,
