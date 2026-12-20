@@ -600,7 +600,7 @@ export default function HomeScreen() {
       />
       <Modal visible={showConversationMenu} transparent animationType="fade" onRequestClose={closeConversationMenu}>
         <View style={styles.menuBackdrop}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={closeConversationMenu} />
+          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={closeConversationMenu} accessibilityRole="button" accessibilityLabel="إغلاق خيارات المحادثة" />
           <View style={[styles.historyMenu, { backgroundColor: colors.surface }]}>
             <Text style={[styles.historyMenuTitle, { color: colors.foreground }]} numberOfLines={1}>
               {selectedConversation?.title || 'خيارات المحادثة'}
@@ -610,7 +610,7 @@ export default function HomeScreen() {
               setRenameConversationId(selectedConversationId);
               closeConversationMenu();
               setShowRenameDialog(true);
-            }}>
+            }} accessibilityRole="button" accessibilityLabel="إعادة تسمية المحادثة">
               <MaterialIcons name="edit" size={20} color="#00ACC1" />
               <Text style={[styles.historyMenuText, { color: colors.foreground }]}>إعادة تسمية</Text>
             </TouchableOpacity>
@@ -618,23 +618,23 @@ export default function HomeScreen() {
               setShowConversationMenu(false);
               setTagInput('');
               setShowTagsDialog(true);
-            }}>
+            }} accessibilityRole="button" accessibilityLabel="إدارة وسوم المحادثة">
               <MaterialIcons name="sell" size={20} color="#8E6AC8" />
               <Text style={[styles.historyMenuText, { color: colors.foreground }]}>إدارة الوسوم ({selectedConversation?.tags?.length ?? 0})</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.historyMenuItem} onPress={handlePinConversation}>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={handlePinConversation} accessibilityRole="button" accessibilityLabel={selectedConversation?.pinned ? 'إلغاء تثبيت المحادثة' : 'تثبيت المحادثة'}>
               <MaterialIcons name="push-pin" size={20} color="#7C4DFF" />
               <Text style={[styles.historyMenuText, { color: colors.foreground }]}>{selectedConversation?.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.historyMenuItem} onPress={() => void handleCopyConversation()}>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={() => void handleCopyConversation()} accessibilityRole="button" accessibilityLabel="نسخ المحادثة">
               <MaterialIcons name="content-copy" size={20} color="#4285F4" />
               <Text style={[styles.historyMenuText, { color: colors.foreground }]}>نسخ</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.historyMenuItem} onPress={() => void handleShareConversation()}>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={() => void handleShareConversation()} accessibilityRole="button" accessibilityLabel="مشاركة المحادثة">
               <MaterialIcons name="share" size={20} color="#34A853" />
               <Text style={[styles.historyMenuText, { color: colors.foreground }]}>مشاركة</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.historyMenuItem} onPress={handleDeleteConversation}>
+            <TouchableOpacity style={styles.historyMenuItem} onPress={handleDeleteConversation} accessibilityRole="button" accessibilityLabel="حذف المحادثة">
               <MaterialIcons name="delete-outline" size={20} color="#EA4335" />
               <Text style={[styles.historyMenuText, { color: '#EA4335' }]}>حذف</Text>
             </TouchableOpacity>
@@ -654,6 +654,7 @@ export default function HomeScreen() {
               onChangeText={setTagInput}
               maxLength={32}
               textAlign="right"
+              accessibilityLabel="إضافة وسم للمحادثة"
               placeholder="مثال: دراسة، برمجة، مشروع"
               placeholderTextColor={colors.muted}
               returnKeyType="done"
@@ -686,7 +687,7 @@ export default function HomeScreen() {
               )}
             </View>
             <View style={styles.renameActions}>
-              <TouchableOpacity onPress={() => { setShowTagsDialog(false); setSelectedConversationId(null); }} style={styles.renameButton}>
+              <TouchableOpacity onPress={() => { setShowTagsDialog(false); setSelectedConversationId(null); }} style={styles.renameButton} accessibilityRole="button" accessibilityLabel="إغلاق نافذة وسوم المحادثة">
                 <Text style={[styles.renameButtonText, { color: colors.muted }]}>إغلاق</Text>
               </TouchableOpacity>
             </View>
@@ -705,14 +706,15 @@ export default function HomeScreen() {
               selectTextOnFocus
               maxLength={80}
               textAlign="right"
+              accessibilityLabel="اسم المحادثة الجديد"
               placeholder="اسم المحادثة"
               placeholderTextColor={colors.muted}
             />
             <View style={styles.renameActions}>
-              <TouchableOpacity onPress={() => setShowRenameDialog(false)} style={styles.renameButton}>
+              <TouchableOpacity onPress={() => setShowRenameDialog(false)} style={styles.renameButton} accessibilityRole="button" accessibilityLabel="إلغاء إعادة تسمية المحادثة">
                 <Text style={[styles.renameButtonText, { color: colors.muted }]}>إلغاء</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => void handleRenameConversation()} style={[styles.renameButton, styles.renameConfirmButton]}>
+              <TouchableOpacity onPress={() => void handleRenameConversation()} style={[styles.renameButton, styles.renameConfirmButton]} accessibilityRole="button" accessibilityLabel="حفظ اسم المحادثة">
                 <Text style={styles.renameConfirmText}>حفظ</Text>
               </TouchableOpacity>
             </View>
