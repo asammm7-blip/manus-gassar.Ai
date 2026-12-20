@@ -298,7 +298,14 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
     throwIfAttachmentAborted(signal);
     try { reserveAttachmentBytes(budget, attachment, readableSize); }
     catch (error) { onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' }); throw error; }
-    const base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
+    let base64: string;
+    try {
+      base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
+    } catch (error) {
+      onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      throw new Error(`تعذرت قراءة المرفق «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
+    }
     throwIfAttachmentAborted(signal);
     const type = attachment.type === 'image' || attachment.type === 'camera'
       ? 'image'
