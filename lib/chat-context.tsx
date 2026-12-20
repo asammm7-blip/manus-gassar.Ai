@@ -60,13 +60,12 @@ function makeController() {
       const promptWithWeb = request.prompt + webContext;
       if (request.route === 'local') {
         const mediaRoot = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-        const staleCleanup = await cleanupLocalChatTempFiles(FileSystem, mediaRoot);
-        if (staleCleanup.scanFailed || staleCleanup.failed.length > 0) {
-          console.warn('[Gassar] Local media cleanup incomplete', { failedCount: staleCleanup.failed.length, scanFailed: staleCleanup.scanFailed });
-        }
         const materializedPaths: string[] = [];
         let resolveLocalCleanup!: () => void;
         const localCleanup = new Promise<void>((resolve) => { resolveLocalCleanup = resolve; });
+        // Register the full local-media lifecycle before the stale-file scan.
+        // Cancellation must wait for this scan too, otherwise an older scan can
+        // race a newly accepted request and remove its freshly staged media.
         localCleanupSettled = localCleanup;
         const localMediaPath = async (attachment: { name: string; mimeType: string; base64: string }): Promise<string> => {
           const root = FileSystem.cacheDirectory || FileSystem.documentDirectory;
@@ -105,6 +104,10 @@ function makeController() {
           return parts.length > 1 ? parts : text;
         };
         try {
+          const staleCleanup = await cleanupLocalChatTempFiles(FileSystem, mediaRoot);
+          if (staleCleanup.scanFailed || staleCleanup.failed.length > 0) {
+            console.warn('[Gassar] Local media cleanup incomplete', { failedCount: staleCleanup.failed.length, scanFailed: staleCleanup.scanFailed });
+          }
           // Keep history preparation inside the cleanup scope: a later item may
           // fail validation or cancellation after earlier media files were written.
           const history = [] as { role: 'user' | 'assistant'; content: string | import('@/src/ml/gguf-runtime').GgufContentPart[] }[];
