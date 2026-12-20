@@ -346,8 +346,9 @@ export async function extractTextAttachments(
   const extracted: ExtractedAttachmentText[] = [];
   const textAttachments = attachments.filter((attachment) => isDocumentExtractableMime(attachment.data.mimeType || '', attachment.name || attachment.data.name || ''));
   for (const [index, attachment] of textAttachments.entries()) {
-    throwIfAttachmentAborted(signal, onProgress, progressState);
     const name = attachment.name || attachment.data.name || 'مرفق';
+    const progressState = { current: index + 1, total: textAttachments.length, name };
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'reading' });
     const size = attachment.data.size;
     if (!attachment.data.uri) {
