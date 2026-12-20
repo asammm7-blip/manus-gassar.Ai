@@ -28,7 +28,7 @@ describe("local chat media temporary-file lifecycle", () => {
     const source = read("lib/chat-context.tsx");
     const localRoute = source.slice(
       source.indexOf("if (request.route === 'local')"),
-      source.indexOf("\\n      }\\n      return cloudModelService.generateResponse"),
+      source.indexOf("\n      }\n      return cloudModelService.generateResponse"),
     );
     const barrier = localRoute.indexOf("localCleanupSettled = localCleanup");
     const tryStart = localRoute.indexOf("try {", barrier);
