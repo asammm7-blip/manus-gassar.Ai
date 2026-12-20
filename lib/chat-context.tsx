@@ -30,10 +30,17 @@ function throwIfChatAborted(signal: AbortSignal): void {
 
 function makeController() {
   const repository = new ChatRepository(AsyncStorage);
+  // Track temporary local-media staging/cleanup separately from native inference.
+  // stopGeneration() cannot see files still being prepared before GGUF dispatch.
+  let localCleanupSettled: Promise<void> | null = null;
   const controller: ChatController = new ChatController({ repository, uuid: () => Crypto.randomUUID(),
     activate: (model, settings) => localModelManager.activateModel(model.id, { n_ctx: settings.nCtx, n_gpu_layers: settings.nGpuLayers }).then(() => undefined),
     deactivate: () => localModelManager.deactivateModel(),
-    cancelLocal: () => localModelManager.stopGeneration(),
+    cancelLocal: async () => {
+      const cleanup = localCleanupSettled;
+      await localModelManager.stopGeneration();
+      if (cleanup) await cleanup;
+    },
     persistAttachments: (attachments, shouldCommit) => persistAttachmentFiles(attachments, { fileSystem: FileSystem, idFactory: Crypto.randomUUID, shouldCommit }),
     cleanupAttachments: async currentData => { await cleanupOrphanedAttachmentFiles({ fileSystem: FileSystem, storage: AsyncStorage, currentData }); },
     readSettings: async (id, namespace) => {
@@ -52,6 +59,9 @@ function makeController() {
       const promptWithWeb = request.prompt + webContext;
       if (request.route === 'local') {
         const materializedPaths: string[] = [];
+        let resolveLocalCleanup!: () => void;
+        const localCleanup = new Promise<void>((resolve) => { resolveLocalCleanup = resolve; });
+        localCleanupSettled = localCleanup;
         const localMediaPath = async (attachment: { name: string; mimeType: string; base64: string }): Promise<string> => {
           const root = FileSystem.cacheDirectory || FileSystem.documentDirectory;
           if (!root) throw new Error('تعذر الوصول إلى التخزين المؤقت لمعالجة المرفق المحلي.');
@@ -113,7 +123,12 @@ function makeController() {
             onReasoning: (reasoning) => onDelta?.({ reasoning }),
           });
         } finally {
-          await Promise.all(materializedPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+          try {
+            await Promise.all(materializedPaths.map((path) => FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined)));
+          } finally {
+            if (localCleanupSettled === localCleanup) localCleanupSettled = null;
+            resolveLocalCleanup();
+          }
         }
       }
       return cloudModelService.generateResponse({ provider: request.model.provider!, model: request.model.remoteModel!,
