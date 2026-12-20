@@ -80,3 +80,15 @@ describe('voice TTS failure lifecycle contract', () => {
     expect(engine.finishSpeaking('session-tts-failure', turn.turnId).state).toBe('listening');
   });
 });
+
+
+  it('models replay playback as a speaking phase and returns to listening', () => {
+    const screen = read('app/voice/index.tsx');
+    const replay = screen.slice(screen.indexOf('const replayResponse'), screen.indexOf('const getStateLabel'));
+    expect(replay).toContain("voiceState !== 'idle'");
+    expect(replay).toContain('liveVoiceEngineRef.current.beginReplay(sessionId)');
+    expect(replay).toContain('liveVoiceEngineRef.current.finishSpeaking(sessionId, liveTurnIdRef.current)');
+    expect(replay).toContain("setVoiceState('speaking')");
+    expect(replay).toContain("setVoiceState('idle')");
+    expect(replay).toContain('autoResumeRef.current = false');
+  });
