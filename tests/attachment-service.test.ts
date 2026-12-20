@@ -25,6 +25,36 @@ describe('attachment-service', () => {
     expect(attachment.data.mimeType).toBe('application/pdf');
   });
 
+  it('normalizes Expo ImagePicker fileName and fileSize aliases', () => {
+    const attachment = normalizeAttachment({
+      type: 'image',
+      data: { uri: 'file:///picked-image', fileName: 'portrait.JPG', fileSize: 1234, mimeType: 'application/octet-stream' },
+    });
+
+    expect(attachment.name).toBe('portrait.JPG');
+    expect(attachment.data.name).toBe('portrait.JPG');
+    expect(attachment.data.size).toBe(1234);
+    expect(attachment.data.mimeType).toBe('image/jpeg');
+  });
+
+  it('prefers canonical attachment name and size over picker aliases', () => {
+    const attachment = normalizeAttachment({
+      type: 'image',
+      name: 'canonical.png',
+      data: { uri: 'file:///picked-image', name: 'data-name.png', fileName: 'picker.png', size: 3, fileSize: 9, mimeType: 'image/png' },
+    });
+
+    expect(attachment.name).toBe('canonical.png');
+    expect(attachment.data.size).toBe(3);
+  });
+
+  it('applies attachment size limits to Expo ImagePicker fileSize metadata', () => {
+    expect(() => validateAttachments([{
+      type: 'image',
+      data: { uri: 'file:///oversized-image.png', fileName: 'oversized-image.png', fileSize: MAX_ATTACHMENT_BYTES + 1, mimeType: 'image/png' },
+    }])).toThrow('512 MB');
+  });
+
   it('accepts supported documents and links', () => {
     expect(validateAttachments([
       { type: 'file', data: { uri: 'file:///report.pdf', name: 'report.pdf', size: 1024 } },

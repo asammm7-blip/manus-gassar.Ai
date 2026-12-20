@@ -4,8 +4,10 @@ export interface ChatAttachmentData {
   uri?: string;
   url?: string;
   name?: string;
+  fileName?: string;
   mimeType?: string;
   size?: number;
+  fileSize?: number;
   width?: number;
   height?: number;
   duration?: number;
@@ -86,9 +88,10 @@ export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment 
     return undefined;
   };
   const safeString = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined;
-  const name = safeString(attachment.name) || safeString(data.name) || 'مرفق';
+  const name = safeString(attachment.name) || safeString(data.name) || safeString(data.fileName) || 'مرفق';
+  const size = safeNumber(data.size) ?? safeNumber(data.fileSize);
   const mimeType = safeString(data.mimeType);
-  const identity = attachment.id?.trim() || createAttachmentId(attachment.type, name, data.uri || data.url || '', data.size);
+  const identity = attachment.id?.trim() || createAttachmentId(attachment.type, name, data.uri || data.url || '', size);
   return {
     id: identity,
     type: attachment.type,
@@ -99,7 +102,7 @@ export function normalizeAttachment(attachment: ChatAttachment): ChatAttachment 
       url: safeString(data.url),
       name,
       mimeType: !mimeType || mimeType === 'application/octet-stream' ? inferMimeType(name) : mimeType,
-      size: safeNumber(data.size),
+      size,
       width: safeNumber(data.width),
       height: safeNumber(data.height),
       duration: safeNumber(data.duration),
