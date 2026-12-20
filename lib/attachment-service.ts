@@ -259,8 +259,13 @@ async function resolveReadableAttachmentSize(uri: string, declaredSize?: number)
   return undefined;
 }
 
-function throwIfAttachmentAborted(signal?: AbortSignal): void {
+function throwIfAttachmentAborted(
+  signal?: AbortSignal,
+  onProgress?: AttachmentProgressCallback,
+  progress?: { current: number; total: number; name: string },
+): void {
   if (signal?.aborted) {
+    if (progress) onProgress?.({ ...progress, stage: 'cancelled' });
     const error = new Error('تم إلغاء تجهيز المرفقات.');
     error.name = 'AbortError';
     throw error;
@@ -270,8 +275,9 @@ function throwIfAttachmentAborted(signal?: AbortSignal): void {
 export async function prepareInlineAttachments(attachments: ChatAttachment[], onProgress?: AttachmentProgressCallback, signal?: AbortSignal, budget: AttachmentPreparationBudget = createAttachmentPreparationBudget()): Promise<PreparedInlineAttachment[]> {
   const prepared: PreparedInlineAttachment[] = [];
   for (const [index, attachment] of attachments.entries()) {
-    throwIfAttachmentAborted(signal);
     const name = attachment.name || attachment.data.name || 'مرفق';
+    const progressState = { current: index + 1, total: attachments.length, name };
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'reading' });
     if (attachment.type === 'link') continue;
     if (!attachment.data.uri) {
@@ -289,22 +295,22 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       continue;
     }
     const FileSystem = await import('expo-file-system/legacy');
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     let readableSize: number | undefined;
     try {
       readableSize = await resolveReadableAttachmentSize(attachment.data.uri, size);
     } catch (error) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
-      if (signal?.aborted) throwIfAttachmentAborted(signal);
+      if (signal?.aborted) throwIfAttachmentAborted(signal, onProgress, progressState);
       if (error instanceof Error && error.name === 'AbortError') throw error;
       throw new Error(`تعذر فحص المرفق «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     if (readableSize === undefined || readableSize > MAX_INLINE_ATTACHMENT_BYTES) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
       continue;
     }
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     try { reserveAttachmentBytes(budget, attachment, readableSize); }
     catch (error) { onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' }); throw error; }
     let base64: string;
@@ -312,11 +318,11 @@ export async function prepareInlineAttachments(attachments: ChatAttachment[], on
       base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     } catch (error) {
       onProgress?.({ current: index + 1, total: attachments.length, name, stage: 'skipped' });
-      if (signal?.aborted) throwIfAttachmentAborted(signal);
+      if (signal?.aborted) throwIfAttachmentAborted(signal, onProgress, progressState);
       if (error instanceof Error && error.name === 'AbortError') throw error;
       throw new Error(`تعذرت قراءة المرفق «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     const type = attachment.type === 'image' || attachment.type === 'camera'
       ? 'image'
       : attachment.type === 'audio'
@@ -340,7 +346,7 @@ export async function extractTextAttachments(
   const extracted: ExtractedAttachmentText[] = [];
   const textAttachments = attachments.filter((attachment) => isDocumentExtractableMime(attachment.data.mimeType || '', attachment.name || attachment.data.name || ''));
   for (const [index, attachment] of textAttachments.entries()) {
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     const name = attachment.name || attachment.data.name || 'مرفق';
     onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'reading' });
     const size = attachment.data.size;
@@ -353,16 +359,16 @@ export async function extractTextAttachments(
       throw new Error(`المستند «${name}» يتجاوز حد الاستخراج المحلي (20 MB).`);
     }
     const FileSystem = await import('expo-file-system/legacy');
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     let readableSize: number | undefined;
     try { readableSize = await resolveReadableAttachmentSize(attachment.data.uri, size); }
     catch (error) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
-      if (signal?.aborted) throwIfAttachmentAborted(signal);
+      if (signal?.aborted) throwIfAttachmentAborted(signal, onProgress, progressState);
       if (error instanceof Error && error.name === 'AbortError') throw error;
       throw new Error(`تعذر فحص حجم المستند «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     if (readableSize === undefined || readableSize > MAX_INLINE_ATTACHMENT_BYTES) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
       throw new Error(readableSize === undefined
@@ -371,17 +377,17 @@ export async function extractTextAttachments(
     }
     try { reserveAttachmentBytes(budget, attachment, readableSize); }
     catch (error) { onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' }); throw error; }
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     let base64: string;
     try {
       base64 = await FileSystem.readAsStringAsync(attachment.data.uri, { encoding: FileSystem.EncodingType.Base64 });
     } catch (error) {
       onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'skipped' });
-      if (signal?.aborted) throwIfAttachmentAborted(signal);
+      if (signal?.aborted) throwIfAttachmentAborted(signal, onProgress, progressState);
       if (error instanceof Error && error.name === 'AbortError') throw error;
       throw new Error(`تعذرت قراءة المستند «${name}»: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`);
     }
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     let text: string;
     try {
       text = await extractDocumentText({ name, mimeType: attachment.data.mimeType || 'text/plain', base64 });
@@ -398,7 +404,7 @@ export async function extractTextAttachments(
       // the source counted without pretending OCR or text extraction succeeded.
       text = '';
     }
-    throwIfAttachmentAborted(signal);
+    throwIfAttachmentAborted(signal, onProgress, progressState);
     extracted.push({ name, text });
     onProgress?.({ current: index + 1, total: textAttachments.length, name, stage: 'ready' });
   }
