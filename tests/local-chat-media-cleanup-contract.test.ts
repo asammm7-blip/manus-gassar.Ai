@@ -24,6 +24,22 @@ describe("local chat media temporary-file lifecycle", () => {
     expect(localRoute).toContain("cleanup.failed.length > 0");
   });
 
+  it("registers the cleanup barrier before scanning stale files", () => {
+    const source = read("lib/chat-context.tsx");
+    const localRoute = source.slice(
+      source.indexOf("if (request.route === 'local')"),
+      source.indexOf("\\n      }\\n      return cloudModelService.generateResponse"),
+    );
+    const barrier = localRoute.indexOf("localCleanupSettled = localCleanup");
+    const tryStart = localRoute.indexOf("try {", barrier);
+    const staleScan = localRoute.indexOf("cleanupLocalChatTempFiles(FileSystem, mediaRoot)", tryStart);
+    const history = localRoute.indexOf("for (const item of request.history)", staleScan);
+    expect(barrier).toBeGreaterThanOrEqual(0);
+    expect(tryStart).toBeGreaterThan(barrier);
+    expect(staleScan).toBeGreaterThan(tryStart);
+    expect(history).toBeGreaterThan(staleScan);
+  });
+
   it("waits for local temporary-media cleanup after native stop returns", () => {
     const source = read("lib/chat-context.tsx");
     expect(source).toContain("const cleanup = localCleanupSettled;");
