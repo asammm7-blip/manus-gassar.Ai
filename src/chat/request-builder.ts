@@ -53,7 +53,7 @@ export async function snapshotAttachments(attachments: ChatAttachment[], route: 
       continue;
     }
     if (isDocumentExtractableMime(mime, a.name || a.data.name || '')) {
-      if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error('استخراج هذا المستند الكبير غير متاح حالياً؛ لم يُرسل الملف.');
+      if ((a.data.size ?? 0) > 20 * 1024 * 1024) throw new Error(`المستند «${a.name || a.data.name || 'مرفق'}» يتجاوز حد الاستخراج المحلي (20 MB)؛ لم يُرسل.`);
       if (mime === 'application/pdf' && route === 'cloud' && model.provider === 'gemini' && !model.capabilities?.vision) {
         throw new Error('نموذج Gemini المحدد لا يعلن دعم تحليل المستندات المرئية؛ اختر نموذجاً يدعم الرؤية أو أرفق نسخة نصية.');
       }
