@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { unloadActiveLocalModel } from '../lib/local-model-unload';
+import { releaseLocalModelContext, unloadActiveLocalModel } from '../lib/local-model-unload';
 
 describe('active GGUF unload lifecycle', () => {
   it('cancels chat generation, releases the native context, then clears selection', async () => {
@@ -35,5 +35,25 @@ describe('active GGUF unload lifecycle', () => {
 
     expect(deactivateModel).not.toHaveBeenCalled();
     expect(clearActiveModel).not.toHaveBeenCalled();
+  });
+
+  it('releases the base context even when multimodal teardown fails', async () => {
+    const release = vi.fn(async () => undefined);
+    await expect(releaseLocalModelContext({
+      releaseMultimodal: async () => { throw new Error('projector release failed'); },
+      release,
+    })).rejects.toThrow('projector release failed');
+
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it('preserves a base-context release failure when both teardown steps fail', async () => {
+    const release = vi.fn(async () => { throw new Error('context release failed'); });
+    await expect(releaseLocalModelContext({
+      releaseMultimodal: async () => { throw new Error('projector release failed'); },
+      release,
+    })).rejects.toThrow('context release failed');
+
+    expect(release).toHaveBeenCalledOnce();
   });
 });

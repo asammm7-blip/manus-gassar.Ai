@@ -15,3 +15,23 @@ export async function unloadActiveLocalModel(operations: {
   await operations.deactivateModel();
   await operations.clearActiveModel();
 }
+
+/**
+ * Releases multimodal resources without skipping the base llama.rn context.
+ * A projector can fail independently during teardown; the base context still
+ * must be released to avoid retaining a large native allocation.
+ */
+export async function releaseLocalModelContext(context: {
+  releaseMultimodal?: () => Promise<void>;
+  release: () => Promise<void>;
+}): Promise<void> {
+  let multimodalError: unknown;
+  try {
+    await context.releaseMultimodal?.();
+  } catch (error) {
+    multimodalError = error;
+  }
+
+  await context.release();
+  if (multimodalError) throw multimodalError;
+}

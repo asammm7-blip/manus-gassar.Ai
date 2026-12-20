@@ -20,6 +20,7 @@ import { buildLocalRuntimeProfiles, hasRuntimeMemoryHeadroom, type LocalRuntimeP
 import { LocalModelOperationGate } from './local-model-operation-gate';
 import { removeModelRecordTransaction } from './model-delete-transaction';
 import { supportsMultimodalInput } from './local-model-multimodal';
+import { releaseLocalModelContext } from './local-model-unload';
 
 export interface LocalModel {
   id: string;
@@ -667,8 +668,7 @@ export class LocalModelManager {
   private async releaseContext(context: GgufContext): Promise<void> {
     // Do not report the model as unloaded when native resource release fails.
     // Preserve the active/cache references so the user can retry safely.
-    await context.releaseMultimodal?.();
-    await context.release();
+    await releaseLocalModelContext(context);
   }
 
   private detectModelType(modelName: string): LocalModel['type'] {
