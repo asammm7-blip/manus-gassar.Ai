@@ -899,6 +899,7 @@ export default function SettingsScreen() {
               style={[styles.engineOption, { borderColor: showTtsEngineOptions ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: isDark ? '#222238' : '#F7F8FA' }]}
               onPress={() => setShowTtsEngineOptions((value) => !value)}
               accessibilityRole="button"
+              accessibilityLabel={`محرك الصوت الحالي: ${getSpeechEngineOption(ttsEngine).labelAr}`}
               accessibilityState={{ expanded: showTtsEngineOptions }}
             >
               <View style={styles.engineOptionText}>
@@ -910,7 +911,14 @@ export default function SettingsScreen() {
             {showTtsEngineOptions && (
               <View style={styles.engineList}>
                 {SPEECH_ENGINE_OPTIONS.map((engine) => (
-                  <TouchableOpacity key={engine.id} style={[styles.engineOption, { borderColor: ttsEngine === engine.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: ttsEngine === engine.id ? '#4285F422' : 'transparent' }]} onPress={() => { setShowTtsEngineOptions(false); void handleSpeechEngineSelect(engine.id); }}>
+                  <TouchableOpacity
+                    key={engine.id}
+                    style={[styles.engineOption, { borderColor: ttsEngine === engine.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: ttsEngine === engine.id ? '#4285F422' : 'transparent' }]}
+                    onPress={() => { setShowTtsEngineOptions(false); void handleSpeechEngineSelect(engine.id); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`اختيار محرك الصوت ${engine.labelAr}${ttsEngine === engine.id ? '، المحدد حالياً' : ''}`}
+                    accessibilityState={{ selected: ttsEngine === engine.id }}
+                  >
                     <View style={styles.engineOptionText}>
                       <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'right', flexShrink: 1 }}>{engine.labelAr}</Text>
                       <Text style={{ color: isDark ? '#9AA0A6' : '#687076', fontSize: 11, lineHeight: 16, textAlign: 'right', flexShrink: 1 }}>{engine.availabilityAr}</Text>
@@ -920,7 +928,12 @@ export default function SettingsScreen() {
                 ))}
               </View>
             )}
-            <TouchableOpacity style={styles.secondaryModalButton} onPress={() => void handleOpenTextToSpeechSettings()}>
+            <TouchableOpacity
+              style={styles.secondaryModalButton}
+              onPress={() => void handleOpenTextToSpeechSettings()}
+              accessibilityRole="button"
+              accessibilityLabel="فتح إعدادات محركات تحويل النص إلى كلام في Android"
+            >
               <MaterialIcons name="open-in-new" size={18} color="#4285F4" />
               <Text style={styles.secondaryModalButtonText}>فتح إعدادات محركات Android</Text>
             </TouchableOpacity>
@@ -932,7 +945,14 @@ export default function SettingsScreen() {
                 { id: 'en-US', label: 'English' },
                 { id: 'fr-FR', label: 'Français' },
               ].map((language) => (
-                <TouchableOpacity key={language.id} style={[styles.choice, { backgroundColor: ttsLanguage === language.id ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void saveSpeechPreferences({ language: language.id })}>
+                <TouchableOpacity
+                  key={language.id}
+                  style={[styles.choice, { backgroundColor: ttsLanguage === language.id ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]}
+                  onPress={() => void saveSpeechPreferences({ language: language.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`اختيار لغة النطق ${language.label}${ttsLanguage === language.id ? '، المحددة حالياً' : ''}`}
+                  accessibilityState={{ selected: ttsLanguage === language.id }}
+                >
                   <Text style={{ color: ttsLanguage === language.id ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{language.label}</Text>
                 </TouchableOpacity>
               ))}
@@ -944,6 +964,7 @@ export default function SettingsScreen() {
               style={[styles.engineOption, { borderColor: showTtsVoiceOptions ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: isDark ? '#222238' : '#F7F8FA' }]}
               onPress={() => setShowTtsVoiceOptions((value) => !value)}
               accessibilityRole="button"
+              accessibilityLabel={`صوت النطق الحالي: ${ttsVoice === DEFAULT_TTS_VOICE ? 'افتراضي (محرك Android)' : (availableTtsVoices.find((voice) => voice.identifier === ttsVoice)?.name || ttsVoice)}`}
               accessibilityState={{ expanded: showTtsVoiceOptions }}
             >
               <View style={styles.engineOptionText}>
@@ -968,7 +989,14 @@ export default function SettingsScreen() {
                     label: `${voice.name || voice.identifier}${voice.language ? ` · ${voice.language}` : ''}`,
                   })),
                 ].map((voice) => (
-                  <TouchableOpacity key={voice.id} style={[styles.choice, { backgroundColor: ttsVoice === voice.id ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => { setShowTtsVoiceOptions(false); void saveVoiceSettings(ttsRate, voice.id, ttsVolume); }}>
+                  <TouchableOpacity
+                    key={voice.id}
+                    style={[styles.choice, { backgroundColor: ttsVoice === voice.id ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]}
+                    onPress={() => { setShowTtsVoiceOptions(false); void saveVoiceSettings(ttsRate, voice.id, ttsVolume); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`اختيار صوت النطق ${voice.label}${ttsVoice === voice.id ? '، المحدد حالياً' : ''}`}
+                    accessibilityState={{ selected: ttsVoice === voice.id }}
+                  >
                     <Text style={{ color: ttsVoice === voice.id ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 12 }}>{voice.label}</Text>
                   </TouchableOpacity>
                 ))}
@@ -977,16 +1005,36 @@ export default function SettingsScreen() {
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>السرعة: {ttsRate.toFixed(2)}x</Text>
             <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>تزيد أو تخفض سرعة النطق فقط؛ السرعة العالية قد تقلل وضوح الكلمات، والمنخفضة تطيل مدة الاستماع.</Text>
             <View style={styles.rateRow}>
-              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.max(0.5, Number((ttsRate - 0.1).toFixed(2))), ttsVoice, ttsVolume)}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
+              <TouchableOpacity
+                style={styles.rateButton}
+                onPress={() => void saveVoiceSettings(Math.max(0.5, Number((ttsRate - 0.1).toFixed(2))), ttsVoice, ttsVolume)}
+                accessibilityRole="button"
+                accessibilityLabel={`خفض سرعة النطق، السرعة الحالية ${ttsRate.toFixed(2)}x`}
+              ><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
               <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${((ttsRate - 0.5) / 1) * 100}%` }]} /></View>
-              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(Math.min(1.5, Number((ttsRate + 0.1).toFixed(2))), ttsVoice, ttsVolume)}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
+              <TouchableOpacity
+                style={styles.rateButton}
+                onPress={() => void saveVoiceSettings(Math.min(1.5, Number((ttsRate + 0.1).toFixed(2))), ttsVoice, ttsVolume)}
+                accessibilityRole="button"
+                accessibilityLabel={`زيادة سرعة النطق، السرعة الحالية ${ttsRate.toFixed(2)}x`}
+              ><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
             </View>
             <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>مستوى الصوت: {Math.round(ttsVolume * 100)}%</Text>
             <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>يضبط مستوى صوت TTS ضمن ما يسمح به المحرك. لا يتجاوز إعداد مستوى صوت الجهاز وقد يكون الصوت مسموعاً لمن حولك.</Text>
             <View style={styles.rateRow}>
-              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.max(0, Number((ttsVolume - 0.1).toFixed(2))))}><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
+              <TouchableOpacity
+                style={styles.rateButton}
+                onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.max(0, Number((ttsVolume - 0.1).toFixed(2))))}
+                accessibilityRole="button"
+                accessibilityLabel={`خفض مستوى صوت النطق، المستوى الحالي ${Math.round(ttsVolume * 100)} بالمئة`}
+              ><Text style={styles.rateButtonText}>−</Text></TouchableOpacity>
               <View style={styles.rateTrack}><View style={[styles.rateFill, { width: `${ttsVolume * 100}%` }]} /></View>
-              <TouchableOpacity style={styles.rateButton} onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.min(1, Number((ttsVolume + 0.1).toFixed(2))))}><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
+              <TouchableOpacity
+                style={styles.rateButton}
+                onPress={() => void saveVoiceSettings(ttsRate, ttsVoice, Math.min(1, Number((ttsVolume + 0.1).toFixed(2))))}
+                accessibilityRole="button"
+                accessibilityLabel={`زيادة مستوى صوت النطق، المستوى الحالي ${Math.round(ttsVolume * 100)} بالمئة`}
+              ><Text style={styles.rateButtonText}>+</Text></TouchableOpacity>
             </View>
             </ScrollView>
             <TouchableOpacity
