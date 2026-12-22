@@ -527,14 +527,15 @@ export default function SettingsScreen() {
                 onChangeText={setTempName}
                 autoFocus
                 textAlign="right"
+                accessibilityLabel="اسم المستخدم"
               />
-              <TouchableOpacity style={[styles.saveNameBtn, { backgroundColor: '#4285F4' }]} onPress={handleSaveName}>
+              <TouchableOpacity style={[styles.saveNameBtn, { backgroundColor: '#4285F4' }]} onPress={handleSaveName} accessibilityRole="button" accessibilityLabel="حفظ اسم المستخدم">
                 <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>حفظ</Text>
               </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity onPress={() => { setTempName(profileName); setIsEditingName(true); }}>
-              <Text style={[styles.profileName, { color: isDark ? '#E8EAED' : '#202124' }]}>
+            <TouchableOpacity onPress={() => { setTempName(profileName); setIsEditingName(true); }} accessibilityRole="button" accessibilityLabel={`تعديل اسم المستخدم: ${profileName}`}>
+              <Text style={[styles.profileName, { color: isDark ? '#E8EAED' : '#202124' }] }>
                 {profileName}
               </Text>
             </TouchableOpacity>
@@ -822,12 +823,12 @@ export default function SettingsScreen() {
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#1A1A2E' : '#FFFFFF' }]}>
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>لغة التطبيق</Text>
             {(['ar', 'en'] as const).map((lang) => (
-              <TouchableOpacity key={lang} style={[styles.languageModalOption, { backgroundColor: appLanguage === lang ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void handleChangeLanguage(lang)}>
+              <TouchableOpacity key={lang} style={[styles.languageModalOption, { backgroundColor: appLanguage === lang ? '#4285F4' : (isDark ? '#2D2D44' : '#F1F3F4') }]} onPress={() => void handleChangeLanguage(lang)} accessibilityRole="button" accessibilityLabel={`اختيار لغة التطبيق: ${lang === 'ar' ? 'العربية' : 'الإنجليزية'}`} accessibilityState={{ selected: appLanguage === lang }}>
                 <Text style={{ color: appLanguage === lang ? '#FFFFFF' : (isDark ? '#E8EAED' : '#202124'), fontSize: 15, fontWeight: '600' }}>{lang === 'ar' ? 'العربية' : 'English'}</Text>
                 {appLanguage === lang && <MaterialIcons name="check" size={20} color="#FFFFFF" />}
               </TouchableOpacity>
             ))}
-            <TouchableOpacity style={styles.modalClose} onPress={() => setShowLanguageMenu(false)}><Text style={styles.modalCloseText}>إغلاق</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowLanguageMenu(false)} accessibilityRole="button" accessibilityLabel="إغلاق نافذة لغة التطبيق"><Text style={styles.modalCloseText}>إغلاق</Text></TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -839,20 +840,20 @@ export default function SettingsScreen() {
               <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>شخصية المساعد</Text>
               <Text style={[styles.modalHint, { color: isDark ? '#AAB4C8' : '#687076' }]}>الاختيار يحدّث تعليمات النظام التي تُرسل فعلياً إلى النموذج النشط. العربية مدعومة افتراضياً في كل شخصية.</Text>
               {personas.map((persona) => (
-                <TouchableOpacity key={persona.id} style={[styles.personaOption, { borderColor: selectedPersonaId === persona.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: selectedPersonaId === persona.id ? '#4285F422' : 'transparent' }]} onPress={() => void handlePersonaSelect(persona)}>
+                <TouchableOpacity key={persona.id} style={[styles.personaOption, { borderColor: selectedPersonaId === persona.id ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: selectedPersonaId === persona.id ? '#4285F422' : 'transparent' }]} onPress={() => void handlePersonaSelect(persona)} accessibilityRole="button" accessibilityLabel={`اختيار شخصية المساعد: ${persona.name}`} accessibilityState={{ selected: selectedPersonaId === persona.id }}>
                   <View style={styles.personaOptionBody}>
                     <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: 14, fontWeight: '700', textAlign: 'right' }}>{persona.name}</Text>
                     <Text style={{ color: isDark ? '#9AA0A6' : '#687076', fontSize: 12, lineHeight: 17, textAlign: 'right' }}>{persona.description}</Text>
                   </View>
                   {selectedPersonaId === persona.id && <MaterialIcons name="check-circle" size={20} color="#4285F4" />}
-                  {!persona.builtIn && <TouchableOpacity onPress={() => void handlePersonaDelete(persona)} hitSlop={8}><MaterialIcons name="delete-outline" size={20} color="#EA4335" /></TouchableOpacity>}
+                  {!persona.builtIn && <TouchableOpacity onPress={() => void handlePersonaDelete(persona)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`حذف شخصية المساعد: ${persona.name}`}><MaterialIcons name="delete-outline" size={20} color="#EA4335" /></TouchableOpacity>}
                 </TouchableOpacity>
               ))}
               <Text style={[styles.modalLabel, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>إنشاء شخصية مخصصة</Text>
-              <TextInput style={[styles.personaInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={personaName} onChangeText={setPersonaName} placeholder="اسم الشخصية" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} textAlign="right" />
-              <TextInput style={[styles.personaInput, styles.personaPromptInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={personaPrompt} onChangeText={setPersonaPrompt} placeholder="تعليمات النظام: كيف يجب أن يتصرف النموذج؟" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} multiline textAlign="right" />
-              <TouchableOpacity style={styles.primaryModalButton} onPress={() => void handlePersonaSave()}><Text style={styles.primaryModalButtonText}>{editingPersonaId ? 'تحديث الشخصية' : 'حفظ واستخدام الشخصية'}</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.modalClose} onPress={() => setShowPersonas(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+              <TextInput style={[styles.personaInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={personaName} onChangeText={setPersonaName} placeholder="اسم الشخصية" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} textAlign="right" accessibilityLabel="اسم الشخصية المخصصة" />
+              <TextInput style={[styles.personaInput, styles.personaPromptInput, { color: isDark ? '#E8EAED' : '#202124', borderColor: isDark ? '#3D3D54' : '#DADCE0' }]} value={personaPrompt} onChangeText={setPersonaPrompt} placeholder="تعليمات النظام: كيف يجب أن يتصرف النموذج؟" placeholderTextColor={isDark ? '#7B8190' : '#9AA0A6'} multiline textAlign="right" accessibilityLabel="تعليمات الشخصية المخصصة" />
+              <TouchableOpacity style={styles.primaryModalButton} onPress={() => void handlePersonaSave()} accessibilityRole="button" accessibilityLabel={editingPersonaId ? 'تحديث الشخصية المخصصة وحفظها' : 'حفظ الشخصية المخصصة واستخدامها'}><Text style={styles.primaryModalButtonText}>{editingPersonaId ? 'تحديث الشخصية' : 'حفظ واستخدام الشخصية'}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.modalClose} onPress={() => setShowPersonas(false)} accessibilityRole="button" accessibilityLabel="إغلاق نافذة شخصية المساعد"><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
             </ScrollView>
           </View>
         </View>
@@ -1055,13 +1056,13 @@ export default function SettingsScreen() {
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>حجم الخط</Text>
             <View style={styles.fontChoices}>
               {(['small', 'medium', 'large'] as const).map((scale) => (
-                <TouchableOpacity key={scale} style={[styles.fontChoice, { borderColor: fontScale === scale ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: fontScale === scale ? '#4285F422' : 'transparent' }]} onPress={() => void saveFontScale(scale)}>
+                <TouchableOpacity key={scale} style={[styles.fontChoice, { borderColor: fontScale === scale ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: fontScale === scale ? '#4285F422' : 'transparent' }]} onPress={() => void saveFontScale(scale)} accessibilityRole="button" accessibilityLabel={`اختيار حجم الخط: ${scale === 'small' ? 'صغير' : scale === 'large' ? 'كبير' : 'متوسط'}`} accessibilityState={{ selected: fontScale === scale }}>
                   <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontSize: scale === 'small' ? 13 : scale === 'large' ? 19 : 16 }}>أ أ</Text>
                   <Text style={{ color: isDark ? '#9AA0A6' : '#5F6368', fontSize: 12 }}>{scale === 'small' ? 'صغير' : scale === 'large' ? 'كبير' : 'متوسط'}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <TouchableOpacity style={styles.modalClose} onPress={() => setShowFontSettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowFontSettings(false)} accessibilityRole="button" accessibilityLabel="إغلاق نافذة حجم الخط"><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -1072,13 +1073,13 @@ export default function SettingsScreen() {
             <Text style={[styles.modalTitle, { color: isDark ? '#E8EAED' : '#202124' }]}>نوع الخط</Text>
             <View style={styles.fontChoices}>
               {(['system', 'sans', 'serif', 'mono'] as const).map((family: FontFamily) => (
-                <TouchableOpacity key={family} style={[styles.fontChoice, { borderColor: fontFamily === family ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: fontFamily === family ? '#4285F422' : 'transparent' }]} onPress={() => void saveFontFamily(family)}>
+                <TouchableOpacity key={family} style={[styles.fontChoice, { borderColor: fontFamily === family ? '#4285F4' : (isDark ? '#3D3D54' : '#E8EAED'), backgroundColor: fontFamily === family ? '#4285F422' : 'transparent' }]} onPress={() => void saveFontFamily(family)} accessibilityRole="button" accessibilityLabel={`اختيار نوع الخط: ${family === 'system' ? 'النظام' : family === 'sans' ? 'Sans' : family === 'serif' ? 'Serif' : 'Mono'}`} accessibilityState={{ selected: fontFamily === family }}>
                   <Text style={{ color: isDark ? '#E8EAED' : '#202124', fontFamily: family === 'system' ? undefined : family === 'sans' ? 'sans-serif' : family === 'serif' ? 'serif' : 'monospace', fontSize: 16 }}>أ أ</Text>
                   <Text style={{ color: isDark ? '#9AA0A6' : '#5F6368', fontSize: 11 }}>{family === 'system' ? 'النظام' : family === 'sans' ? 'Sans' : family === 'serif' ? 'Serif' : 'Mono'}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <TouchableOpacity style={styles.modalClose} onPress={() => setShowFontFamilySettings(false)}><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.modalClose} onPress={() => setShowFontFamilySettings(false)} accessibilityRole="button" accessibilityLabel="إغلاق نافذة نوع الخط"><Text style={styles.modalCloseText}>تم</Text></TouchableOpacity>
           </View>
         </View>
       </Modal>
