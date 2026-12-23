@@ -851,24 +851,24 @@ export default function ChatScreen() {
         <View style={styles.menuBackdrop}>
           <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowConversationMenu(false)} accessibilityRole="button" accessibilityLabel="إغلاق قائمة المحادثة" />
           <View style={[styles.conversationMenu, { top: insets.top + 58, backgroundColor: isDark ? '#18233A' : '#FFFFFF' }]}>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => void handleShareConversation()}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => void handleShareConversation()} accessibilityRole="button" accessibilityLabel="مشاركة المحادثة بالكامل">
               <MaterialIcons name="share" size={19} color="#4285F4" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>مشاركة المحادثة بالكامل</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationPinned(conversationId).catch(notifyFailure); setShowConversationMenu(false); }}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationPinned(conversationId).catch(notifyFailure); setShowConversationMenu(false); }} accessibilityRole="button" accessibilityLabel={state.currentConversation?.pinned ? 'إلغاء تثبيت المحادثة' : 'تثبيت المحادثة'}>
               <MaterialIcons name={state.currentConversation?.pinned ? 'push-pin' : 'push-pin'} size={19} color="#7C4DFF" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{state.currentConversation?.pinned ? 'إلغاء التثبيت' : 'تثبيت المحادثة'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { renameIdRef.current = conversationId; setRenameText(state.currentConversation?.title || ''); setShowConversationMenu(false); setShowRenameDialog(true); }}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { renameIdRef.current = conversationId; setRenameText(state.currentConversation?.title || ''); setShowConversationMenu(false); setShowRenameDialog(true); }} accessibilityRole="button" accessibilityLabel="إعادة تسمية المحادثة">
               <MaterialIcons name="edit" size={19} color="#00ACC1" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>إعادة تسمية</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationFavorite(conversationId).catch(notifyFailure); setShowConversationMenu(false); }}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationFavorite(conversationId).catch(notifyFailure); setShowConversationMenu(false); }} accessibilityRole="button" accessibilityLabel={state.currentConversation?.favorite ? 'إزالة المحادثة من المفضلة' : 'إضافة المحادثة إلى المفضلة'}>
               <MaterialIcons name={state.currentConversation?.favorite ? 'star' : 'star-border'} size={20} color="#FF9800" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>{state.currentConversation?.favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationArchived(conversationId).catch(notifyFailure); setShowConversationMenu(false); }}><Text style={styles.conversationMenuText}>{state.currentConversation?.archived ? 'إلغاء الأرشفة' : 'أرشفة المحادثة'}</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { setShowConversationMenu(false); setShowBranches(true); }}><Text style={styles.conversationMenuText}>الفروع المحفوظة ({state.currentConversation?.branches?.length ?? 0})</Text></TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => setShowExportMenu(true)}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { if (conversationId) void toggleConversationArchived(conversationId).catch(notifyFailure); setShowConversationMenu(false); }} accessibilityRole="button" accessibilityLabel={state.currentConversation?.archived ? 'إلغاء أرشفة المحادثة' : 'أرشفة المحادثة'}><Text style={styles.conversationMenuText}>{state.currentConversation?.archived ? 'إلغاء الأرشفة' : 'أرشفة المحادثة'}</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => { setShowConversationMenu(false); setShowBranches(true); }} accessibilityRole="button" accessibilityLabel={`فتح الفروع المحفوظة، العدد ${state.currentConversation?.branches?.length ?? 0}`}><Text style={styles.conversationMenuText}>الفروع المحفوظة ({state.currentConversation?.branches?.length ?? 0})</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={() => setShowExportMenu(true)} accessibilityRole="button" accessibilityLabel="تصدير المحادثة">
               <MaterialIcons name="file-download" size={19} color="#34A853" /><Text style={[styles.conversationMenuText, { color: isDark ? '#F1F5FF' : '#17233B' }]}>تصدير المحادثة</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.conversationMenuItem} onPress={handleDeleteConversation}>
+            <TouchableOpacity style={styles.conversationMenuItem} onPress={handleDeleteConversation} accessibilityRole="button" accessibilityLabel="حذف المحادثة">
               <MaterialIcons name="delete-outline" size={20} color="#EA4335" /><Text style={[styles.conversationMenuText, { color: '#EA4335' }]}>حذف المحادثة</Text>
             </TouchableOpacity>
           </View>
