@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,7 @@ import { useColors } from '@/hooks/use-colors';
 import { useChatContext } from '@/lib/chat-context';
 import { useThemeContext } from '@/lib/theme-provider';
 import { authService } from '@/lib/auth-service';
+import { createSttSettingsWriter } from '@/lib/stt-settings-storage';
 import { useAppSettings, type FontFamily } from '@/lib/app-settings-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -73,6 +74,19 @@ export default function SettingsScreen() {
   const [editingPersonaId, setEditingPersonaId] = useState<string | null>(null);
   const [showBackupSettings, setShowBackupSettings] = useState(false);
   const [backupPassword, setBackupPassword] = useState('');
+  const savedSttFallbackWritesRef = useRef(0);
+  const savedSttDirectSendWritesRef = useRef(0);
+
+  const sttSettingsWriter = useMemo(() => createSttSettingsWriter(AsyncStorage, {
+    allowFallback: (value) => {
+      savedSttFallbackWritesRef.current += 1;
+      setSttAllowFallback(value);
+    },
+    directSend: (value) => {
+      savedSttDirectSendWritesRef.current += 1;
+      setSttDirectSend(value);
+    },
+  }), []);
 
   const isDark = colors.background === '#0D0D1A';
   const savedTtsVoiceAvailableForLanguage = isTtsVoiceAvailableForLanguage(ttsVoice, ttsLanguage, availableTtsVoices);
@@ -143,8 +157,8 @@ export default function SettingsScreen() {
       const parsedVolume = Number(savedTtsVolume);
       if (Number.isFinite(parsedVolume) && parsedVolume >= 0 && parsedVolume <= 1) setTtsVolume(parsedVolume);
       setSaveHistory(savedHistory !== 'false');
-      setSttAllowFallback(savedFallback !== 'false');
-      setSttDirectSend(savedDirectSend === 'true');
+      if (savedSttFallbackWritesRef.current === 0) setSttAllowFallback(savedFallback !== 'false');
+      if (savedSttDirectSendWritesRef.current === 0) setSttDirectSend(savedDirectSend === 'true');
     };
     loadLanguage();
   }, []);
@@ -381,13 +395,19 @@ export default function SettingsScreen() {
   };
 
   const handleSttFallbackChange = async (enabled: boolean) => {
-    setSttAllowFallback(enabled);
-    await AsyncStorage.setItem('gassar_stt_allow_fallback', String(enabled));
+    try {
+      await sttSettingsWriter('allowFallback', enabled);
+    } catch {
+      Alert.alert('تعذر حفظ الإعداد', 'لم يتم حفظ خيار السقوط الاحتياطي للإدخال الصوتي. أعد المحاولة.');
+    }
   };
 
   const handleSttDirectSendChange = async (enabled: boolean) => {
-    setSttDirectSend(enabled);
-    await AsyncStorage.setItem('gassar_stt_direct_send', String(enabled));
+    try {
+      await sttSettingsWriter('directSend', enabled);
+    } catch {
+      Alert.alert('تعذر حفظ الإعداد', 'لم يتم حفظ خيار الإرسال المباشر للنص المفرغ. أعد المحاولة.');
+    }
   };
 
   const saveFontScale = async (scale: 'small' | 'medium' | 'large') => {
