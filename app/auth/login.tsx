@@ -100,6 +100,7 @@ export default function LoginScreen() {
                 <TextInput
                   style={[styles.input, { color: isDark ? '#E8EAED' : '#202124' }]}
                   placeholder="الاسم"
+                  accessibilityLabel="الاسم"
                   placeholderTextColor={isDark ? '#5F6368' : '#BDBDBD'}
                   value={name}
                   onChangeText={setName}
@@ -113,6 +114,7 @@ export default function LoginScreen() {
               <TextInput
                 style={[styles.input, { color: isDark ? '#E8EAED' : '#202124' }]}
                 placeholder="البريد الإلكتروني"
+                accessibilityLabel="البريد الإلكتروني"
                 placeholderTextColor={isDark ? '#5F6368' : '#BDBDBD'}
                 value={email}
                 onChangeText={setEmail}
@@ -126,13 +128,14 @@ export default function LoginScreen() {
               <TextInput
                 style={[styles.input, { color: isDark ? '#E8EAED' : '#202124' }]}
                 placeholder="كلمة المرور"
+                accessibilityLabel="كلمة المرور"
                 placeholderTextColor={isDark ? '#5F6368' : '#BDBDBD'}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
                 editable={!isLoading}
               />
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} accessibilityRole="button" accessibilityLabel={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'} accessibilityState={{ selected: showPassword }}>
                 <MaterialIcons
                   name={showPassword ? 'visibility' : 'visibility-off'}
                   size={20}
@@ -153,6 +156,9 @@ export default function LoginScreen() {
               style={styles.button}
               onPress={isSignUp ? handleSignUp : handleLogin}
               disabled={isLoading}
+              accessibilityRole="button"
+              accessibilityLabel={isSignUp ? 'إنشاء حساب' : 'تسجيل الدخول'}
+              accessibilityState={{ disabled: isLoading, busy: isLoading }}
             >
               {isLoading ? (
                 <ActivityIndicator color="#FFFFFF" />
@@ -169,7 +175,7 @@ export default function LoginScreen() {
             <Text style={[styles.toggleText, { color: isDark ? '#9AA0A6' : '#5F6368' }]}>
               {isSignUp ? 'لديك حساب بالفعل؟' : 'ليس لديك حساب؟'}
             </Text>
-            <TouchableOpacity onPress={() => setIsSignUp(!isSignUp)} disabled={isLoading}>
+            <TouchableOpacity onPress={() => setIsSignUp(!isSignUp)} disabled={isLoading} accessibilityRole="button" accessibilityLabel={isSignUp ? 'الانتقال إلى تسجيل الدخول' : 'الانتقال إلى إنشاء حساب'} accessibilityState={{ disabled: isLoading }}>
               <Text style={styles.toggleLink}>
                 {isSignUp ? 'تسجيل الدخول' : 'إنشاء حساب'}
               </Text>
@@ -187,6 +193,9 @@ export default function LoginScreen() {
             style={[styles.guestButton, { borderColor: isDark ? '#2D2D44' : '#E8EAED' }]}
             onPress={handleGuestLogin}
             disabled={isLoading}
+            accessibilityRole="button"
+            accessibilityLabel="الدخول كضيف"
+            accessibilityState={{ disabled: isLoading, busy: isLoading }}
           >
             <Text style={[styles.guestButtonText, { color: isDark ? '#4285F4' : '#4285F4' }]}>
               الدخول كضيف
